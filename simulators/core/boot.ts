@@ -50,6 +50,8 @@ export function boot(sim: Simulator, manifest: Manifest): void {
     markAsObsidian();
     const notes: Record<string, string> = JSON.parse(document.getElementById("vault-data")?.textContent ?? "{}");
     const { app, vault } = makeApp(notes);
+    // Obsidian puts its app on the window; the plugin's links read it from there (appOf).
+    (globalThis as unknown as { app: unknown }).app = app;
 
     const toast = (message: string) => {
       const host = document.querySelector(".sim-toasts");

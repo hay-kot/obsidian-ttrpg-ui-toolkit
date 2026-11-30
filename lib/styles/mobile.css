@@ -1190,6 +1190,13 @@ body.is-mobile {
     display: contents;
   }
 
+  /* A rules link is a thumb's height: padding an inline link grows what a finger hits without moving the line,
+     and the negative margin gives the room back. */
+  .is-sheet a.placeholder-rule-link {
+    padding-block: 0.7rem;
+    margin-block: -0.7rem;
+  }
+
   /* One height for every field of a row, the one-choice text included. */
   .is-sheet :is(.placeholder-input, .placeholder-select, .placeholder-static) {
     min-height: 2.75rem;

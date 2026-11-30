@@ -5628,6 +5628,87 @@ body.is-mobile .lonelog-placeholder-popover:not(.is-sheet) .placeholder-head {
 .lonelog-placeholder-popover p.placeholder-preview-hint {
   margin: 0;
 }
+.lonelog-placeholder-popover p.placeholder-party-role-rule {
+  grid-column: 2 / -1;
+  margin: -0.1rem 0 0.25rem;
+  padding: 0.3rem 0.55rem;
+  border-radius: var(--radius-s);
+  background: color-mix(in srgb, var(--log-ink) 9%, transparent);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  line-height: 1.4;
+}
+.lonelog-placeholder-popover p.placeholder-party-rules {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  grid-column: 1 / -1;
+  gap: 0 0.4rem;
+  margin: 0.2rem 0 0;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+.lonelog-placeholder-popover a.placeholder-rule-link {
+  color: var(--log-ink);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--log-ink) 45%, transparent);
+  text-underline-offset: 0.2em;
+}
+.lonelog-placeholder-popover a.placeholder-rule-link:hover {
+  text-decoration-color: currentColor;
+}
+@container (max-width: 30rem) {
+  .lonelog-placeholder-popover p.placeholder-party-role-rule {
+    grid-column: 1 / -1;
+    margin-top: 0.2rem;
+  }
+}
+@container (min-width: 30rem) {
+  .lonelog-placeholder-popover.is-party:not(.is-sheet) .placeholder-result > .placeholder-buttons {
+    margin-top: auto;
+  }
+}
+.rpg-role-preview {
+  position: fixed;
+  z-index: 1010;
+  box-sizing: border-box;
+  max-height: min(60vh, 28rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.7rem 0.9rem 0.8rem;
+  border: 1px solid var(--log-rule);
+  border-radius: var(--radius-m);
+  background: var(--log-surface);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.28);
+  color: var(--text-normal);
+  font-size: var(--font-ui-small);
+  line-height: 1.45;
+}
+.rpg-role-preview-title {
+  display: block;
+  margin-bottom: 0.3rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.rpg-role-preview-body > :first-child {
+  margin-top: 0;
+}
+.rpg-role-preview-body :is(p, ul) {
+  margin-block: 0 0.5rem;
+}
+.rpg-role-preview-body :is(img, .internal-embed, .image-embed) {
+  display: none;
+}
+.rpg-role-preview-wait {
+  color: var(--text-muted);
+}
+.rpg-role-preview a.placeholder-rule-link {
+  color: var(--log-ink);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
 
 /* lib/styles/components/loadout-cards.css */
 .rpg-loadouts {
@@ -24019,6 +24100,7 @@ section[aria-details="Character Rolls"] > header > span {
 .lonelog-bookkeeping,
 .lonelog-roster-sticky,
 .hud-picker-pop,
+.rpg-role-preview,
 .lonelog-placeholder-popover {
   --text-faint: light-dark(#6d6048, #a8a08a);
   --text-muted: light-dark(#4a3f2c, #cfc7b2);
@@ -25040,6 +25122,10 @@ body.is-mobile {
   }
   .is-sheet .placeholder-result {
     display: contents;
+  }
+  .is-sheet a.placeholder-rule-link {
+    padding-block: 0.7rem;
+    margin-block: -0.7rem;
   }
   .is-sheet :is(.placeholder-input, .placeholder-select, .placeholder-static) {
     min-height: 2.75rem;
