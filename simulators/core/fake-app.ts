@@ -136,6 +136,8 @@ export function makeApp(initial: Record<string, string>) {
       },
       getActiveFile: () => null,
       on: () => ({ off() {} }),
+      // Obsidian's hover-link preview isn't simulated: hovering a link does nothing.
+      trigger: () => {},
     },
     fileManager: {},
   };

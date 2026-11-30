@@ -5668,6 +5668,47 @@ body.is-mobile .lonelog-placeholder-popover:not(.is-sheet) .placeholder-head {
     margin-top: auto;
   }
 }
+.rpg-role-preview {
+  position: fixed;
+  z-index: 1010;
+  box-sizing: border-box;
+  max-height: min(60vh, 28rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.7rem 0.9rem 0.8rem;
+  border: 1px solid var(--log-rule);
+  border-radius: var(--radius-m);
+  background: var(--log-surface);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.28);
+  color: var(--text-normal);
+  font-size: var(--font-ui-small);
+  line-height: 1.45;
+}
+.rpg-role-preview-title {
+  display: block;
+  margin-bottom: 0.3rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.rpg-role-preview-body > :first-child {
+  margin-top: 0;
+}
+.rpg-role-preview-body :is(p, ul) {
+  margin-block: 0 0.5rem;
+}
+.rpg-role-preview-body :is(img, .internal-embed, .image-embed) {
+  display: none;
+}
+.rpg-role-preview-wait {
+  color: var(--text-muted);
+}
+.rpg-role-preview a.placeholder-rule-link {
+  color: var(--log-ink);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
 
 /* lib/styles/components/loadout-cards.css */
 .rpg-loadouts {
@@ -24059,6 +24100,7 @@ section[aria-details="Character Rolls"] > header > span {
 .lonelog-bookkeeping,
 .lonelog-roster-sticky,
 .hud-picker-pop,
+.rpg-role-preview,
 .lonelog-placeholder-popover {
   --text-faint: light-dark(#6d6048, #a8a08a);
   --text-muted: light-dark(#4a3f2c, #cfc7b2);
@@ -25082,9 +25124,8 @@ body.is-mobile {
     display: contents;
   }
   .is-sheet a.placeholder-rule-link {
-    display: inline-flex;
-    align-items: center;
-    min-height: 2.25rem;
+    padding-block: 0.7rem;
+    margin-block: -0.7rem;
   }
   .is-sheet :is(.placeholder-input, .placeholder-select, .placeholder-static) {
     min-height: 2.75rem;

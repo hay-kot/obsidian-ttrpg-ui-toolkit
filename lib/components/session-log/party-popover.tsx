@@ -44,7 +44,7 @@ import {
 } from "../../domains/session-log/travel-roles";
 import { useCardShell } from "./card-shell";
 import { NoteCombobox, type NoteOption } from "./note-combobox";
-import { RuleLink } from "./rule-link";
+import { RoleLink, RuleLink } from "./rule-link";
 import { SidebarEntry } from "./sidebar-entry";
 
 export type PartyCardKind =
@@ -755,7 +755,19 @@ export function PartyPopover({
                         })}
                       </div>
                       {/* What the rules allow it, and its Role Ability: guidance, set apart from the fields. */}
-                      {rule && <p className="placeholder-party-role-rule">{checksHint(rule)}</p>}
+                      {rule && (
+                        <p className="placeholder-party-role-rule">
+                          <RoleLink
+                            role={rule.role}
+                            note={ROLES_NOTE}
+                            sourcePath={sourcePath}
+                            fallback={checksHint(rule)}
+                          >
+                            The {rule.role}
+                          </RoleLink>{" "}
+                          — {checksHint(rule)}
+                        </p>
+                      )}
                     </React.Fragment>
                   );
                 })}
