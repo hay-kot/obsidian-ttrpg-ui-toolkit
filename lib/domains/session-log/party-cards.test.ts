@@ -129,7 +129,7 @@ describe("travel", () => {
       "@(Party) Travels to Wisdom's Path — 12 miles, forest, normal pace",
       "d(Talon): Outrider | d20+[[Survival]]= vs DC 14 ->",
       "d(Kowyn): Sentry | d20+[[Perception]]= vs DC 14 ->",
-      "=> {{outcome?}} [Time: +4h]",
+      "=> {{outcome?}} [Time: +4h] [JE=2]",
       "(rule: Group Travel Check · Medium journey, 2 encounters before the checks)",
     ]);
   });
@@ -154,7 +154,7 @@ describe("travel", () => {
     expect(plan.text.split("\n")).toEqual([
       "@(Party) Travels to Wisdom's Path — 12 miles, slow pace",
       "d(Talon): Outrider | d20+[[Survival]]= vs DC 14 ->",
-      "=> {{outcome?}} [Time: +11h]",
+      "=> {{outcome?}} [Time: +11h] [JE=1]",
       "(rule: Group Travel Check · Short journey, 1 encounter before the checks)",
     ]);
   });
@@ -169,7 +169,7 @@ describe("travel", () => {
     });
     expect(plan.hours).toBeUndefined();
     expect(plan.skipped).toEqual(["Sentry"]);
-    expect(plan.text.split("\n")[1]).toBe("=> {{outcome?}}");
+    expect(plan.text.split("\n")[1]).toBe("=> {{outcome?}} [JE=3]");
   });
 });
 
@@ -206,7 +206,7 @@ describe("the Group Travel Check (Uncharted Journeys)", () => {
     "d(Ziony): Quartermaster | d20+[[Athletics]]= vs DC 15 -> Success",
     "d(Max): Sentry | d20+[[Perception]]= vs DC 15 -> Failure",
     "d(Havard): Leader | d20+[[Persuasion]]=",
-    "=> {{outcome?}}",
+    "=> {{outcome?}} [JE=2]",
     "(rule: Group Travel Check · Medium journey, 2 encounters before the checks)",
   ];
 
@@ -219,7 +219,7 @@ describe("the Group Travel Check (Uncharted Journeys)", () => {
     const rolled = [...stage];
     rolled[4] = "d(Havard): Leader | d20+[[Persuasion]]=9 vs DC 15 -> Failure";
     expect(withGroupTravel(rolled.join("\n")).split("\n").slice(5)).toEqual([
-      "=> {{outcome?}}",
+      "=> {{outcome?}} [JE=3]",
       "(rule: Group Travel Check · Medium journey · 2 of 4 succeeded, half or more of the party failed: 2 +1 = 3 encounters)",
     ]);
   });
@@ -238,7 +238,7 @@ describe("the Group Travel Check (Uncharted Journeys)", () => {
         .split("\n")
         .slice(5)
     ).toEqual([
-      "=> {{outcome?}}",
+      "=> {{outcome?}} [JE=2]",
       "(rule: Group Travel Check · Medium journey · 3 of 4 succeeded, more than half the party succeeded: 2 encounters)",
     ]);
   });

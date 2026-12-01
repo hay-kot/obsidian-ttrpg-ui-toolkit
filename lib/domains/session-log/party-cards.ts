@@ -247,6 +247,13 @@ export interface TravelOptions {
   timeFactor?: number;
 }
 
+/**
+ * The session resource that counts the encounters a journey still owes ("Encounters left"): the Travel card
+ * sets it (`[JE=3]`), each region's Journey card takes one off (`[JE-1]`). The vault declares it (On the
+ * Road's `resources`); without that declaration the tag is inert and the note still says the count.
+ */
+export const ENCOUNTERS_LEFT = "JE";
+
 /** The note the Group Travel Check writes before its checks are rolled; `withGroupTravel` fills it in after. */
 const groupTravelNote = (length: JourneyLength) => {
   const base = BASE_ENCOUNTERS[length];
@@ -276,7 +283,9 @@ export function travelPlan(opts: TravelOptions): TravelPlan {
     lines.push(`d(${r.who}): ${r.role} | d20+[[${r.skill}]]= vs DC ${opts.dc} ->`);
   }
   // The outcome closes the stage's entry; the note after it says how the Group Travel Check went.
-  lines.push(`=> {{outcome?}}${hours ? ` [Time: +${hours}h]` : ""}`);
+  lines.push(
+    `=> {{outcome?}}${hours ? ` [Time: +${hours}h]` : ""} [${ENCOUNTERS_LEFT}=${BASE_ENCOUNTERS[opts.length]}]`
+  );
   lines.push(groupTravelNote(opts.length));
   return { text: lines.join("\n"), ...(hours ? { hours } : {}), skipped };
 }
@@ -289,7 +298,7 @@ export function travel(opts: TravelOptions): string {
 /**
  * A stage's Group Travel Check worked out: once every check of the stage has its result (written after
  * `->`, or given by `resultOf` for a line the Log has judged), its note says how the party did and the
- * encounters that leaves. A text with no such note, or with a
+ * encounters that leaves, and the outcome's `[JE=n]` follows. A text with no such note, or with a
  * check not yet rolled, comes back as it was.
  */
 export function withGroupTravel(
@@ -325,6 +334,14 @@ export function withGroupTravel(
       GROUP_TRAVEL_NOTE,
       `(rule: Group Travel Check · ${length} journey · ${g.succeeded} of ${g.checks} succeeded, ${g.outcome}: ${sum} ${many})`
     );
+    // The stage's outcome sets the encounters left.
+    const set = new RegExp(`\\[${ENCOUNTERS_LEFT}=\\d+\\]`);
+    for (let j = i - 1; j > start; j--) {
+      if (set.test(lines[j])) {
+        lines[j] = lines[j].replace(set, `[${ENCOUNTERS_LEFT}=${g.encounters}]`);
+        break;
+      }
+    }
   }
   return lines.join("\n");
 }

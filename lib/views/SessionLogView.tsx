@@ -96,6 +96,7 @@ import {
 import { parseFormula, resultReplacement } from "lib/domains/session-log/formula";
 import { ChangeOverview } from "lib/components/session-log/change-overview";
 import { pendingTermSwaps } from "lib/domains/session-log/die-edits";
+import { tallyGroupTravel } from "lib/domains/session-log/group-travel";
 import { SessionBookkeeping } from "lib/components/session-log/bookkeeping";
 import type { CreatureInfo } from "lib/components/session-log/start-combat-popover";
 import type { PartyTerrain } from "lib/components/session-log/placeholder-popover";
@@ -2163,6 +2164,11 @@ class SessionLogMarkdown extends ReactMarkdown {
           (_m, h, b, c) => `${h}${resolveGmBody(b, this.gmFeatures, this.stepCtx)}${c}`
         );
       }
+      // A journey stage whose checks were rolled here, in the Log: its Group Travel Check is worked out now.
+      updatedContent = updatedContent.replace(
+        /(```rpg log\n[\s\S]*?---\n)([\s\S]*?)(```)/,
+        (_m, h, b, c) => `${h}${tallyGroupTravel(b, this.resolveRef)}${c}`
+      );
       // A card's staged lines count as a change too: compare with what is on disk.
       if (updatedContent === onDisk) {
         console.warn("rpg log: no edited lines matched; nothing saved");

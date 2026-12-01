@@ -422,7 +422,7 @@ export function PartyPopover({
           inRoles < names.length
             ? `The rules have every party member make a check: ${inRoles} of ${names.length} have a role.`
             : "",
-          `Group Travel Check: a ${journeyLength} journey${lengthPick ? "" : " (by its miles)"} has ${base} ${base === 1 ? "encounter" : "encounters"}. Once the checks are rolled: all succeed −1 (at least 1), more than half +0, half or more fail +1, all fail +2.`,
+          `Group Travel Check: a ${journeyLength} journey${lengthPick ? "" : " (by its miles)"} has ${base} ${base === 1 ? "encounter" : "encounters"}. Once the checks are rolled: all succeed −1 (at least 1), more than half +0, half or more fail +1, all fail +2. The count goes to Encounters left, and each region's Journey card takes one off.`,
         ].filter(Boolean);
         return { text: plan.text, notes };
       }
