@@ -25,7 +25,11 @@ import {
   lootPaths,
   type ItemPrice,
   type LootRow,
+  BASE_ENCOUNTERS,
+  JOURNEY_LENGTHS,
+  lengthOfMiles,
   PACE_MILES_PER_DAY,
+  type JourneyLength,
   type LootTarget,
   type PartyMember,
   type ShopRow,
@@ -290,7 +294,9 @@ export function PartyPopover({
   useEffect(() => {
     if (kind === "travel") writeRoles(rolesKey, roles);
   }, [kind, rolesKey, roles]);
-  const [encounterUnder, setEncounterUnder] = useState("25");
+  // The journey's length (its base encounters): read from the miles until one is picked.
+  const [lengthPick, setLengthPick] = useState<JourneyLength | null>(null);
+  const journeyLength = lengthPick ?? lengthOfMiles(num(miles) || undefined);
   // Weather.
   const [sky, setSky] = useState<Record<keyof typeof WEATHER, string>>({
     season: "Autumn",
@@ -404,13 +410,19 @@ export function PartyPopover({
           dc: num(dc, 14),
           ...(timeFactor ? { timeFactor } : {}),
           roles,
-          ...(encounterUnder ? { encounterUnder: num(encounterUnder) } : {}),
+          length: journeyLength,
         });
+        const base = BASE_ENCOUNTERS[journeyLength];
+        const inRoles = roles.filter((r) => r.who).length;
         const notes = [
           plan.hours
             ? `[Time: +${plan.hours}h]: ${miles} miles at a ${pace} pace (${PACE_MILES_PER_DAY[pace]} a day)${timeFactor && timeFactor !== 1 ? `, ×${timeFactor} for the weather` : ""}.`
             : "No miles: no time passes.",
           plan.skipped.length > 0 ? `No check for ${plan.skipped.join(", ")}: no one in the role.` : "",
+          inRoles < names.length
+            ? `The rules have every party member make a check: ${inRoles} of ${names.length} have a role.`
+            : "",
+          `Group Travel Check: a ${journeyLength} journey${lengthPick ? "" : " (by its miles)"} has ${base} ${base === 1 ? "encounter" : "encounters"}. Once the checks are rolled: all succeed −1 (at least 1), more than half +0, half or more fail +1, all fail +2.`,
         ].filter(Boolean);
         return { text: plan.text, notes };
       }
@@ -708,6 +720,14 @@ export function PartyPopover({
                     "number"
                   )
                 )}
+                {/* The Uncharted Journeys length: its base encounters (Short under 150 miles, Medium to 500, Long to
+                    1,000, Very Long beyond). */}
+                <label className="placeholder-field placeholder-party-length">
+                  <span className="placeholder-label">length</span>
+                  {select(journeyLength, JOURNEY_LENGTHS, (v) => setLengthPick(v as JourneyLength), {
+                    label: "The journey's length",
+                  })}
+                </label>
               </div>
               {ground && (ground.id || ground.weather) && (
                 <p className="placeholder-hint">
@@ -782,11 +802,6 @@ export function PartyPopover({
                   </RuleLink>
                 </p>
               </fieldset>
-              {field(
-                "Encounter if the d100 is under",
-                text(encounterUnder, setEncounterUnder, "25", "number"),
-                "Leave empty for a quiet stage"
-              )}
             </>
           )}
 

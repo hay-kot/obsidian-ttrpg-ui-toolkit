@@ -11,6 +11,10 @@ import {
   travel,
   travelPlan,
   weather,
+  groupTravelOutcome,
+  lengthOfMiles,
+  withGroupTravel,
+  type JourneyLength,
   type PartyMember,
 } from "./party-cards";
 
@@ -107,7 +111,7 @@ describe("loot", () => {
 });
 
 describe("travel", () => {
-  it("writes a stage: where, how far, its time — and each role's check", () => {
+  it("writes a stage: where, how far, its time, each role's check and the Group Travel Check", () => {
     expect(
       travel({
         destination: "Wisdom's Path",
@@ -119,14 +123,14 @@ describe("travel", () => {
           { role: "Outrider", who: "Talon", skill: "Survival" },
           { role: "Sentry", who: "Kowyn", skill: "Perception" },
         ],
-        encounterUnder: 25,
+        length: "Medium",
       }).split("\n")
     ).toEqual([
       "@(Party) Travels to Wisdom's Path — 12 miles, forest, normal pace",
       "d(Talon): Outrider | d20+[[Survival]]= vs DC 14 ->",
       "d(Kowyn): Sentry | d20+[[Perception]]= vs DC 14 ->",
-      "d: Encounter (under 25) | d100=",
       "=> {{outcome?}} [Time: +4h]",
+      "(rule: Group Travel Check · Medium journey, 2 encounters before the checks)",
     ]);
   });
 
@@ -141,6 +145,7 @@ describe("travel", () => {
         { role: "Outrider", who: "Talon", skill: "Survival" },
         { role: "Sentry", who: "", skill: "Perception" },
       ],
+      length: "Short",
       timeFactor: 2,
     });
     // 12 miles at 18 a day (2.25 an hour) is about 5h; unpleasant weather doubles it.
@@ -150,19 +155,97 @@ describe("travel", () => {
       "@(Party) Travels to Wisdom's Path — 12 miles, slow pace",
       "d(Talon): Outrider | d20+[[Survival]]= vs DC 14 ->",
       "=> {{outcome?}} [Time: +11h]",
+      "(rule: Group Travel Check · Short journey, 1 encounter before the checks)",
     ]);
   });
 
-  it("has no time without miles, and writes no check when no one is assigned", () => {
+  it("has no time without miles", () => {
     const plan = travelPlan({
       destination: "the next stop",
       pace: "normal",
       dc: 14,
       roles: [{ role: "Sentry", who: "", skill: "Perception" }],
+      length: "Long",
     });
     expect(plan.hours).toBeUndefined();
     expect(plan.skipped).toEqual(["Sentry"]);
-    expect(plan.text).toBe("@(Party) Travels to the next stop — normal pace\n=> {{outcome?}}");
+    expect(plan.text.split("\n")[1]).toBe("=> {{outcome?}}");
+  });
+});
+
+describe("the Group Travel Check (Uncharted Journeys)", () => {
+  it("measures a journey by its miles", () => {
+    expect([undefined, 12, 149, 150, 499, 500, 999, 1000].map(lengthOfMiles)).toEqual([
+      "Short",
+      "Short",
+      "Short",
+      "Medium",
+      "Medium",
+      "Long",
+      "Long",
+      "Very Long",
+    ]);
+  });
+
+  it("follows the table: all succeed -1 (at least 1), more than half 0, half or more fail +1, all fail +2", () => {
+    const n = (results: boolean[], length: JourneyLength) => groupTravelOutcome(results, length).encounters;
+    expect(n([true, true, true, true], "Medium")).toBe(1);
+    expect(n([true, true, true, true], "Short")).toBe(1);
+    expect(n([true, true, true, false], "Medium")).toBe(2);
+    expect(n([true, true, false, false], "Medium")).toBe(3);
+    expect(n([true, false, false, false], "Medium")).toBe(3);
+    expect(n([false, false, false, false], "Medium")).toBe(4);
+    expect(n([false, false, false, false], "Very Long")).toBe(6);
+    expect(groupTravelOutcome([true, true, false, false], "Medium").outcome).toBe("half or more of the party failed");
+  });
+
+  // The book's example: a Medium journey, Survival and Athletics pass, Perception and Persuasion fail.
+  const stage = [
+    "@(Party) Travels to the Sunrise Institute — normal pace",
+    "d(Aoifra): Outrider | d20+[[Survival]]= vs DC 15 -> Success",
+    "d(Ziony): Quartermaster | d20+[[Athletics]]= vs DC 15 -> Success",
+    "d(Max): Sentry | d20+[[Perception]]= vs DC 15 -> Failure",
+    "d(Havard): Leader | d20+[[Persuasion]]=",
+    "=> {{outcome?}}",
+    "(rule: Group Travel Check · Medium journey, 2 encounters before the checks)",
+  ];
+
+  it("waits until every check is rolled", () => {
+    const text = stage.join("\n");
+    expect(withGroupTravel(text)).toBe(text);
+  });
+
+  it("then says how the party did and sets the encounters", () => {
+    const rolled = [...stage];
+    rolled[4] = "d(Havard): Leader | d20+[[Persuasion]]=9 vs DC 15 -> Failure";
+    expect(withGroupTravel(rolled.join("\n")).split("\n").slice(5)).toEqual([
+      "=> {{outcome?}}",
+      "(rule: Group Travel Check · Medium journey · 2 of 4 succeeded, half or more of the party failed: 2 +1 = 3 encounters)",
+    ]);
+  });
+
+  it("reads a result the Log judged but hasn't written yet", () => {
+    const judged = stage.map((l) => l.replace(/ -> (Success|Failure)$/, " ->"));
+    judged[4] = "d(Havard): Leader | d20+[[Persuasion]]=18 vs DC 15 ->";
+    const results: Record<string, string> = {
+      [judged[1]]: "Success",
+      [judged[2]]: "Success",
+      [judged[3]]: "Failure",
+      [judged[4]]: "Success",
+    };
+    expect(
+      withGroupTravel(judged.join("\n"), (l) => results[l])
+        .split("\n")
+        .slice(5)
+    ).toEqual([
+      "=> {{outcome?}}",
+      "(rule: Group Travel Check · Medium journey · 3 of 4 succeeded, more than half the party succeeded: 2 encounters)",
+    ]);
+  });
+
+  it("leaves other cards' text alone", () => {
+    const text = "@(Talon) Sneaks\nd(Talon): Stealth | d20+[[Stealth]]=12 vs DC 10 -> Success\n=> Unseen.";
+    expect(withGroupTravel(text)).toBe(text);
   });
 });
 

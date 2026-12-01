@@ -34,6 +34,7 @@ import { composeMultiattack } from "../../domains/session-log/multiattack";
 import { parseRange, rangeVerdict } from "../../domains/battlemap/ranges";
 import { adviseRolls, withAdvice, type ConditionEffects } from "../../domains/session-log/roll-advice";
 import { withXpAward } from "../../domains/session-log/xp-award";
+import { withGroupTravel } from "../../domains/session-log/party-cards";
 
 /** Where the party stands, as the log's travel map says: its kind of ground and hex. */
 export interface PartyTerrain {
@@ -240,8 +241,14 @@ export function PlaceholderPopover({
       }
     }
     const rolled = applySwapsToBody(text, pendingTermSwaps(base, dieEdits));
-    const items = readLog(rolled);
-    return { text: fillDerivedResults(rolled, items), items };
+    const judged = readLog(rolled);
+    // A journey's Group Travel Check, once its checks are all rolled: the encounters their results leave. Only
+    // its note and outcome change, so the rolls keep their places.
+    const resultOf = (line: string) =>
+      judged.flatMap((i) => i.rows).find((r) => r.source === line)?.derivedResult ?? undefined;
+    const tallied = withGroupTravel(rolled, resultOf);
+    const items = tallied === rolled ? judged : readLog(tallied);
+    return { text: fillDerivedResults(tallied, items), items };
   };
 
   const handleSubmit = (e: React.FormEvent) => {

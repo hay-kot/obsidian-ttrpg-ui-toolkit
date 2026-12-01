@@ -5585,6 +5585,9 @@ fieldset.placeholder-party-roles {
   .is-party .placeholder-party-inline {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .is-party .placeholder-party-length {
+    grid-column: 1 / -1;
+  }
 }
 .lonelog-placeholder-popover:not(.is-sheet) button:is(.placeholder-submit, .placeholder-cancel) {
   min-height: 2rem;
@@ -5708,6 +5711,9 @@ body.is-mobile .lonelog-placeholder-popover:not(.is-sheet) .placeholder-head {
   color: var(--log-ink);
   text-decoration: underline;
   text-underline-offset: 0.2em;
+}
+.lonelog-placeholder-popover .placeholder-party-inline .placeholder-select {
+  flex: none;
 }
 
 /* lib/styles/components/loadout-cards.css */
