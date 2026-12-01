@@ -180,6 +180,50 @@ export interface TravelRole {
 /** Miles a day by pace (Player's Guide); a stage's hours follow from its distance. */
 export const PACE_MILES_PER_DAY: Record<string, number> = { fast: 30, normal: 24, slow: 18 };
 
+/** A journey's length, as Uncharted Journeys measures it ("Distance"). */
+export type JourneyLength = "Short" | "Medium" | "Long" | "Very Long";
+export const JOURNEY_LENGTHS: JourneyLength[] = ["Short", "Medium", "Long", "Very Long"];
+
+/** Encounters a journey of each length has before the Group Travel Check ("Base Encounters"). */
+export const BASE_ENCOUNTERS: Record<JourneyLength, number> = { Short: 1, Medium: 2, Long: 3, "Very Long": 4 };
+
+/** A journey's length by its miles ("Distance": Short to 150, Medium to 500, Long to 1,000, Very Long beyond);
+ *  shorter stages count as Short. */
+export function lengthOfMiles(miles?: number): JourneyLength {
+  if (!miles || miles < 150) return "Short";
+  if (miles < 500) return "Medium";
+  if (miles < 1000) return "Long";
+  return "Very Long";
+}
+
+/** What the Group Travel Check comes to: how it went, and the encounters it leaves ("Group Travel Check" table). */
+export interface GroupTravelOutcome {
+  succeeded: number;
+  checks: number;
+  /** The table's row, in words. */
+  outcome: string;
+  /** What it does to the base: -1, 0, +1 or +2. */
+  change: number;
+  encounters: number;
+}
+
+export function groupTravelOutcome(results: boolean[], length: JourneyLength): GroupTravelOutcome {
+  const base = BASE_ENCOUNTERS[length];
+  const checks = results.length;
+  const succeeded = results.filter(Boolean).length;
+  const [outcome, change] =
+    checks === 0
+      ? ["no one made a check", 0]
+      : succeeded === checks
+        ? ["the whole party succeeded", -1]
+        : succeeded === 0
+          ? ["the whole party failed", 2]
+          : succeeded > checks / 2
+            ? ["more than half the party succeeded", 0]
+            : ["half or more of the party failed", 1];
+  return { succeeded, checks, outcome, change, encounters: Math.max(1, base + change) };
+}
+
 /** What a stage on the road comes to: its lines, the hours it takes, and the roles skipped for want of someone in them. */
 export interface TravelPlan {
   text: string;
@@ -194,14 +238,35 @@ export interface TravelOptions {
   miles?: number;
   terrain?: string;
   pace: "fast" | "normal" | "slow";
+  /** The Journey Difficulty: every role's check is made against it. */
   dc: number;
   roles: TravelRole[];
-  encounterUnder?: number;
+  /** The journey's length: its base encounters, before the Group Travel Check. */
+  length: JourneyLength;
   /** The weather's effect on time (Campaign Builder: ×2 in unpleasant weather and worse, ×½ ideal). */
   timeFactor?: number;
 }
 
-/** One stage of a journey: where to, how far, the ground, the pace, the checks its roles make. */
+/**
+ * The session resource that counts the encounters a journey still owes ("Encounters left"): the Travel card
+ * sets it (`[JE=3]`), each region's Journey card takes one off (`[JE-1]`). The vault declares it (On the
+ * Road's `resources`); without that declaration the tag is inert and the note still says the count.
+ */
+export const ENCOUNTERS_LEFT = "JE";
+
+/** The note the Group Travel Check writes before its checks are rolled; `withGroupTravel` fills it in after. */
+const groupTravelNote = (length: JourneyLength) => {
+  const base = BASE_ENCOUNTERS[length];
+  return `(rule: Group Travel Check · ${length} journey, ${base} ${base === 1 ? "encounter" : "encounters"} before the checks)`;
+};
+const GROUP_TRAVEL_NOTE =
+  /^\(rule: Group Travel Check · (Short|Medium|Long|Very Long) journey, \d+ encounters? before the checks\)$/;
+
+/**
+ * One stage of a journey: where to, how far, the ground, the pace, and the Group Travel Check (Uncharted
+ * Journeys, "Make the Journey"): each role's check against the Journey Difficulty, then the encounters its
+ * results leave, which `withGroupTravel` works out once the checks are rolled.
+ */
 export function travelPlan(opts: TravelOptions): TravelPlan {
   const perHour = PACE_MILES_PER_DAY[opts.pace] / 8;
   const hours = opts.miles ? Math.max(1, Math.round((opts.miles / perHour) * (opts.timeFactor ?? 1))) : undefined;
@@ -217,14 +282,68 @@ export function travelPlan(opts: TravelOptions): TravelPlan {
     }
     lines.push(`d(${r.who}): ${r.role} | d20+[[${r.skill}]]= vs DC ${opts.dc} ->`);
   }
-  if (opts.encounterUnder) lines.push(`d: Encounter (under ${opts.encounterUnder}) | d100=`);
-  lines.push(`=> {{outcome?}}${hours ? ` [Time: +${hours}h]` : ""}`);
+  // The outcome closes the stage's entry; the note after it says how the Group Travel Check went.
+  lines.push(
+    `=> {{outcome?}}${hours ? ` [Time: +${hours}h]` : ""} [${ENCOUNTERS_LEFT}=${BASE_ENCOUNTERS[opts.length]}]`
+  );
+  lines.push(groupTravelNote(opts.length));
   return { text: lines.join("\n"), ...(hours ? { hours } : {}), skipped };
 }
 
 /** A stage's lines (see `travelPlan`). */
 export function travel(opts: TravelOptions): string {
   return travelPlan(opts).text;
+}
+
+/**
+ * A stage's Group Travel Check worked out: once every check of the stage has its result (written after
+ * `->`, or given by `resultOf` for a line the Log has judged), its note says how the party did and the
+ * encounters that leaves, and the outcome's `[JE=n]` follows. A text with no such note, or with a
+ * check not yet rolled, comes back as it was.
+ */
+export function withGroupTravel(
+  text: string,
+  resultOf: (line: string) => string | undefined = () => undefined
+): string {
+  const lines = text.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const note = lines[i].trim().match(GROUP_TRAVEL_NOTE);
+    if (!note) continue;
+    const length = note[1] as JourneyLength;
+    // The stage: its `@(Party) Travels` line, its role checks and its outcome, all before this note.
+    let start = i;
+    while (start > 0 && !/^@\(Party\) Travels to\b/.test(lines[start].trim())) start--;
+    const results: boolean[] = [];
+    let unrolled = false;
+    for (const line of lines.slice(start + 1, i)) {
+      const t = line.trim();
+      if (!/^d\([^)]+\):/.test(t)) continue;
+      const written = t.match(/(?:->|→)\s*(\S.*)$/)?.[1];
+      const result = (written ?? resultOf(t) ?? "").trim();
+      if (/^success/i.test(result)) results.push(true);
+      else if (/^fail/i.test(result)) results.push(false);
+      else unrolled = true;
+    }
+    if (unrolled) continue;
+    const g = groupTravelOutcome(results, length);
+    const base = BASE_ENCOUNTERS[length];
+    const sum =
+      g.change === 0 ? `${g.encounters}` : `${base} ${g.change > 0 ? "+" : "−"}${Math.abs(g.change)} = ${g.encounters}`;
+    const many = g.encounters === 1 ? "encounter" : "encounters";
+    lines[i] = lines[i].replace(
+      GROUP_TRAVEL_NOTE,
+      `(rule: Group Travel Check · ${length} journey · ${g.succeeded} of ${g.checks} succeeded, ${g.outcome}: ${sum} ${many})`
+    );
+    // The stage's outcome sets the encounters left.
+    const set = new RegExp(`\\[${ENCOUNTERS_LEFT}=\\d+\\]`);
+    for (let j = i - 1; j > start; j--) {
+      if (set.test(lines[j])) {
+        lines[j] = lines[j].replace(set, `[${ENCOUNTERS_LEFT}=${g.encounters}]`);
+        break;
+      }
+    }
+  }
+  return lines.join("\n");
 }
 
 /** The weather now: season, temperature, wind, sky — a running tag. */
