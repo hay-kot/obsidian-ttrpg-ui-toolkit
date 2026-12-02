@@ -17,6 +17,15 @@
  * for those with at least 1 HP.
  */
 
+import type { TerrainId, WeatherId } from "../hexmap/terrain";
+import {
+  DIFFICULTY,
+  ENCOUNTERS_LEFT,
+  preparationLines,
+  preparationNote,
+  preparationsPending,
+  type PreparationPick,
+} from "./journey";
 import type { Health } from "./health";
 
 /** One of the party, as the cards see them now. */
@@ -175,6 +184,8 @@ export interface TravelRole {
   role: string;
   who: string;
   skill: string;
+  /** With more than four in the party, a second member shares the role: one rolls, with advantage. */
+  also?: string;
 }
 
 /** Miles a day by pace (Player's Guide); a stage's hours follow from its distance. */
@@ -195,6 +206,69 @@ export function lengthOfMiles(miles?: number): JourneyLength {
   if (miles < 1000) return "Long";
   return "Very Long";
 }
+
+/**
+ * The Journey Difficulty (Uncharted Journeys, "Set the Route"): 10 + a value for the weather + a value for the
+ * terrain, each 1 to 10 by the book's examples. It is the DC of every check on the journey.
+ */
+export const JOURNEY_WEATHER: Record<number, string> = {
+  1: "Perfectly clear, comfortable",
+  2: "Light drizzles here and there",
+  3: "Occasional rain, snow or wind",
+  4: "Infrequent gales and thunderstorms",
+  5: "Frequent rain and snow, thick fog",
+  6: "Frequent storms with high winds",
+  7: "Heavy snow or sweltering heat",
+  8: "Ice-slick ground, perpetual rain, sandstorms",
+  9: "Howling wind, biting cold, deep snow, floods",
+  10: "Constant storms of mud, rain and hail",
+};
+export const JOURNEY_TERRAIN: Record<number, string> = {
+  1: "A well-kept path",
+  2: "An overgrown or poorly kept path",
+  3: "The broken remains of an old road",
+  4: "Open range, rare obstacles",
+  5: "Rugged, rocky terrain; barren expanses",
+  6: "Dense forest; steep hills",
+  7: "Leech-filled swamps; deep, muddy ravines",
+  8: "Steep cliffs; high mountains, poor passes",
+  9: "Sharp rocks and precipices; bramble woods",
+  10: "Volcanic and seismic activity",
+};
+
+export function journeyDifficulty(weather: number, terrain: number): number {
+  return 10 + weather + terrain;
+}
+
+/** The book's weather value nearest a day's weather on the map (the Campaign Builder's kinds). */
+export const WEATHER_DIFFICULTY: Record<WeatherId, number> = {
+  ideal: 1,
+  nice: 1,
+  agreeable: 2,
+  unpleasant: 3,
+  inclement: 6,
+  extreme: 9,
+  catastrophic: 10,
+};
+
+/** The book's terrain value nearest a kind of ground off the road. */
+export const TERRAIN_DIFFICULTY: Record<TerrainId, number> = {
+  urban: 1,
+  farmland: 2,
+  ruins: 3,
+  grassland: 4,
+  coastal: 4,
+  water: 4,
+  desert: 5,
+  badlands: 5,
+  arctic: 5,
+  forest: 6,
+  hills: 6,
+  swamp: 7,
+  underground: 7,
+  jungle: 8,
+  mountain: 8,
+};
 
 /** What the Group Travel Check comes to: how it went, and the encounters it leaves ("Group Travel Check" table). */
 export interface GroupTravelOutcome {
@@ -245,6 +319,8 @@ export interface TravelOptions {
   length: JourneyLength;
   /** The weather's effect on time (Campaign Builder: ×2 in unpleasant weather and worse, ×½ ideal). */
   timeFactor?: number;
+  /** Each member's Preparation (DC 13); their results move the DC before the role checks are judged. */
+  preparations?: PreparationPick[];
 }
 
 /**
@@ -252,7 +328,7 @@ export interface TravelOptions {
  * sets it (`[JE=3]`), each region's Journey card takes one off (`[JE-1]`). The vault declares it (On the
  * Road's `resources`); without that declaration the tag is inert and the note still says the count.
  */
-export const ENCOUNTERS_LEFT = "JE";
+export { ENCOUNTERS_LEFT } from "./journey";
 
 /** The note the Group Travel Check writes before its checks are rolled; `withGroupTravel` fills it in after. */
 const groupTravelNote = (length: JourneyLength) => {
@@ -275,17 +351,29 @@ export function travelPlan(opts: TravelOptions): TravelPlan {
     .join(", ");
   const lines = [`@(Party) Travels to ${opts.destination} — ${what}`];
   const skipped: string[] = [];
+  const preps = opts.preparations ?? [];
+  lines.push(...preparationLines(preps));
+  // A member in two roles (fewer than four in the party) rolls their second with disadvantage; two sharing a
+  // role (more than four) roll once, with advantage.
+  const seen = new Set<string>();
   for (const r of opts.roles) {
     if (!r.who) {
       if (r.role.trim()) skipped.push(r.role.trim());
       continue;
     }
-    lines.push(`d(${r.who}): ${r.role} | d20+[[${r.skill}]]= vs DC ${opts.dc} ->`);
+    const second = seen.has(r.who);
+    seen.add(r.who);
+    const shared = !!r.also && r.also !== r.who;
+    const dice = shared && !second ? "2d20kh1" : second && !shared ? "2d20kl1" : "d20";
+    const label = `${r.role}${second ? " (second role)" : ""}${shared ? `, with ${r.also}` : ""}`;
+    lines.push(`d(${r.who}): ${label} | ${dice}+[[${r.skill}]]= vs DC ${opts.dc} ->`);
   }
-  // The outcome closes the stage's entry; the note after it says how the Group Travel Check went.
+  // The outcome closes the stage's entry; the notes after it say how the Preparations and the Group Travel
+  // Check went.
   lines.push(
-    `=> {{outcome?}}${hours ? ` [Time: +${hours}h]` : ""} [${ENCOUNTERS_LEFT}=${BASE_ENCOUNTERS[opts.length]}]`
+    `=> {{outcome?}}${hours ? ` [Time: +${hours}h]` : ""} [${DIFFICULTY}=${opts.dc}] [${ENCOUNTERS_LEFT}=${BASE_ENCOUNTERS[opts.length]}]`
   );
+  if (preps.length) lines.push(preparationNote(opts.dc));
   lines.push(groupTravelNote(opts.length));
   return { text: lines.join("\n"), ...(hours ? { hours } : {}), skipped };
 }
@@ -310,6 +398,10 @@ export function withGroupTravel(
     const note = lines[i].trim().match(GROUP_TRAVEL_NOTE);
     if (!note) continue;
     const length = note[1] as JourneyLength;
+    // Its checks wait for the Preparations, which move their DC.
+    let from = i;
+    while (from > 0 && !/^@\(Party\) Travels to\b/.test(lines[from].trim())) from--;
+    if (preparationsPending(lines.slice(from, i).join("\n"))) continue;
     // The stage: its `@(Party) Travels` line, its role checks and its outcome, all before this note.
     let start = i;
     while (start > 0 && !/^@\(Party\) Travels to\b/.test(lines[start].trim())) start--;
@@ -317,7 +409,7 @@ export function withGroupTravel(
     let unrolled = false;
     for (const line of lines.slice(start + 1, i)) {
       const t = line.trim();
-      if (!/^d\([^)]+\):/.test(t)) continue;
+      if (!/^d\([^)]+\):/.test(t) || /^d\([^)]+\):\s*Prepare · /.test(t)) continue;
       const written = t.match(/(?:->|→)\s*(\S.*)$/)?.[1];
       const result = (written ?? resultOf(t) ?? "").trim();
       if (/^success/i.test(result)) results.push(true);

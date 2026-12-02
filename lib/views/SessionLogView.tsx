@@ -97,6 +97,7 @@ import { parseFormula, resultReplacement } from "lib/domains/session-log/formula
 import { ChangeOverview } from "lib/components/session-log/change-overview";
 import { pendingTermSwaps } from "lib/domains/session-log/die-edits";
 import { tallyGroupTravel } from "lib/domains/session-log/group-travel";
+import { bodyOf, journeyState, type JourneyState } from "lib/domains/session-log/journey";
 import { SessionBookkeeping } from "lib/components/session-log/bookkeeping";
 import type { CreatureInfo } from "lib/components/session-log/start-combat-popover";
 import type { PartyTerrain } from "lib/components/session-log/placeholder-popover";
@@ -2425,6 +2426,7 @@ class SessionLogMarkdown extends ReactMarkdown {
           onSheetDone={this.markDone}
           onAppendText={handleAppendText}
           prepared={preparedEncounters(this.stagedSource()).filter((p) => !p.fought)}
+          journey={journeyState(bodyOf(this.stagedSource()))}
           scene={currentScene(this.stagedSource())}
           onChoice={(selected, at) => void this.onChoicePick(selected, at)}
           onSave={(edits) => this.editLogBody(edits.scenes, edits.dice)}
@@ -2510,6 +2512,8 @@ interface SessionLogRootProps {
   onAppendText: (text: string, headerMap?: HeaderMap) => void;
   /** Encounters prepared from the catalog in this log and not fought yet; the scene now. */
   prepared?: PreparedEncounter[];
+  /** Where a journey stands in the log (its roles, difficulty, encounters left), for the Party's road cards. */
+  journey?: JourneyState;
   scene?: string;
   /** A GM step dropdown pick — inserts the chosen step line into the note. */
   onChoice: (selected: string, at?: ChoiceAt) => void;
@@ -2624,6 +2628,7 @@ function SessionLogRoot({
   onSheetDone,
   onAppendText,
   prepared,
+  journey,
   scene,
   onChoice,
   onSave,
@@ -3446,6 +3451,7 @@ function SessionLogRoot({
       clock: clockText(foldClock(segments).now),
       itemNotes,
       itemCost,
+      ...(journey ? { journey } : {}),
     };
   }, [
     party,
@@ -3463,6 +3469,7 @@ function SessionLogRoot({
     itemCost,
     destinations,
     holdsThings,
+    journey,
   ]);
   const sidebarItems = React.useMemo(
     () =>

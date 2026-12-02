@@ -1,7 +1,8 @@
 /**
  * Play mode (design §14): trying the map out at the table's pace. Pieces
  * (markers flagged `piece`, or party figures) are dragged hex to hex or sent
- * with a click; Measure walks a straight line and says how far and how long;
+ * with a click; Measure walks a straight line and says how far and how long, Path the same along a route laid
+ * hex by hex;
  * the route each piece took can be traced, and Fog darkens what no piece has
  * seen. A sandbox: nothing is written to the note, and Reset puts it back. Real
  * positions belong to the session log (§14.2).
@@ -15,7 +16,7 @@ import { type Axial, hexCenter, hexKey, hexPoints, pixelToHex } from "lib/domain
 import { applyHexEdits, type HexEdit } from "lib/domains/hexmap/edit-hex-map";
 import type { HexLayout } from "lib/domains/hexmap/layout";
 import { isPiece, type ParsedHexMap } from "lib/domains/hexmap/parse-hex-map";
-import { explored, hexDistance, hexLine, travel, travelText } from "lib/domains/hexmap/play";
+import { explored, hexDistance, hexLine, pathRoute, travel, travelText } from "lib/domains/hexmap/play";
 import {
   emptyGrid,
   type Pace,
@@ -31,7 +32,7 @@ import {
   type WeatherId,
 } from "lib/domains/hexmap/terrain";
 
-export type PlayTool = "move" | "measure";
+export type PlayTool = "move" | "measure" | "path";
 
 /** One level's sandbox, kept by the map block's session. */
 export interface PlayState {
@@ -46,6 +47,8 @@ export interface PlayState {
   pace?: Pace;
   /** The day's weather; unset: agreeable. */
   weather?: WeatherId;
+  /** Path's points, in the order they were laid. */
+  path?: Axial[];
 }
 
 export const newPlayState = (): PlayState => ({ pieces: {}, trails: {}, tool: "move", fog: false, trail: true });
@@ -73,7 +76,7 @@ export function routeReadout(
   options: TravelOptions = {}
 ): string {
   const steps = stepsOf(route, grid, pace, hexMetres, options);
-  if (!steps) return travelText(travel([route[0], route[route.length - 1]], hexMetres));
+  if (!steps) return travelText(travel(route, hexMetres));
   return routeText(summarizeRoute(steps, pace, hexMetres! / METRES_PER_MILE, options.weather), pace);
 }
 
@@ -89,7 +92,7 @@ export function withPieces(view: string, state: PlayState): string {
 }
 
 interface Drag {
-  kind: "piece" | "measure";
+  kind: "piece" | "measure" | "path";
   line?: number;
   from: Axial;
   to: Axial;
@@ -124,8 +127,9 @@ export function usePlay({
   const options: TravelOptions = { weather: state.weather ?? "agreeable", tracking };
   const readoutFor = (from: Axial, to: Axial) => routeReadout(hexLine(from, to), grid, pace, hexMetres, options);
   /** On the map, only how far and how long: the bar below has the rest. */
-  const shortReadoutFor = (from: Axial, to: Axial) =>
-    readoutFor(from, to)
+  const shortReadoutFor = (from: Axial, to: Axial) => shortOf(readoutFor(from, to));
+  const shortOf = (readout: string) =>
+    readout
       .split(" · ")
       .filter(
         (part, i) => i === 0 || /^(\d+ d( .*)?|[\d¼½¾]+ h|\d+ min|\d+ days?|\d+ by boat|.*no travel.*)$/.test(part)
@@ -176,9 +180,15 @@ export function usePlay({
     setReadout(`${name}: ${readoutFor(from, to)}`);
   };
 
+  // Path: its points, the route through them, and what it comes to.
+  const points = state.path ?? [];
+  const route = React.useMemo(() => pathRoute(points), [points]);
+  const pathReadout = route.length > 1 ? routeReadout(route, grid, pace, hexMetres, options) : null;
+  const setPath = (next: Axial[]) => onState({ ...state, path: next });
+
   const claims = (p: PaintPointer): boolean => {
     if (p.button !== 0) return false;
-    if (state.tool === "measure") return true;
+    if (state.tool === "measure" || state.tool === "path") return true;
     return pieceAt(p) !== null || selected !== null;
   };
 
@@ -186,6 +196,10 @@ export function usePlay({
     if (p.phase === "down") {
       if (state.tool === "measure") {
         setDrag({ kind: "measure", from: p.hex, to: p.hex });
+        return;
+      }
+      if (state.tool === "path") {
+        setDrag({ kind: "path", from: p.hex, to: p.hex });
         return;
       }
       const line = pieceAt(p);
@@ -208,6 +222,12 @@ export function usePlay({
       return;
     }
     setDrag(null);
+    // A click lays the next point (where the press ended); the same hex twice is one point.
+    if (drag.kind === "path") {
+      const last = points[points.length - 1];
+      if (!last || hexDistance(last, p.hex) > 0) setPath([...points, p.hex]);
+      return;
+    }
     if (drag.kind === "measure") {
       setReadout(readoutFor(drag.from, p.hex));
       setDrag({ ...drag, to: p.hex, kind: "measure" });
@@ -270,7 +290,44 @@ export function usePlay({
           strokeWidth={R / 12}
         />
       )}
-      {drag && hexDistance(drag.from, drag.to) > 0 && (
+      {state.tool === "path" && points.length > 0 && (
+        <g className="rpg-hexmap-measure rpg-hexmap-path">
+          {(() => {
+            const steps = stepsOf(route, grid, pace, hexMetres, options);
+            return route.map((a, i) => {
+              const step = i > 0 ? steps?.[i - 1] : undefined;
+              const cls = step?.impassable
+                ? "is-water"
+                : step?.difficult
+                  ? "is-difficult"
+                  : step?.road
+                    ? "is-road"
+                    : undefined;
+              return (
+                <polygon
+                  key={`p:${i}:${a.q},${a.r}`}
+                  className={cls}
+                  points={hexPoints(centre(a).x, centre(a).y, R * 0.9)}
+                />
+              );
+            });
+          })()}
+          <polyline points={linePoints(points)} strokeWidth={R / 14} />
+          {points.map((a, i) => (
+            <circle key={`pt:${i}`} className="rpg-hexmap-path-point" cx={centre(a).x} cy={centre(a).y} r={R / 6} />
+          ))}
+          {pathReadout && (
+            <text
+              x={centre(points[points.length - 1]).x}
+              y={centre(points[points.length - 1]).y - R * 0.45}
+              style={{ fontSize: R * 0.3 }}
+            >
+              {shortOf(pathReadout)}
+            </text>
+          )}
+        </g>
+      )}
+      {drag && drag.kind === "measure" && hexDistance(drag.from, drag.to) > 0 && (
         <g className="rpg-hexmap-measure">
           {(() => {
             const line = hexLine(drag.from, drag.to);
@@ -334,8 +391,32 @@ export function usePlay({
               </>
             ),
           },
+          {
+            value: "path",
+            title: "Click hex after hex to lay a route: its distance and travel time, bends and all",
+            label: (
+              <>
+                <LucideIcon name="route" size={13} /> <span>Path</span>
+              </>
+            ),
+          },
         ]}
       />
+      {state.tool === "path" && (
+        <>
+          <IconButton
+            icon="undo-2"
+            label="Take back the last point"
+            disabled={points.length === 0}
+            onClick={() => setPath(points.slice(0, -1))}
+          >
+            <span>Undo point</span>
+          </IconButton>
+          <IconButton icon="x" label="Clear the path" disabled={points.length === 0} onClick={() => setPath([])}>
+            <span>Clear</span>
+          </IconButton>
+        </>
+      )}
       {hexMetres && grid.terrain.size > 0 && (
         <Segmented<Pace>
           legend="Travel pace"
@@ -414,12 +495,18 @@ export function usePlay({
         <span>Reset</span>
       </IconButton>
       <output className="rpg-hexmap-hud-readout">
-        {readout ??
-          (pieces.length === 0
-            ? "No pieces: add piece to a marker's line, or use a party figure"
-            : selected !== null
-              ? "Click a hex to send it there"
-              : `${pieces.length} piece${pieces.length === 1 ? "" : "s"} · sandbox, not saved`)}
+        {state.tool === "path"
+          ? pathReadout
+            ? `Path: ${pathReadout}`
+            : points.length === 1
+              ? "Click the next hex of the route"
+              : "Click hex after hex to lay the route"
+          : (readout ??
+            (pieces.length === 0
+              ? "No pieces: add piece to a marker's line, or use a party figure"
+              : selected !== null
+                ? "Click a hex to send it there"
+                : `${pieces.length} piece${pieces.length === 1 ? "" : "s"} · sandbox, not saved`))}
       </output>
     </div>
   );

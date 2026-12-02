@@ -57,7 +57,7 @@ describe("a Travel stage, played", () => {
       "d(Talon): Outrider | d20+[[Survival]]=4 vs DC 14 -> Failure",
       "d(Kowyn): Quartermaster | d20+[[Athletics]]=19 vs DC 14 -> Success",
       "d(Jacqui): Sentry | d20+[[Perception]]=13 vs DC 14 -> Failure",
-      "=> {{outcome?}} [Time: +67h] [JE=3]",
+      "=> {{outcome?}} [Time: +67h] [JD=14] [JE=3]",
       "(rule: Group Travel Check · Medium journey · 1 of 4 succeeded, half or more of the party failed: 2 +1 = 3 encounters)",
     ]);
   });
@@ -68,7 +68,7 @@ describe("a Travel stage, played", () => {
         .split("\n")
         .slice(-2)
     ).toEqual([
-      "=> {{outcome?}} [Time: +67h] [JE=1]",
+      "=> {{outcome?}} [Time: +67h] [JD=14] [JE=1]",
       "(rule: Group Travel Check · Medium journey · 4 of 4 succeeded, the whole party succeeded: 2 −1 = 1 encounter)",
     ]);
   });
@@ -107,7 +107,7 @@ describe("a stage appended before its dice were rolled", () => {
         .split("\n")
         .slice(-2)
     ).toEqual([
-      "=> We set off at dawn. [JE=3]",
+      "=> We set off at dawn. [JD=14] [JE=3]",
       "(rule: Group Travel Check · Medium journey · 1 of 2 succeeded, half or more of the party failed: 2 +1 = 3 encounters)",
     ]);
   });

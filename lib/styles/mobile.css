@@ -1192,6 +1192,15 @@ body.is-mobile {
 
   /* A rules link is a thumb's height: padding an inline link grows what a finger hits without moving the line,
      and the negative margin gives the room back. */
+  .is-sheet button.placeholder-party-step {
+    min-height: 2.75rem;
+  }
+
+  .is-sheet button.placeholder-roll-all {
+    min-height: 2.75rem;
+    padding-inline: 0.9em;
+  }
+
   .is-sheet a.placeholder-rule-link {
     padding-block: 0.7rem;
     margin-block: -0.7rem;

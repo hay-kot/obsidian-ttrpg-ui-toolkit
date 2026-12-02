@@ -6,15 +6,13 @@ import { parseLonelog } from "../../domains/lonelog/parser";
 import { groupIntoProse } from "../../domains/session-log/prose-grouper";
 import {
   buildSidebarItems,
-  dieEditKey,
   withActorRefs,
   withCheckResults,
   type SidebarItem,
 } from "../../domains/session-log/prose-model";
 import type { FormulaVars } from "../../domains/session-log/formula";
 import { GroupedOptions } from "./formula";
-import { applySwapsToBody, fillDerivedResults, pendingTermSwaps } from "../../domains/session-log/die-edits";
-import { SidebarEntry, hasEditableValue, type SidebarEditContext } from "./sidebar-entry";
+import { SidebarEntry, hasEditableValue } from "./sidebar-entry";
 import { cardSummary } from "../../domains/session-log/card-summary";
 import {
   parseLogTemplate,
@@ -34,7 +32,7 @@ import { composeMultiattack } from "../../domains/session-log/multiattack";
 import { parseRange, rangeVerdict } from "../../domains/battlemap/ranges";
 import { adviseRolls, withAdvice, type ConditionEffects } from "../../domains/session-log/roll-advice";
 import { withXpAward } from "../../domains/session-log/xp-award";
-import { withGroupTravel } from "../../domains/session-log/party-cards";
+import { usePreviewRolls } from "./use-preview-rolls";
 
 /** Where the party stands, as the log's travel map says: its kind of ground and hex. */
 export interface PartyTerrain {
@@ -102,19 +100,6 @@ interface PlaceholderPopoverProps {
   slotsUsed?: Record<"action" | "bonus" | "reaction", string[]>;
   onResolve: (resolvedText: string) => void;
   onCancel: () => void;
-}
-
-/** A row's place among the rows that carry a source line — a key that survives
- *  the line's text changing as fields fill (a roll made before the DC is typed
- *  stays put). */
-function rowPositions(items: SidebarItem[]): Map<string, number> {
-  const out = new Map<string, number>();
-  let i = 0;
-  for (const row of items.flatMap((it) => it.rows)) {
-    if (row.source && !out.has(row.source)) out.set(row.source, i);
-    if (row.source) i++;
-  }
-  return out;
 }
 
 export function PlaceholderPopover({
@@ -211,9 +196,6 @@ export function PlaceholderPopover({
     const before = route ? withMove(text, route) : text;
     return routeAfter ? withMoveAfter(before, routeAfter) : before;
   };
-  // Dice rolled (or typed) in the preview, keyed by row position + token + slot.
-  const [rolls, setRolls] = useState<Record<string, string>>({});
-
   const ctx: ResolutionContext = { actor: card.actor, name: card.name, entities };
 
   /** The Log's reading of a text: entries, the actor's modifiers, judged checks. */
@@ -229,27 +211,8 @@ export function PlaceholderPopover({
     return withXpAward(healthy, segments, () => card.xpWorth);
   };
 
-  /** A text with the preview's rolls written in, and its checks' results filled. */
-  const withRolls = (text: string): { text: string; items: SidebarItem[] } => {
-    const base = readLog(text);
-    const positions = rowPositions(base);
-    const dieEdits: Record<string, string> = {};
-    for (const [source, pos] of positions) {
-      for (const [key, value] of Object.entries(rolls)) {
-        const [p, raw, slot] = key.split("\u0000");
-        if (Number(p) === pos) dieEdits[dieEditKey(source, raw, Number(slot))] = value;
-      }
-    }
-    const rolled = applySwapsToBody(text, pendingTermSwaps(base, dieEdits));
-    const judged = readLog(rolled);
-    // A journey's Group Travel Check, once its checks are all rolled: the encounters their results leave. Only
-    // its note and outcome change, so the rolls keep their places.
-    const resultOf = (line: string) =>
-      judged.flatMap((i) => i.rows).find((r) => r.source === line)?.derivedResult ?? undefined;
-    const tallied = withGroupTravel(rolled, resultOf);
-    const items = tallied === rolled ? judged : readLog(tallied);
-    return { text: fillDerivedResults(tallied, items), items };
-  };
+  // Dice rolled (or typed) in the preview, a journey's rules worked out once its checks are judged.
+  const { withRolls, editFor } = usePreviewRolls(readLog);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -417,27 +380,7 @@ export function PlaceholderPopover({
   const preview = withRolls(moved(previewLogTemplate(advised(template), ctx, values)));
   const hasDice = hasEditableValue(preview.items.flatMap((i) => i.rows));
 
-  // The preview's dice: a roll is stored by its row's position, so it stays on
-  // the line as the line's text changes.
-  const positions = rowPositions(preview.items);
-  const edit: SidebarEditContext = {
-    dieEdits: Object.fromEntries(
-      [...positions].flatMap(([source, pos]) =>
-        Object.entries(rolls)
-          .filter(([key]) => Number(key.split("\u0000")[0]) === pos)
-          .map(([key, value]) => {
-            const [, raw, slot] = key.split("\u0000");
-            return [dieEditKey(source, raw, Number(slot)), value];
-          })
-      )
-    ),
-    onDieChange: (source, raw, slot, value) => {
-      const pos = positions.get(source);
-      if (pos == null) return;
-      setRolls((r) => ({ ...r, [`${pos}\u0000${raw}\u0000${slot}`]: value }));
-    },
-    onResultChange: () => {},
-  };
+  const edit = editFor(preview.items);
 
   const popover = (
     <div ref={rootRef} {...shell.rootProps} aria-label={`Play ${card.name}`}>

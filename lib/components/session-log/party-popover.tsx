@@ -11,7 +11,13 @@ import { useEffect, useMemo, useState } from "react";
 import type { SessionFeatureCard } from "../../domains/session-log/card-types";
 import { parseLonelog } from "../../domains/lonelog/parser";
 import { groupIntoProse } from "../../domains/session-log/prose-grouper";
-import { buildSidebarItems } from "../../domains/session-log/prose-model";
+import {
+  buildSidebarItems,
+  withActorRefs,
+  withCheckResults,
+  type SidebarItem,
+} from "../../domains/session-log/prose-model";
+import { resolveWithContext } from "../../domains/session-log/template-resolver";
 import {
   endSession,
   groupCheck,
@@ -26,7 +32,13 @@ import {
   type ItemPrice,
   type LootRow,
   BASE_ENCOUNTERS,
+  ENCOUNTERS_LEFT,
   JOURNEY_LENGTHS,
+  JOURNEY_TERRAIN,
+  JOURNEY_WEATHER,
+  journeyDifficulty,
+  TERRAIN_DIFFICULTY,
+  WEATHER_DIFFICULTY,
   lengthOfMiles,
   PACE_MILES_PER_DAY,
   type JourneyLength,
@@ -46,10 +58,28 @@ import {
   ROLES_NOTE,
   TRAVEL_CHECK_NOTE,
 } from "../../domains/session-log/travel-roles";
+import {
+  arriveText,
+  bestCheck,
+  ENCOUNTER_TYPES,
+  encounterGroupText,
+  encounterLeadText,
+  encounterOf,
+  groupOf,
+  leadEffect,
+  PREPARATIONS,
+  preparationOf,
+  refOf,
+  type JourneyOutcome,
+  type JourneyState,
+  type Preparation,
+} from "../../domains/session-log/journey";
+import { Lucide } from "lib/ui/primitives/Lucide";
 import { useCardShell } from "./card-shell";
 import { NoteCombobox, type NoteOption } from "./note-combobox";
 import { RoleLink, RuleLink } from "./rule-link";
 import { SidebarEntry } from "./sidebar-entry";
+import { usePreviewRolls } from "./use-preview-rolls";
 
 export type PartyCardKind =
   | "short-rest"
@@ -60,7 +90,9 @@ export type PartyCardKind =
   | "group-check"
   | "luck"
   | "shop"
-  | "end-session";
+  | "end-session"
+  | "encounter"
+  | "arrive";
 
 /** What the last fight left to take: its fallen's gear, and the party's spent ammunition. */
 export interface LootSource {
@@ -88,9 +120,14 @@ export interface PartyPopoverProps {
   /** Where the party stands (the travel map's ground, its region's population, the weather): a
    *  stage on the road starts on its terrain and navigation DC. */
   ground?: PartyTerrain;
+  /** Where a journey stands in the log: roles, difficulty, encounters left, the encounter rolled. */
+  journey?: JourneyState;
+  /** A member's modifier for a skill or ability (`Insight`, `CON`), to pick each one's best check. */
+  modifierOf?: (actor: string, name: string) => number | undefined;
   /** The note the log lives in: links in the preview resolve from it, and a journey's roles are remembered by it. */
   sourcePath?: string;
-  onCompose: (text: string, summary?: string) => void;
+  /** Writes the card's lines to the log: its dice rolled (those left unrolled are rolled then), its checks judged. */
+  onResolve: (text: string) => void;
   onCancel: () => void;
 }
 
@@ -165,6 +202,21 @@ function writeRoles(key: string, roles: TravelRole[]): void {
   }
 }
 
+/** What a Preparation does, for the line under its pick. */
+function preparationSays(p: Preparation): string {
+  const moves = [
+    p.success ? `success ${p.success > 0 ? "+" : "−"}${Math.abs(p.success)} difficulty` : "",
+    p.by5 ? `by 5 or more ${p.by5 > 0 ? "+" : "−"}${Math.abs(p.by5)} difficulty` : "",
+    p.failure ? `failure ${p.failure > 0 ? "+" : "−"}${Math.abs(p.failure)}` : "",
+  ].filter(Boolean);
+  return `DC 13. ${moves.length ? `${moves.join(", ")}. ` : ""}${p.benefit ? `${p.benefit[0].toUpperCase()}${p.benefit.slice(1)}.` : ""}`;
+}
+
+/** The Journey Difficulty table's rows as choices: `+3 · Occasional rain, snow or wind`. */
+const difficultyOption = (value: number, table: Record<number, string>) => `+${value} · ${table[value]}`;
+const difficultyOptions = (table: Record<number, string>) =>
+  Object.keys(table).map((k) => difficultyOption(Number(k), table));
+
 const pick = <T,>(list: readonly T[]) => list[Math.floor(Math.random() * list.length)];
 
 /** A member's check box, for cards that ask who's in. */
@@ -217,7 +269,9 @@ export function PartyPopover({
   clock,
   ground,
   sourcePath = "",
-  onCompose,
+  journey,
+  modifierOf,
+  onResolve,
   onCancel,
 }: PartyPopoverProps) {
   const shell = useCardShell(onCancel, "is-party");
@@ -275,11 +329,14 @@ export function PartyPopover({
   const [miles, setMiles] = useState("");
   const [terrain, setTerrain] = useState(() => (ground?.id ? TERRAIN_RULES[ground.id].name.toLowerCase() : ""));
   const [pace, setPace] = useState<"fast" | "normal" | "slow">("normal");
-  // The navigation DC of the ground (+5 at a fast pace), until it's typed over.
-  const navDc = (p: string) =>
-    ground?.id ? TERRAIN_RULES[ground.id].navigationDC + (p === "fast" ? 5 : 0) : undefined;
-  const [dc, setDc] = useState(() => String(kind === "travel" ? (navDc("normal") ?? 14) : 14));
+  // The Journey Difficulty (10 + weather + terrain, Uncharted Journeys), each value from where the party stands
+  // until picked; the DC follows it until it's typed over.
+  const [weatherValue, setWeatherValue] = useState(() => (ground?.weather ? WEATHER_DIFFICULTY[ground.weather] : 2));
+  const [terrainValue, setTerrainValue] = useState(() => (ground?.id ? TERRAIN_DIFFICULTY[ground.id] : 1));
+  const journeyDc = journeyDifficulty(weatherValue, terrainValue);
+  const [dc, setDc] = useState("14");
   const [dcTyped, setDcTyped] = useState(false);
+  const travelDc = dcTyped ? dc : String(journeyDc);
   // No one is in a role until picked (the party's order guessed wrong); the last journey's picks in this log
   // come back, for those still in the party.
   const rolesKey = `rpg-ui:travel-roles:${sourcePath}`;
@@ -297,6 +354,57 @@ export function PartyPopover({
   // The journey's length (its base encounters): read from the miles until one is picked.
   const [lengthPick, setLengthPick] = useState<JourneyLength | null>(null);
   const journeyLength = lengthPick ?? lengthOfMiles(num(miles) || undefined);
+  // Each member's Preparation before setting out (none until picked), and the check they make it with.
+  const [preps, setPreps] = useState<Record<string, { name: string; check: string }>>({});
+  const prepPicks = names.flatMap((who) => {
+    const p = preps[who];
+    return p?.name ? [{ who, name: p.name, check: p.check }] : [];
+  });
+
+  // An Encounter: the type the region's Journey card rolled, its lead step first when it has one, at the
+  // journey's difficulty, each member's best allowed check.
+  const [encounterName, setEncounterName] = useState(
+    () => (journey?.encounter && encounterOf(journey.encounter)?.name) || ENCOUNTER_TYPES[0].name
+  );
+  const encounterType = encounterOf(encounterName) ?? ENCOUNTER_TYPES[0];
+  const [variant, setVariant] = useState("Track");
+  const leadDone = !!journey?.lead && journey.lead.type === encounterType.name;
+  const [stepPick, setStepPick] = useState<"lead" | "group" | null>(null);
+  const step: "lead" | "group" = stepPick ?? (encounterType.lead && !leadDone ? "lead" : "group");
+  const [encounterDcTyped, setEncounterDcTyped] = useState<string | null>(null);
+  const baseDc = journey?.difficulty ?? 15;
+  const leadNow = encounterType.lead && leadDone ? leadEffect(encounterType.lead, journey!.lead!.result) : undefined;
+  const autoDc = step === "group" ? baseDc + (leadNow?.dc ?? 0) : baseDc;
+  const encounterDc = encounterDcTyped ?? String(autoDc);
+  const encGroup = groupOf(encounterType, encounterType.variants ? variant : undefined);
+  const groupChecks = encGroup.anyCheck
+    ? [...encGroup.checks, ...SKILLS.filter((x) => !encGroup.checks.includes(x))]
+    : encGroup.checks;
+  const leadChecks = encounterType.lead?.anyCheck
+    ? [...encounterType.lead.checks, ...SKILLS.filter((x) => !encounterType.lead!.checks.includes(x))]
+    : (encounterType.lead?.checks ?? []);
+  const [leadWho, setLeadWho] = useState<string | null>(null);
+  const leadHolder =
+    leadWho ?? (encounterType.lead ? journey?.roles[encounterType.lead.role] : undefined) ?? names[0] ?? "";
+  const [leadCheck, setLeadCheck] = useState<string | null>(null);
+  const [groupPicks, setGroupPicks] = useState<Record<string, string>>({});
+  const groupCheckOf = (who: string) =>
+    groupPicks[who] && groupChecks.includes(groupPicks[who])
+      ? groupPicks[who]
+      : bestCheck(who, encGroup.checks, modifierOf);
+
+  // Journey's End: how it ends, everyone's save with the Quartermaster's help, the Sentry's arrival dice.
+  const [outcome, setOutcome] = useState<JourneyOutcome>("arrive");
+  const [qmWho, setQmWho] = useState<string | null>(null);
+  const [sentryWho, setSentryWho] = useState<string | null>(null);
+  const quartermaster = qmWho ?? journey?.roles.Quartermaster ?? "";
+  const sentry = sentryWho ?? journey?.roles.Sentry ?? "";
+  const qmMod = quartermaster
+    ? Math.max(modifierOf?.(quartermaster, "STR") ?? 0, modifierOf?.(quartermaster, "INT") ?? 0)
+    : 0;
+  const sentryWis = sentry ? (modifierOf?.(sentry, "WIS") ?? 1) : 1;
+  // A short rest on the road, once a journey: one more encounter.
+  const [onTheRoad, setOnTheRoad] = useState(() => !!journey?.inProgress && !journey.restedOnTheRoad);
   // Weather.
   const [sky, setSky] = useState<Record<keyof typeof WEATHER, string>>({
     season: "Autumn",
@@ -363,13 +471,19 @@ export function PartyPopover({
   // What the card writes, and what the preview says of it (`notes`): the time a stage takes, the roles it skips.
   const compose = (): { text: string; summary?: string; notes?: string[] } | undefined => {
     switch (kind) {
-      case "short-rest":
-        return {
-          text: shortRest(
-            chosen.map((m) => ({ member: m, dice: dice[m.name] ?? {} })),
-            num(hours, 1)
-          ),
-        };
+      case "short-rest": {
+        const text = shortRest(
+          chosen.map((m) => ({ member: m, dice: dice[m.name] ?? {} })),
+          num(hours, 1)
+        );
+        // On a journey the rest costs time on the road: the GM rolls one more encounter.
+        return onTheRoad && journey?.inProgress
+          ? {
+              text: `${text.replace(/^(=>.*)$/m, `$1 [${ENCOUNTERS_LEFT}+1]`)}\n(rule: Short rest on the road · once a journey: one more encounter)`,
+              notes: ["On the road: a short rest adds one encounter, once a journey."],
+            }
+          : { text };
+      }
       case "long-rest": {
         const { text, skipped } = longRest(chosen, { fed, interrupted, hours: num(hours, 8) });
         return {
@@ -407,10 +521,11 @@ export function PartyPopover({
           ...(miles ? { miles: num(miles) } : {}),
           ...(terrain ? { terrain } : {}),
           pace,
-          dc: num(dc, 14),
+          dc: num(travelDc, journeyDc),
           ...(timeFactor ? { timeFactor } : {}),
           roles,
           length: journeyLength,
+          preparations: prepPicks,
         });
         const base = BASE_ENCOUNTERS[journeyLength];
         const inRoles = roles.filter((r) => r.who).length;
@@ -422,10 +537,78 @@ export function PartyPopover({
           inRoles < names.length
             ? `The rules have every party member make a check: ${inRoles} of ${names.length} have a role.`
             : "",
+          prepPicks.length
+            ? `Preparations at DC 13 come first: their results move the Journey Difficulty (never below 10), and the role checks are judged against it.`
+            : "",
           `Group Travel Check: a ${journeyLength} journey${lengthPick ? "" : " (by its miles)"} has ${base} ${base === 1 ? "encounter" : "encounters"}. Once the checks are rolled: all succeed −1 (at least 1), more than half +0, half or more fail +1, all fail +2. The count goes to Encounters left, and each region's Journey card takes one off.`,
         ].filter(Boolean);
         return { text: plan.text, notes };
       }
+      case "encounter": {
+        const dc = num(encounterDc, autoDc);
+        if (step === "lead" && encounterType.lead) {
+          const lead = encounterType.lead;
+          const effects = (["by5", "success", "failure"] as const)
+            .map((r) => leadEffect(lead, r))
+            .map((e, i) => `${["by 5 or more", "a success", "a failure"][i]}: ${e.text}`);
+          return {
+            text: encounterLeadText({ type: encounterType, who: leadHolder, check: leadCheck ?? lead.checks[0], dc }),
+            notes: [
+              `First the ${lead.role}'s check. ${lead.effect === "dc" ? effects.slice(1).join("; ") : effects.join("; ")}.`,
+              "Then play Encounter again for the party's check, with that already applied.",
+            ],
+          };
+        }
+        const replacer = encGroup.replacer ? journey?.roles[encGroup.replacer] : undefined;
+        const tiers = encGroup.individual
+          ? [`each who fails ${encGroup.individual.failure.text}`]
+          : (["all", "most", "few", "none"] as const).flatMap((t) =>
+              encGroup.tiers[t]
+                ? [
+                    `${{ all: "all", most: "more than half", few: "half or fewer", none: "none" }[t]}: ${encGroup.tiers[t]!.text}`,
+                  ]
+                : []
+            );
+        return {
+          text: encounterGroupText({
+            type: encounterType,
+            ...(encounterType.variants ? { variant } : {}),
+            picks: names.map((who) => ({ who, check: groupCheckOf(who) })),
+            dc,
+            dice: leadNow?.dice ?? "d20",
+            ...(replacer ? { replacer } : {}),
+          }),
+          notes: [
+            leadNow ? `After the ${encounterType.lead!.role}'s check: ${leadNow.text}.` : "",
+            replacer
+              ? `The ${encGroup.replacer} (${replacer}) may stand in for one failed result: used by itself when it lifts the outcome.`
+              : "",
+            `If ${tiers.join("; ")}.`,
+          ].filter(Boolean),
+        };
+      }
+      case "arrive":
+        return {
+          text: arriveText({
+            outcome,
+            members: names,
+            dc: num(encounterDc, baseDc),
+            quartermaster: qmMod,
+            ...(sentry ? { sentry, sentryWis } : {}),
+          }),
+          notes:
+            outcome === "catastrophe"
+              ? ["The party is broken: each gains a level of exhaustion. No saves, no arrival roll."]
+              : [
+                  `Each makes a CON save at DC ${num(encounterDc, baseDc)}, adding the Quartermaster's ${qmMod >= 0 ? "+" : ""}${qmMod} (${quartermaster || "no one"}, the better of STR and INT).`,
+                  outcome === "arrive"
+                    ? "Success: temporary hit points equal to their level. Failure: a level of exhaustion. Everyone succeeds: Luck for each; no one does: each loses Luck."
+                    : "Failure: a level of exhaustion. No one succeeds: each loses their remaining Hit Dice.",
+                  sentry
+                    ? `${sentry}, the Sentry, rolls ${Math.max(1, sentryWis)}d12 and keeps the highest: 1–2 Unforeseen Danger, 3–5 Immediate Danger, 6–7 Imminent Danger, 8–9 Unsafe, 10–11 Relative Safety, 12 Safety.`
+                    : "No Sentry: no arrival roll.",
+                ],
+        };
       case "weather":
         return { text: weather({ ...sky, note }) };
       case "group-check":
@@ -482,6 +665,18 @@ export function PartyPopover({
       </select>
     );
 
+  // What the map says of the ground and the day, for the Travel card: speed and time, not the DC.
+  const groundNote = [
+    ground?.id
+      ? `${TERRAIN_RULES[ground.id].name}${TERRAIN_RULES[ground.id].difficult ? ": difficult, half speed off a road" : ""}.`
+      : null,
+    ground?.weather && ground.weather !== "agreeable"
+      ? `${WEATHER_EFFECTS[ground.weather].name} weather${WEATHER_EFFECTS[ground.weather].time === null ? ": no travel without magic" : WEATHER_EFFECTS[ground.weather].time !== 1 ? `: time ×${WEATHER_EFFECTS[ground.weather].time}` : ""}.`
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   const restWarnings: string[] = [];
   if (kind === "long-rest") {
     if (sinceLongRest != null && sinceLongRest < 24)
@@ -491,12 +686,26 @@ export function PartyPopover({
   }
 
   const out = compose();
-  // The lines it will write, drawn as the Log draws them; `{{outcome?}}` is asked on the next step.
-  const previewText = out?.text.replace(/\{\{[^}]*\}\}/g, "…") ?? "";
-  const previewItems = useMemo(
-    () => (previewText ? buildSidebarItems(groupIntoProse(parseLonelog(previewText))) : []),
-    [previewText]
-  );
+  // The lines it will write, drawn as the Log draws them: each member's modifiers read from their sheet, the
+  // dice rolled here (a click, or Roll all), the checks judged and a journey's rules worked out as they land.
+  const [said, setSaid] = useState("");
+  const readLog = (t: string): SidebarItem[] => {
+    const built = buildSidebarItems(groupIntoProse(parseLonelog(t)));
+    return withCheckResults(modifierOf ? withActorRefs(built, modifierOf) : built);
+  };
+  const rolls = usePreviewRolls(readLog);
+  const resolved = out
+    ? resolveWithContext(out.text, { actor: "Party", name: card.name, entities: [] }, { outcome: said })
+    : "";
+  const written = (more?: Record<string, string>) => (out ? rolls.withRolls(resolved, more) : undefined);
+  const rolled = written();
+  // (The encounters left are set by the outcome's `[JE=n]`, a resource the vault declares; the preview here
+  // doesn't read the GM Screen's declarations, so it leaves the tag out: the note under it says the count.)
+  const previewItems = rolled
+    ? readLog(rolled.text.replace(new RegExp(` ?\\[${ENCOUNTERS_LEFT}=\\d+\\]`, "g"), ""))
+    : [];
+  const unrolled = out ? rolls.unrolled(resolved) : 0;
+  const asksOutcome = !!out && /\{\{outcome\?\}\}/.test(out.text);
 
   const popover = (
     <div ref={shell.rootRef} {...shell.rootProps} aria-label={`Play ${card.name}`}>
@@ -505,7 +714,9 @@ export function PartyPopover({
         className="placeholder-form"
         onSubmit={(e) => {
           e.preventDefault();
-          if (out) onCompose(out.text, out.summary);
+          // Whatever is left unrolled is rolled now, so the lines go in judged.
+          const final = out ? written(rolls.freshRolls(resolved)) : undefined;
+          if (final) onResolve(final.text);
         }}
       >
         <header className="placeholder-head">
@@ -563,6 +774,17 @@ export function PartyPopover({
                 </div>
               ))}
               {field("hours", text(hours, setHours, "1", "number"))}
+              {journey?.inProgress && (
+                <label className="placeholder-rider">
+                  <input type="checkbox" checked={onTheRoad} onChange={(e) => setOnTheRoad(e.target.checked)} />
+                  <span className="placeholder-rider-name">On the road</span>
+                  <small className="placeholder-hint">
+                    {journey.restedOnTheRoad
+                      ? "already rested on this journey: the rules allow one"
+                      : "once a journey: one more encounter"}
+                  </small>
+                </label>
+              )}
             </fieldset>
           )}
 
@@ -702,23 +924,7 @@ export function PartyPopover({
                 {field("terrain", text(terrain, setTerrain, "forest, hills"))}
                 {field(
                   "pace",
-                  select(pace, ["fast", "normal", "slow"], (v) => {
-                    setPace(v as "fast" | "normal" | "slow");
-                    const auto = navDc(v);
-                    if (!dcTyped && auto !== undefined) setDc(String(auto));
-                  })
-                )}
-                {field(
-                  "DC",
-                  text(
-                    dc,
-                    (v: string) => {
-                      setDc(v);
-                      setDcTyped(true);
-                    },
-                    "14",
-                    "number"
-                  )
+                  select(pace, ["fast", "normal", "slow"], (v) => setPace(v as "fast" | "normal" | "slow"))
                 )}
                 {/* The Uncharted Journeys length: its base encounters (Short under 150 miles, Medium to 500, Long to
                     1,000, Very Long beyond). */}
@@ -729,20 +935,49 @@ export function PartyPopover({
                   })}
                 </label>
               </div>
-              {ground && (ground.id || ground.weather) && (
+              {/* The Journey Difficulty: the DC of every role's check (Uncharted Journeys, "Set the Route"). */}
+              <fieldset className="placeholder-party-difficulty">
+                <legend className="placeholder-label">Journey Difficulty</legend>
+                <div className="placeholder-party-inline">
+                  {field(
+                    "weather",
+                    select(difficultyOption(weatherValue, JOURNEY_WEATHER), difficultyOptions(JOURNEY_WEATHER), (v) =>
+                      setWeatherValue(parseInt(v.slice(1), 10))
+                    )
+                  )}
+                  {field(
+                    "terrain",
+                    select(difficultyOption(terrainValue, JOURNEY_TERRAIN), difficultyOptions(JOURNEY_TERRAIN), (v) =>
+                      setTerrainValue(parseInt(v.slice(1), 10))
+                    )
+                  )}
+                  {field(
+                    "DC",
+                    text(
+                      travelDc,
+                      (v: string) => {
+                        setDc(v);
+                        setDcTyped(true);
+                      },
+                      String(journeyDc),
+                      "number"
+                    )
+                  )}
+                </div>
                 <p className="placeholder-hint">
-                  {[
-                    ground.id
-                      ? `${TERRAIN_RULES[ground.id].name}: navigation DC ${TERRAIN_RULES[ground.id].navigationDC} (+5 fast)${TERRAIN_RULES[ground.id].difficult ? ", difficult (half speed off a road)" : ""}`
-                      : null,
-                    ground.weather && ground.weather !== "agreeable"
-                      ? `${WEATHER_EFFECTS[ground.weather].name} weather${WEATHER_EFFECTS[ground.weather].time === null ? ": no travel without magic" : WEATHER_EFFECTS[ground.weather].time !== 1 ? `: time ×${WEATHER_EFFECTS[ground.weather].time}` : ""}${WEATHER_EFFECTS[ground.weather].navDisadvantage ? ", disadvantage to navigate" : ""}${WEATHER_EFFECTS[ground.weather].exhaustionPerHex ? ", exhaustion" : ""}`
-                      : null,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
+                  {dcTyped && num(travelDc, journeyDc) !== journeyDc ? (
+                    <>
+                      DC typed over: the table gives {journeyDc} (10 + {weatherValue} weather + {terrainValue} terrain).{" "}
+                      <button type="button" className="placeholder-party-flag" onClick={() => setDcTyped(false)}>
+                        use {journeyDc}
+                      </button>
+                    </>
+                  ) : (
+                    `DC ${journeyDc} = 10 + ${weatherValue} weather + ${terrainValue} terrain.`
+                  )}
+                  {groundNote ? ` ${groundNote}` : ""}
                 </p>
-              )}
+              </fieldset>
               <fieldset className="placeholder-party-rows placeholder-party-roles">
                 <legend className="placeholder-label">Roles</legend>
                 <div className="placeholder-party-roles-head" aria-hidden="true">
@@ -802,6 +1037,178 @@ export function PartyPopover({
                   </RuleLink>
                 </p>
               </fieldset>
+              {/* Each member's Preparation, before setting out (DC 13): some move the Journey Difficulty. */}
+              <fieldset className="placeholder-party-rows placeholder-party-roles placeholder-party-preps">
+                <legend className="placeholder-label">Preparations</legend>
+                {names.map((who) => {
+                  const pick = preps[who];
+                  const prep = pick?.name ? preparationOf(pick.name) : undefined;
+                  return (
+                    <div key={who} className="placeholder-party-role">
+                      <span className="placeholder-party-prep-who">{who}</span>
+                      {select(
+                        pick?.name ?? "",
+                        PREPARATIONS.map((x) => x.name),
+                        (v) =>
+                          setPreps((all) => ({
+                            ...all,
+                            [who]: { name: v, check: v ? bestCheck(who, preparationOf(v)!.checks, modifierOf) : "" },
+                          })),
+                        { none: "— none —", label: `${who}'s Preparation` }
+                      )}
+                      {prep ? (
+                        select(
+                          pick!.check,
+                          prep.checks,
+                          (v) => setPreps((all) => ({ ...all, [who]: { ...all[who], check: v } })),
+                          { label: `${who}'s check for ${prep.name}` }
+                        )
+                      ) : (
+                        <span />
+                      )}
+                      {prep && <p className="placeholder-party-role-rule">{preparationSays(prep)}</p>}
+                    </div>
+                  );
+                })}
+              </fieldset>
+            </>
+          )}
+
+          {kind === "encounter" && (
+            <>
+              <div className="placeholder-party-inline">
+                {field(
+                  "encounter",
+                  select(
+                    encounterType.name,
+                    ENCOUNTER_TYPES.map((t) => t.name),
+                    (v) => {
+                      setEncounterName(v);
+                      setStepPick(null);
+                      setEncounterDcTyped(null);
+                      setLeadCheck(null);
+                      setGroupPicks({});
+                    }
+                  )
+                )}
+                {encounterType.variants &&
+                  field(
+                    "the party",
+                    select(variant, Object.keys(encounterType.variants), (v) => setVariant(v))
+                  )}
+                {field(
+                  "DC",
+                  text(encounterDc, (v: string) => setEncounterDcTyped(v), String(autoDc), "number")
+                )}
+              </div>
+              <p className="placeholder-hint">
+                {journey?.encounter === encounterType.name ? "Rolled by the region's Journey card. " : ""}
+                DC {autoDc}: the Journey Difficulty
+                {journey?.difficulty == null ? " (none in the log yet: 15)" : ` ${baseDc}`}
+                {leadNow && step === "group" && leadNow.dc
+                  ? `, ${leadNow.dc > 0 ? "+" : ""}${leadNow.dc} after the ${encounterType.lead!.role}'s check`
+                  : ""}
+                .
+              </p>
+              {encounterType.lead && (
+                <div className="placeholder-party-steps" role="group" aria-label="Which check">
+                  {(["lead", "group"] as const).map((v) => (
+                    <button
+                      key={v}
+                      type="button"
+                      className={`placeholder-party-step${step === v ? " is-on" : ""}`}
+                      aria-pressed={step === v}
+                      onClick={() => {
+                        setStepPick(v);
+                        setEncounterDcTyped(null);
+                      }}
+                    >
+                      {v === "lead"
+                        ? `${encounterType.lead!.role}'s check${leadDone ? " ✓" : ""}`
+                        : "The party's check"}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {step === "lead" && encounterType.lead ? (
+                <div className="placeholder-party-inline">
+                  {field(
+                    encounterType.lead.role.toLowerCase(),
+                    select(leadHolder, names, (v) => setLeadWho(v), { label: `Who is the ${encounterType.lead.role}` })
+                  )}
+                  {field(
+                    "check",
+                    select(leadCheck ?? encounterType.lead.checks[0], leadChecks, (v) => setLeadCheck(v))
+                  )}
+                </div>
+              ) : leadNow?.skip ? (
+                <p className="placeholder-warn">
+                  The {encounterType.lead!.role} missed it: ambushed. No party check: start the fight, the party
+                  surprised.
+                </p>
+              ) : (
+                <fieldset className="placeholder-party-rows placeholder-party-roles">
+                  <legend className="placeholder-label">Each one's check</legend>
+                  {names.map((who) => (
+                    <div key={who} className="placeholder-party-role">
+                      <span className="placeholder-party-prep-who">
+                        {who}
+                        {encGroup.replacer && journey?.roles[encGroup.replacer] === who
+                          ? ` · ${encGroup.replacer}`
+                          : ""}
+                      </span>
+                      {select(groupCheckOf(who), groupChecks, (v) => setGroupPicks((all) => ({ ...all, [who]: v })), {
+                        label: `${who}'s check`,
+                      })}
+                      <span className="placeholder-hint placeholder-party-mod">
+                        {modifierOf?.(who, refOf(groupCheckOf(who))) != null
+                          ? `${(modifierOf(who, refOf(groupCheckOf(who))) ?? 0) >= 0 ? "+" : ""}${modifierOf(who, refOf(groupCheckOf(who)))}`
+                          : ""}
+                      </span>
+                    </div>
+                  ))}
+                </fieldset>
+              )}
+            </>
+          )}
+
+          {kind === "arrive" && (
+            <>
+              <div className="placeholder-party-inline">
+                {field(
+                  "how it ends",
+                  select(
+                    { arrive: "Arrive", abandon: "Abandon", catastrophe: "Catastrophe" }[outcome],
+                    ["Arrive", "Abandon", "Catastrophe"],
+                    (v) =>
+                      setOutcome(
+                        ({ Arrive: "arrive", Abandon: "abandon", Catastrophe: "catastrophe" } as const)[v as "Arrive"]
+                      )
+                  )
+                )}
+                {outcome !== "catastrophe" &&
+                  field(
+                    "DC",
+                    text(encounterDc, (v: string) => setEncounterDcTyped(v), String(baseDc), "number")
+                  )}
+              </div>
+              {outcome !== "catastrophe" && (
+                <div className="placeholder-party-inline">
+                  {field(
+                    "quartermaster",
+                    select(quartermaster, names, (v) => setQmWho(v), {
+                      none: "— no one —",
+                      label: "The Quartermaster",
+                    }),
+                    quartermaster ? `adds ${qmMod >= 0 ? "+" : ""}${qmMod} to every save` : undefined
+                  )}
+                  {field(
+                    "sentry",
+                    select(sentry, names, (v) => setSentryWho(v), { none: "— no one —", label: "The Sentry" }),
+                    sentry ? `rolls ${Math.max(1, sentryWis)}d12, keeps the highest` : undefined
+                  )}
+                </div>
+              )}
             </>
           )}
 
@@ -940,10 +1347,21 @@ export function PartyPopover({
             <section className="placeholder-preview" aria-label="Preview" aria-live="polite">
               <span className="placeholder-preview-label">
                 Adds to the log <span className="placeholder-preview-next">— the next entry</span>
+                {unrolled > 0 && (
+                  <button
+                    type="button"
+                    className="placeholder-roll-all"
+                    onClick={() => rolls.rollAll(resolved)}
+                    title="Roll every die not rolled yet"
+                  >
+                    <Lucide.Dices size={14} aria-hidden="true" />
+                    Roll all
+                  </button>
+                )}
               </span>
               <div className="lonelog-entries placeholder-preview-entries">
                 {previewItems.map((item) => (
-                  <SidebarEntry key={item.id} item={item} sourcePath={sourcePath} />
+                  <SidebarEntry key={item.id} item={item} sourcePath={sourcePath} edit={rolls.editFor(previewItems)} />
                 ))}
               </div>
               {out?.notes?.map((n) => (
@@ -952,16 +1370,35 @@ export function PartyPopover({
                 </p>
               ))}
               {out?.summary && <p className="placeholder-preview-hint">{out.summary}</p>}
-              <p className="placeholder-preview-hint">Next rolls its dice and asks how it went.</p>
+              {unrolled > 0 && (
+                <p className="placeholder-preview-hint">
+                  Click a die to roll it, or type what you rolled. Append rolls the {unrolled === 1 ? "die" : "dice"}{" "}
+                  left.
+                </p>
+              )}
+              {asksOutcome && (
+                <label className="placeholder-field placeholder-outcome">
+                  <span className="placeholder-label">
+                    Outcome<span className="placeholder-optional"> (optional)</span>
+                  </span>
+                  <input
+                    type="text"
+                    className="placeholder-input"
+                    value={said}
+                    onChange={(e) => setSaid(e.target.value)}
+                    placeholder="what came of it, in a few words"
+                  />
+                </label>
+              )}
               <details className="placeholder-preview-raw">
                 <summary>Lonelog</summary>
-                <pre>{out?.text}</pre>
+                <pre>{rolled?.text}</pre>
               </details>
             </section>
           )}
           <div className="placeholder-buttons">
             <button type="submit" className="placeholder-submit">
-              Next
+              {unrolled > 0 ? "Roll and append" : "Append"}
             </button>
             <button type="button" onClick={onCancel} className="placeholder-cancel">
               Cancel

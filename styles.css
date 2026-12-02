@@ -4499,6 +4499,7 @@ ul.placeholder-advice {
 }
 fieldset.placeholder-party-members,
 fieldset.placeholder-party-rows,
+fieldset.placeholder-party-difficulty,
 fieldset.placeholder-party-coins {
   display: flex;
   flex-direction: column;
@@ -5585,9 +5586,6 @@ fieldset.placeholder-party-roles {
   .is-party .placeholder-party-inline {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .is-party .placeholder-party-length {
-    grid-column: 1 / -1;
-  }
 }
 .lonelog-placeholder-popover:not(.is-sheet) button:is(.placeholder-submit, .placeholder-cancel) {
   min-height: 2rem;
@@ -5714,6 +5712,84 @@ body.is-mobile .lonelog-placeholder-popover:not(.is-sheet) .placeholder-head {
 }
 .lonelog-placeholder-popover .placeholder-party-inline .placeholder-select {
   flex: none;
+}
+fieldset.placeholder-party-difficulty {
+  border: 0;
+  padding: 0;
+}
+fieldset.placeholder-party-difficulty > p.placeholder-hint {
+  margin: 0;
+}
+.placeholder-party-difficulty > .placeholder-party-inline {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) minmax(4.5rem, 1fr);
+}
+@container (max-width: 30rem) {
+  .placeholder-party-difficulty > .placeholder-party-inline {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+.lonelog-placeholder-popover .placeholder-party-prep-who {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-normal);
+  font-size: var(--font-ui-small);
+  font-weight: 600;
+}
+.lonelog-placeholder-popover .placeholder-party-mod {
+  font-variant-numeric: tabular-nums;
+}
+.lonelog-placeholder-popover .placeholder-party-steps {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.lonelog-placeholder-popover button.placeholder-party-step {
+  min-height: 2rem;
+  padding: 0.3rem 0.75rem;
+  border: 1px solid var(--log-rule);
+  border-radius: var(--radius-s);
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+.lonelog-placeholder-popover button.placeholder-party-step.is-on {
+  border-color: var(--log-ink);
+  background: color-mix(in srgb, var(--log-ink) 12%, transparent);
+  color: var(--text-normal);
+  font-weight: 600;
+}
+@container (max-width: 30rem) {
+  .lonelog-placeholder-popover .placeholder-party-prep-who {
+    grid-column: 1 / -1;
+  }
+}
+.lonelog-placeholder-popover button.placeholder-roll-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  height: auto;
+  min-height: 0;
+  margin-left: 0.6em;
+  padding: 0.15em 0.65em;
+  border: 1px solid var(--interactive-accent);
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-accent);
+  font-size: var(--font-ui-smaller);
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
+  vertical-align: middle;
+  cursor: pointer;
+}
+.lonelog-placeholder-popover button.placeholder-roll-all:hover {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+.placeholder-preview .placeholder-outcome {
+  margin-top: 0.4rem;
 }
 
 /* lib/styles/components/loadout-cards.css */
@@ -13830,6 +13906,11 @@ button.lonelog-battle-title-link:hover {
   paint-order: stroke;
   stroke: var(--background-primary);
   stroke-width: 4;
+}
+.rpg-hexmap-path circle.rpg-hexmap-path-point {
+  fill: var(--interactive-accent);
+  stroke: var(--background-primary);
+  stroke-width: 1.5;
 }
 .rpg-hexpaint-fields dd > .rpg-hexpaint-segmented {
   display: flex;
@@ -25128,6 +25209,13 @@ body.is-mobile {
   }
   .is-sheet .placeholder-result {
     display: contents;
+  }
+  .is-sheet button.placeholder-party-step {
+    min-height: 2.75rem;
+  }
+  .is-sheet button.placeholder-roll-all {
+    min-height: 2.75rem;
+    padding-inline: 0.9em;
   }
   .is-sheet a.placeholder-rule-link {
     padding-block: 0.7rem;
