@@ -1,5 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { coerceNumericTemplate, hasTemplateVariables, processTemplate, createTemplateContext } from "./template";
+import {
+  coerceNumericTemplate,
+  createTemplateContext,
+  hasTemplateVariables,
+  hasTemplateVariablesDeep,
+  processTemplate,
+  processTemplatesDeep,
+} from "./template";
 import { calculateModifier } from "lib/domains/abilities";
 import type { TemplateContext } from "./template";
 
@@ -224,5 +231,23 @@ expertise:
       const investigationValue = intelligenceModifier + context.frontmatter.proficiency_bonus * 2;
       expect(investigationValue).toBe(10);
     });
+  });
+});
+
+describe("processTemplatesDeep", () => {
+  const context = {
+    frontmatter: { proficiency_bonus: 3 },
+    abilities: { strength: 16, dexterity: 10, constitution: 10, intelligence: 10, wisdom: 10, charisma: 10 },
+    skills: { proficiencies: [], expertise: [], half_proficiencies: [], bonuses: [] },
+  } as TemplateContext;
+
+  it("processes strings in nested arrays and objects and keeps other values", () => {
+    const input = [{ name: "Axe", bonus: "{{frontmatter.proficiency_bonus}}", tags: ["{{abilities.strength}}"], n: 2 }];
+    expect(processTemplatesDeep(input, context)).toEqual([{ name: "Axe", bonus: "3", tags: ["16"], n: 2 }]);
+  });
+
+  it("detects templates at any depth", () => {
+    expect(hasTemplateVariablesDeep([{ a: { b: ["{{x}}"] } }])).toBe(true);
+    expect(hasTemplateVariablesDeep([{ a: { b: ["x"] }, n: 1 }])).toBe(false);
   });
 });

@@ -9,13 +9,12 @@ import {
   WeaponAbility,
   WeaponItem,
   WeaponsBlock,
-  WeaponsLayout,
   WeaponsState,
 } from "lib/types";
 import { getResetAmount, normalizeResetConfig, shouldResetOnEvent } from "./events";
 import { parseYamlObject } from "lib/utils/yaml";
 import { calculateModifier } from "./dnd/modifiers";
-import { getTotalScore } from "./abilities";
+import { getTotalScore } from "./dnd/scores";
 
 const ABILITY_ALIASES: Record<string, keyof AbilityScores> = {
   strength: "strength",
@@ -34,9 +33,8 @@ const ABILITY_ALIASES: Record<string, keyof AbilityScores> = {
 
 export function parseWeaponsBlock(yamlString: string): WeaponsBlock {
   const parsed = parseYamlObject<WeaponsBlock>(yamlString);
-  const layout: WeaponsLayout = parsed?.layout === "cards" ? "cards" : "rows";
   const stateKey = typeof parsed?.state_key === "string" && parsed.state_key ? parsed.state_key : undefined;
-  return { layout, state_key: stateKey, items: objectsOnly<RawWeapon>(parsed?.items) };
+  return { state_key: stateKey, items: objectsOnly<RawWeapon>(parsed?.items) };
 }
 
 function objectsOnly<T>(value: unknown): T[] {

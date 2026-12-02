@@ -45,6 +45,7 @@ export default withMermaid(
 						{ text: "Skills", link: "/character-sheet/skills" },
 						{ text: "Health Points", link: "/character-sheet/healthpoints" },
 						{ text: "Spell Components", link: "/character-sheet/spell-components" },
+						{ text: "Weapons", link: "/character-sheet/weapons" },
 						{ text: "Event Buttons", link: "/character-sheet/event-buttons" },
 					],
 				},

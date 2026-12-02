@@ -75,9 +75,7 @@ items:
     damage_type: piercing
     abilities:
       - name: Dominate Beast
-        uses: 3
-        recharge: regains 1d3 at dawn
-        reset_on: [{ event: long-rest, amount: 2 }]
+        recharge: 3 charges, regains 1d3 at dawn
         save: { ability: wis, dc: 15 }
         description: Charm a beast with a swimming speed within 30 feet.
   - name: Holy Avenger
@@ -93,28 +91,6 @@ items:
     abilities:
       - name: Aura of Protection
         description: You and allies within 10 feet have advantage on saves against spells.
-```
-
-## Item Card Layout
-
-Same data as a traditional item card.
-
-```weapons
-layout: cards
-items:
-  - name: Flame Tongue
-    type: longsword
-    rarity: rare
-    attunement: true
-    damage: 1d8
-    damage_type: slashing
-    versatile: 1d10
-    extra_damage:
-      - { damage: 2d6, type: fire, condition: while ignited }
-    properties: [Versatile]
-    abilities:
-      - name: Ignite
-        description: Bonus action to light or douse the blade. While lit it sheds bright light for 40 feet.
 ```
 
 ```event-btns

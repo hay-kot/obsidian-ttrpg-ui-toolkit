@@ -70,14 +70,6 @@ describe("formatDamage", () => {
   });
 });
 
-describe("parseWeaponsBlock layout", () => {
-  it("defaults to rows and accepts cards", () => {
-    expect(parseWeaponsBlock("items: []").layout).toBe("rows");
-    expect(parseWeaponsBlock("layout: cards\nitems: []").layout).toBe("cards");
-    expect(parseWeaponsBlock("layout: bogus\nitems: []").layout).toBe("rows");
-  });
-});
-
 describe("magic item fields", () => {
   it("builds the item card subtitle", () => {
     expect(formatSubtitle({ type: "longsword", rarity: "rare", attunement: true })).toBe(

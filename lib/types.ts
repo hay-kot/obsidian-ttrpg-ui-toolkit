@@ -208,7 +208,7 @@ export type RawWeapon = {
   attunement?: boolean | string; // true, or a restriction such as "by a paladin"
   ability?: string; // Ability name or 3-letter abbreviation; finesse weapons default to the higher of STR/DEX
   proficient?: boolean; // Defaults to true
-  bonus?: number; // Magic bonus, added to attack and damage
+  bonus?: number | string; // Magic bonus, added to attack and damage; a string when templated
   damage?: string; // Damage dice, e.g. "1d8"
   damage_type?: string;
   versatile?: string; // Two-handed damage dice
@@ -228,14 +228,13 @@ export type RawExtraDamage = {
 export type RawWeaponAbility = {
   name?: string;
   description?: string;
-  uses?: number;
+  uses?: number | string;
   recharge?: string; // Shown as written, e.g. "dawn" or "regains 1d3 at dawn"
   reset_on?: string | string[] | RawResetConfig[]; // Defaults from `recharge`: short-rest if it says "short rest", else long-rest
   save?: { ability?: string; dc?: number };
 };
 
 export type WeaponsBlock = {
-  layout: WeaponsLayout;
   state_key?: string; // Required to track ability uses
   items: RawWeapon[];
 };
@@ -247,8 +246,6 @@ export type MarkdownRenderFn = (markdown: string, el: HTMLElement) => void;
 export type WeaponsState = {
   used: Record<string, number>;
 };
-
-export type WeaponsLayout = "rows" | "cards";
 
 export type ExtraDamage = {
   damage: string;

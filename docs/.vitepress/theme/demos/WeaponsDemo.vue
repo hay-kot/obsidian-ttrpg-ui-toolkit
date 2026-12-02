@@ -1,13 +1,10 @@
 <script setup lang="ts">
 import { ref } from "vue";
-import WeaponItemCards from "lib/components/WeaponItemCards.vue";
 import WeaponRows from "lib/components/WeaponRows.vue";
 import { resolveWeapon, toggleUse } from "lib/domains/weapons";
-import type { AbilityBlock, MarkdownRenderFn, RawWeapon, WeaponsLayout, WeaponsState } from "lib/types";
+import type { AbilityBlock, MarkdownRenderFn, RawWeapon, WeaponsState } from "lib/types";
 
-const props = withDefaults(defineProps<{ layout?: WeaponsLayout }>(), { layout: "rows" });
-
-const state = ref<WeaponsState>({ used: { "trident of fish command::dominate beast": 1 } });
+const state = ref<WeaponsState>({ used: { "javelin of lightning::lightning bolt": 1 } });
 
 function onToggleUse(key: string, index: number) {
   state.value = toggleUse(state.value, key, index);
@@ -126,8 +123,7 @@ const weapons: RawWeapon[] = [
     abilities: [
       {
         name: "Dominate Beast",
-        uses: 3,
-        recharge: "regains 1d3 at dawn",
+        recharge: "3 charges, regains 1d3 at dawn",
         save: { ability: "wis", dc: 15 },
         description: "**Action:** charm a beast with a swimming speed that you can see within 30 feet.",
       },
@@ -141,13 +137,6 @@ const items = weapons.map((w) => resolveWeapon(w, abilityBlock, 3));
 
 <template>
   <div class="dnd-ui-demo">
-    <WeaponItemCards
-      v-if="props.layout === 'cards'"
-      :items="items"
-      :used="state.used"
-      :render-markdown="renderMarkdown"
-      @toggle-use="onToggleUse"
-    />
-    <WeaponRows v-else :items="items" :used="state.used" :render-markdown="renderMarkdown" @toggle-use="onToggleUse" />
+    <WeaponRows :items="items" :used="state.used" :render-markdown="renderMarkdown" @toggle-use="onToggleUse" />
   </div>
 </template>

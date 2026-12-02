@@ -185,7 +185,7 @@
 }
 
 /*
- * Abilities, shared by the row and card layouts
+ * Abilities
  * */
 .dnd-ui-weapon-abilities {
     display: flex;
@@ -250,108 +250,6 @@
 
 .dnd-ui-weapon-ability-text {
     color: var(--dnd-ui-color-text-primary);
-}
-
-/*
- * Item card layout
- * */
-.dnd-ui-weapon-cards {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-    gap: var(--dnd-ui-std-grid-gap);
-    align-items: start;
-}
-
-.dnd-ui-weapon-card {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    padding: 0.65rem 0.8rem 0.75rem;
-    border-radius: 0.4rem;
-    border: 1px solid var(--dnd-ui-color-border-primary);
-    border-top: 2px solid var(--dnd-ui-color-accent-red);
-    background-color: var(--dnd-ui-color-bg-primary);
-    color: var(--dnd-ui-color-text-primary);
-    line-height: 1.4;
-}
-
-.dnd-ui-weapon-card-header {
-    display: flex;
-    flex-direction: column;
-    gap: 0.05rem;
-}
-
-.dnd-ui-weapon-card-name {
-    font-size: 1.05rem;
-    font-weight: 700;
-    font-variant: small-caps;
-    letter-spacing: 0.4px;
-    line-height: 1.25;
-    color: var(--dnd-ui-color-text-bright);
-}
-
-.dnd-ui-weapon-card-subtitle {
-    font-size: 0.72rem;
-    font-style: italic;
-    color: var(--dnd-ui-color-text-sublabel);
-}
-
-.dnd-ui-weapon-card-rule {
-    height: 1px;
-    background: linear-gradient(to right, var(--dnd-ui-color-accent-red), transparent);
-    opacity: 0.6;
-}
-
-.dnd-ui-weapon-card-stats {
-    display: grid;
-    grid-template-columns: 1fr 1.6fr 1fr;
-    gap: 0.35rem;
-}
-
-.dnd-ui-weapon-card-stat {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    padding: 0.3rem 0.35rem;
-    border-radius: 0.25rem;
-    background-color: var(--dnd-ui-color-bg-secondary);
-    min-width: 0;
-}
-
-.dnd-ui-weapon-card-stat-label,
-.dnd-ui-weapon-card-line-label {
-    font-size: 0.58rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    color: var(--dnd-ui-color-text-muted);
-}
-
-.dnd-ui-weapon-card-stat-value {
-    font-size: 0.92rem;
-    font-weight: 700;
-    line-height: 1.3;
-    color: var(--dnd-ui-color-text-bright);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-}
-
-.dnd-ui-weapon-card-stat-sub {
-    font-size: 0.62rem;
-    color: var(--dnd-ui-color-text-secondary);
-    white-space: nowrap;
-}
-
-.dnd-ui-weapon-card-line {
-    font-size: 0.8rem;
-}
-
-.dnd-ui-weapon-card-line-label {
-    margin-right: 0.4rem;
-}
-
-.dnd-ui-weapon-card-description {
-    font-size: 0.8rem;
 }
 
 @container (max-width: 520px) {
