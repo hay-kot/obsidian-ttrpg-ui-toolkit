@@ -200,5 +200,35 @@ export type EventButtonsBlock = {
   items: EventButtonItem[];
 };
 
+// As authored in a `weapons` block
+export type RawWeapon = {
+  name?: string;
+  ability?: string; // Ability name or 3-letter abbreviation; finesse weapons default to the higher of STR/DEX
+  proficient?: boolean; // Defaults to true
+  bonus?: number; // Magic bonus, added to attack and damage
+  damage?: string; // Damage dice, e.g. "1d8"
+  damage_type?: string;
+  versatile?: string; // Two-handed damage dice
+  range?: string;
+  properties?: string[];
+  notes?: string;
+};
+
+export type WeaponsBlock = {
+  items: RawWeapon[];
+};
+
+export type WeaponItem = {
+  name: string;
+  ability: string; // 3-letter abbreviation, e.g. "STR"
+  attackBonus: number;
+  damage: string; // Dice plus flat modifier, e.g. "1d8+4"
+  damageType?: string;
+  versatileDamage?: string;
+  range?: string;
+  properties: string[];
+  notes?: string;
+};
+
 // Re-export HealthState from healthpoints domain
 export type { HealthState } from "./domains/healthpoints";

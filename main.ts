@@ -11,6 +11,7 @@ import { SpellComponentsView } from "lib/views/SpellComponentsView";
 import { EventButtonsView } from "lib/views/EventButtonsView";
 import { RawAbilityView } from "lib/views/RawAbilityView";
 import { RawSkillsView } from "lib/views/RawSkillsView";
+import { WeaponsView } from "lib/views/WeaponsView";
 import { KeyValueStore } from "lib/services/kv/kv";
 import { readLegacySettings, resolveDefaultStatePath } from "lib/services/legacy";
 import { JsonDataStore } from "./lib/services/kv/local-file-store";
@@ -99,6 +100,7 @@ export default class TtrpgUIToolkitPlugin extends Plugin {
       new StatsView(app),
       new AbilityScoreView(app),
       new SkillsView(app),
+      new WeaponsView(app),
       new BadgesView(app),
       new SpellComponentsView(app),
       new EventButtonsView(app),

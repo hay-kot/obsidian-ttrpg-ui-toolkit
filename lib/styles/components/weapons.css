@@ -1,0 +1,124 @@
+/*
+ * Weapons
+ * */
+.dnd-ui-weapons {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--dnd-ui-color-border-primary);
+    border-radius: 0.4rem;
+    overflow: hidden;
+    background-color: var(--dnd-ui-color-bg-primary);
+    color: var(--dnd-ui-color-text-primary);
+}
+
+.dnd-ui-weapon-row {
+    display: grid;
+    grid-template-columns: 4.5rem 1fr auto 6.5rem;
+    align-items: stretch;
+    transition: background-color 0.2s ease;
+}
+
+.dnd-ui-weapon-row + .dnd-ui-weapon-row {
+    border-top: 1px solid var(--dnd-ui-color-border-primary);
+}
+
+.dnd-ui-weapon-row:hover {
+    background-color: var(--dnd-ui-color-bg-hover);
+}
+
+.dnd-ui-weapon-hit {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.1rem;
+    padding: 0.5rem;
+    background-color: var(--dnd-ui-color-bg-secondary);
+    border-right: 1px solid var(--dnd-ui-color-border-primary);
+}
+
+.dnd-ui-weapon-hit-value {
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: var(--dnd-ui-color-text-bright);
+    font-variant-numeric: tabular-nums;
+}
+
+.dnd-ui-weapon-hit-label,
+.dnd-ui-weapon-stat-label {
+    font-size: 0.6rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--dnd-ui-color-text-muted);
+}
+
+.dnd-ui-weapon-info {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.25rem;
+    padding: 0.5rem 0.75rem;
+    min-width: 0;
+}
+
+.dnd-ui-weapon-name {
+    font-weight: 600;
+    color: var(--dnd-ui-color-text-bright);
+}
+
+.dnd-ui-weapon-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    align-items: center;
+}
+
+.dnd-ui-weapon-ability {
+    font-size: 0.7rem;
+    font-style: italic;
+    color: var(--dnd-ui-color-text-muted);
+}
+
+.dnd-ui-weapon-property {
+    font-size: 0.6rem;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    padding: 0.05rem 0.35rem;
+    border-radius: 0.25rem;
+    border: 1px solid var(--dnd-ui-color-border-primary);
+    background-color: var(--dnd-ui-color-bg-secondary);
+    color: var(--dnd-ui-color-text-secondary);
+}
+
+.dnd-ui-weapon-notes {
+    font-size: 0.75rem;
+    color: var(--dnd-ui-color-text-sublabel);
+}
+
+.dnd-ui-weapon-stat {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: flex-end;
+    gap: 0.1rem;
+    padding: 0.5rem 0.75rem;
+    text-align: right;
+}
+
+.dnd-ui-weapon-stat-value {
+    font-weight: 600;
+    color: var(--dnd-ui-color-text-primary);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+    .dnd-ui-weapon-row {
+        grid-template-columns: 4rem 1fr auto;
+    }
+
+    .dnd-ui-weapon-range {
+        display: none;
+    }
+}
