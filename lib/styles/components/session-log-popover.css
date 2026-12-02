@@ -1459,6 +1459,20 @@ fieldset.placeholder-party-roles {
   .is-party .placeholder-party-inline {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  /* A role's check names the book's option (A Song in Your Heart · Performance): it takes the row's whole width,
+     under the role's name and who takes it. */
+  fieldset.placeholder-party-roles:not(.placeholder-party-preps)
+    .placeholder-party-role
+    > input.placeholder-party-role-name {
+    grid-column: auto;
+  }
+
+  fieldset.placeholder-party-roles:not(.placeholder-party-preps)
+    .placeholder-party-role
+    > :is(.placeholder-select, .placeholder-static):last-child {
+    grid-column: 1 / -1;
+  }
 }
 
 /* Next and Cancel: at least 32px to hit in the drawer. */

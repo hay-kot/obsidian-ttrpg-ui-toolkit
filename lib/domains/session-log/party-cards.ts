@@ -184,6 +184,8 @@ export interface TravelRole {
   role: string;
   who: string;
   skill: string;
+  /** The book's option the check is made for (`A Song in Your Heart`), named on the line. */
+  option?: string;
   /** With more than four in the party, a second member shares the role: one rolls, with advantage. */
   also?: string;
 }
@@ -365,7 +367,7 @@ export function travelPlan(opts: TravelOptions): TravelPlan {
     seen.add(r.who);
     const shared = !!r.also && r.also !== r.who;
     const dice = shared && !second ? "2d20kh1" : second && !shared ? "2d20kl1" : "d20";
-    const label = `${r.role}${second ? " (second role)" : ""}${shared ? `, with ${r.also}` : ""}`;
+    const label = `${r.role}${r.option ? ` · ${r.option}` : ""}${second ? " (second role)" : ""}${shared ? `, with ${r.also}` : ""}`;
     lines.push(`d(${r.who}): ${label} | ${dice}+[[${r.skill}]]= vs DC ${opts.dc} ->`);
   }
   // The outcome closes the stage's entry; the notes after it say how the Preparations and the Group Travel
