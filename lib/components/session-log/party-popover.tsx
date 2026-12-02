@@ -51,9 +51,13 @@ import type { LootDestination } from "../../domains/session-log/loot-destination
 import { TERRAIN_RULES, WEATHER as WEATHER_EFFECTS } from "../../domains/hexmap/terrain";
 import type { PartyTerrain } from "./placeholder-popover";
 import {
+  bestOption,
   checksHint,
-  checksOf,
   fitSkill,
+  optionOf,
+  optionPick,
+  optionPicks,
+  splitPick,
   roleRule,
   ROLES_NOTE,
   TRAVEL_CHECK_NOTE,
@@ -161,16 +165,17 @@ const WEATHER = {
 
 /** A journey's roles, and the check each makes by default. */
 const DEFAULT_ROLES: TravelRole[] = [
-  { role: "Leader", who: "", skill: "Persuasion" },
-  { role: "Outrider", who: "", skill: "Survival" },
-  { role: "Quartermaster", who: "", skill: "Athletics" },
-  { role: "Sentry", who: "", skill: "Perception" },
+  { role: "Leader", who: "", skill: "Persuasion", option: "Outward Confidence" },
+  { role: "Outrider", who: "", skill: "Survival", option: "Blaze the Trail" },
+  { role: "Quartermaster", who: "", skill: "Athletics", option: "Share the Load" },
+  { role: "Sentry", who: "", skill: "Perception", option: "First Watch" },
 ];
 
-/** A role's remembered pick: who took it and the check they made. */
+/** A role's remembered pick: who took it, the book's option and the check they made. */
 interface RolePick {
   who?: string;
   skill?: string;
+  option?: string;
 }
 
 /** The last journey's picks in a log, by role (browser storage: a convenience, empty when it fails). An older
@@ -195,7 +200,7 @@ function writeRoles(key: string, roles: TravelRole[]): void {
   try {
     window.localStorage.setItem(
       key,
-      JSON.stringify(Object.fromEntries(roles.map((r) => [r.role, { who: r.who, skill: r.skill }])))
+      JSON.stringify(Object.fromEntries(roles.map((r) => [r.role, { who: r.who, skill: r.skill, option: r.option }])))
     );
   } catch {
     // Storage refused: the picks are just not remembered.
@@ -343,9 +348,16 @@ export function PartyPopover({
   const [roles, setRoles] = useState<TravelRole[]>(() => {
     const last = readRoles(rolesKey);
     return DEFAULT_ROLES.map((r) => {
-      const { who, skill } = last[r.role] ?? {};
+      const { who, skill, option } = last[r.role] ?? {};
       // A remembered check the role may not make (Survival for a Quartermaster) goes back to the role's own.
-      return { ...r, who: who && names.includes(who) ? who : "", skill: fitSkill(r.role, skill ?? r.skill) };
+      const check = fitSkill(r.role, skill ?? r.skill);
+      const fits = option && optionPicks(r.role)?.includes(optionPick(option, check));
+      return {
+        ...r,
+        who: who && names.includes(who) ? who : "",
+        skill: check,
+        ...(fits || optionOf(r.role, check) ? { option: fits ? option : optionOf(r.role, check) } : {}),
+      };
     });
   });
   useEffect(() => {
@@ -643,7 +655,7 @@ export function PartyPopover({
     value: string,
     options: readonly string[],
     set: (v: string) => void,
-    opts: { none?: string; label?: string } = {}
+    opts: { none?: string; label?: string; modOf?: (option: string) => number | undefined } = {}
   ) =>
     options.length === 1 && !opts.none ? (
       <span className="placeholder-static" aria-label={opts.label}>
@@ -657,11 +669,14 @@ export function PartyPopover({
         onChange={(e) => set(e.target.value)}
       >
         {opts.none !== undefined && <option value="">{opts.none}</option>}
-        {options.map((o) => (
-          <option key={o} value={o}>
-            {o}
-          </option>
-        ))}
+        {options.map((o) => {
+          const mod = opts.modOf?.(o);
+          return (
+            <option key={o} value={o}>
+              {mod == null ? o : `${o} (${mod >= 0 ? "+" : ""}${mod})`}
+            </option>
+          );
+        })}
       </select>
     );
 
@@ -999,15 +1014,38 @@ export function PartyPopover({
                           value={r.role}
                           aria-label={`Rename the ${r.role || "role"}`}
                           title="Rename"
-                          onChange={(e) => setRole({ role: e.target.value, skill: fitSkill(e.target.value, r.skill) })}
+                          onChange={(e) => {
+                            const skill = fitSkill(e.target.value, r.skill);
+                            const option = optionOf(e.target.value, skill);
+                            setRole({ role: e.target.value, skill, option });
+                          }}
                         />
-                        {select(r.who, names, (v) => setRole({ who: v }), {
-                          none: "— who —",
-                          label: `Who is ${r.role || "in the role"}`,
-                        })}
-                        {select(r.skill, checksOf(r.role) ?? SKILLS, (v) => setRole({ skill: v }), {
-                          label: `${r.role || "The role"}'s check`,
-                        })}
+                        {/* Who takes it: their best of the book's options, by their sheet, until one is picked. */}
+                        {select(
+                          r.who,
+                          names,
+                          (v) => setRole({ who: v, ...(bestOption(r.role, v, modifierOf) ?? {}) }),
+                          {
+                            none: "— who —",
+                            label: `Who is ${r.role || "in the role"}`,
+                          }
+                        )}
+                        {optionPicks(r.role)
+                          ? select(
+                              optionPick(r.option ?? optionOf(r.role, r.skill) ?? "", r.skill),
+                              optionPicks(r.role)!,
+                              (v) => {
+                                const { option, check } = splitPick(v);
+                                setRole({ skill: check, option });
+                              },
+                              {
+                                label: `${r.role || "The role"}'s check`,
+                                modOf: r.who ? (pick) => modifierOf?.(r.who, splitPick(pick).check) : undefined,
+                              }
+                            )
+                          : select(r.skill, SKILLS, (v) => setRole({ skill: v, option: undefined }), {
+                              label: `${r.role || "The role"}'s check`,
+                            })}
                       </div>
                       {/* What the rules allow it, and its Role Ability: guidance, set apart from the fields. */}
                       {rule && (

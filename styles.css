@@ -5586,6 +5586,12 @@ fieldset.placeholder-party-roles {
   .is-party .placeholder-party-inline {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  fieldset.placeholder-party-roles:not(.placeholder-party-preps) .placeholder-party-role > input.placeholder-party-role-name {
+    grid-column: auto;
+  }
+  fieldset.placeholder-party-roles:not(.placeholder-party-preps) .placeholder-party-role > :is(.placeholder-select, .placeholder-static):last-child {
+    grid-column: 1 / -1;
+  }
 }
 .lonelog-placeholder-popover:not(.is-sheet) button:is(.placeholder-submit, .placeholder-cancel) {
   min-height: 2rem;
