@@ -34,7 +34,7 @@ import { composeMultiattack } from "../../domains/session-log/multiattack";
 import { parseRange, rangeVerdict } from "../../domains/battlemap/ranges";
 import { adviseRolls, withAdvice, type ConditionEffects } from "../../domains/session-log/roll-advice";
 import { withXpAward } from "../../domains/session-log/xp-award";
-import { withGroupTravel } from "../../domains/session-log/party-cards";
+import { withJourneyRules } from "../../domains/session-log/group-travel";
 
 /** Where the party stands, as the log's travel map says: its kind of ground and hex. */
 export interface PartyTerrain {
@@ -242,11 +242,13 @@ export function PlaceholderPopover({
     }
     const rolled = applySwapsToBody(text, pendingTermSwaps(base, dieEdits));
     const judged = readLog(rolled);
-    // A journey's Group Travel Check, once its checks are all rolled: the encounters their results leave. Only
-    // its note and outcome change, so the rolls keep their places.
-    const resultOf = (line: string) =>
-      judged.flatMap((i) => i.rows).find((r) => r.source === line)?.derivedResult ?? undefined;
-    const tallied = withGroupTravel(rolled, resultOf);
+    // A journey's rules, once its checks are judged (the Preparations' new DC, the Group Travel Check, an
+    // Encounter's tier, the arrival): only notes, DCs and outcome tags change, so the rolls keep their places.
+    const judge = (t: string) => {
+      const items = t === rolled ? judged : readLog(t);
+      return (line: string) => items.flatMap((i) => i.rows).find((r) => r.source === line)?.derivedResult ?? undefined;
+    };
+    const tallied = withJourneyRules(rolled, judge);
     const items = tallied === rolled ? judged : readLog(tallied);
     return { text: fillDerivedResults(tallied, items), items };
   };

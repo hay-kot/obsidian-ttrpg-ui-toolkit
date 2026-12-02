@@ -134,7 +134,7 @@ describe("travel", () => {
       "@(Party) Travels to Wisdom's Path — 12 miles, forest, normal pace",
       "d(Talon): Outrider | d20+[[Survival]]= vs DC 14 ->",
       "d(Kowyn): Sentry | d20+[[Perception]]= vs DC 14 ->",
-      "=> {{outcome?}} [Time: +4h] [JE=2]",
+      "=> {{outcome?}} [Time: +4h] [JD=14] [JE=2]",
       "(rule: Group Travel Check · Medium journey, 2 encounters before the checks)",
     ]);
   });
@@ -159,7 +159,7 @@ describe("travel", () => {
     expect(plan.text.split("\n")).toEqual([
       "@(Party) Travels to Wisdom's Path — 12 miles, slow pace",
       "d(Talon): Outrider | d20+[[Survival]]= vs DC 14 ->",
-      "=> {{outcome?}} [Time: +11h] [JE=1]",
+      "=> {{outcome?}} [Time: +11h] [JD=14] [JE=1]",
       "(rule: Group Travel Check · Short journey, 1 encounter before the checks)",
     ]);
   });
@@ -174,7 +174,7 @@ describe("travel", () => {
     });
     expect(plan.hours).toBeUndefined();
     expect(plan.skipped).toEqual(["Sentry"]);
-    expect(plan.text.split("\n")[1]).toBe("=> {{outcome?}} [JE=3]");
+    expect(plan.text.split("\n")[1]).toBe("=> {{outcome?}} [JD=14] [JE=3]");
   });
 });
 

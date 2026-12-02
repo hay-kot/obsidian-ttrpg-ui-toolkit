@@ -22,6 +22,7 @@ import type { ItemPrice } from "../../domains/session-log/party-cards";
 import { PartyPopover, type LootSource, type PartyCardKind } from "./party-popover";
 import { memberTerrainStack, partyTerrainStack } from "../../domains/session-log/terrain-cards";
 import type { PartyMember } from "../../domains/session-log/party-cards";
+import type { JourneyState } from "../../domains/session-log/journey";
 import { StartCombatPopover, type CreatureInfo } from "./start-combat-popover";
 import type { PreparedEncounter } from "../../domains/session-log/prepared-encounter";
 import type { FormulaVars } from "../../domains/session-log/formula";
@@ -148,6 +149,8 @@ interface SessionActionsPanelProps {
     /** The vault's item notes, to find as you type; and an item's price in gp. */
     itemNotes?: () => NoteOption[];
     itemCost?: (name: string) => Promise<ItemPrice | undefined>;
+    /** Where a journey stands in the log: roles, difficulty, encounters left, the encounter rolled. */
+    journey?: JourneyState;
   };
 }
 
@@ -192,7 +195,24 @@ const PARTY_CARDS: Array<{ stack: string; kind: PartyCardKind; name: string; ico
     kind: "travel",
     name: "Travel",
     icon: "🧭",
-    summary: "A stage of the journey: where, how far, the pace — each role's check, and whether something finds them.",
+    summary:
+      "Set out on a journey: the route, its length and difficulty, each role and each Preparation — the Group Travel Check sets the encounters.",
+  },
+  {
+    stack: "Road",
+    kind: "encounter",
+    name: "Encounter",
+    icon: "⚔️",
+    summary:
+      "The encounter a region's Journey card rolled: the role's check first, then the party's — the result's effects worked out.",
+  },
+  {
+    stack: "Road",
+    kind: "arrive",
+    name: "Arrive",
+    icon: "🏁",
+    summary:
+      "Journey's End: everyone's Constitution save, with the Quartermaster's help, and the Sentry's arrival roll.",
   },
   {
     stack: "Road",
@@ -835,6 +855,8 @@ export function SessionActionsPanel({
           {...(party.clock ? { clock: party.clock } : {})}
           {...(terrain ? { ground: terrain } : {})}
           {...(sourcePath ? { sourcePath } : {})}
+          {...(party.journey ? { journey: party.journey } : {})}
+          {...(resolveRef ? { modifierOf: resolveRef } : {})}
           onCompose={(text, summary) =>
             // Its lines, played as any card: previewed, rolled, an outcome to add.
             setActiveCard({

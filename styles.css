@@ -5728,6 +5728,42 @@ fieldset.placeholder-party-difficulty > p.placeholder-hint {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 }
+.lonelog-placeholder-popover .placeholder-party-prep-who {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-normal);
+  font-size: var(--font-ui-small);
+  font-weight: 600;
+}
+.lonelog-placeholder-popover .placeholder-party-mod {
+  font-variant-numeric: tabular-nums;
+}
+.lonelog-placeholder-popover .placeholder-party-steps {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.lonelog-placeholder-popover button.placeholder-party-step {
+  min-height: 2rem;
+  padding: 0.3rem 0.75rem;
+  border: 1px solid var(--log-rule);
+  border-radius: var(--radius-s);
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+.lonelog-placeholder-popover button.placeholder-party-step.is-on {
+  border-color: var(--log-ink);
+  background: color-mix(in srgb, var(--log-ink) 12%, transparent);
+  color: var(--text-normal);
+  font-weight: 600;
+}
+@container (max-width: 30rem) {
+  .lonelog-placeholder-popover .placeholder-party-prep-who {
+    grid-column: 1 / -1;
+  }
+}
 
 /* lib/styles/components/loadout-cards.css */
 .rpg-loadouts {
@@ -25146,6 +25182,9 @@ body.is-mobile {
   }
   .is-sheet .placeholder-result {
     display: contents;
+  }
+  .is-sheet button.placeholder-party-step {
+    min-height: 2.75rem;
   }
   .is-sheet a.placeholder-rule-link {
     padding-block: 0.7rem;
