@@ -43,6 +43,17 @@ export function hexLine(a: Axial, b: Axial): Axial[] {
   return out;
 }
 
+/**
+ * A route laid point by point (Play's Path): each leg a straight hex line from one point to the next, the
+ * hexes in order, a point shared by two legs counted once.
+ */
+export function pathRoute(points: Axial[]): Axial[] {
+  if (points.length === 0) return [];
+  const out: Axial[] = [{ q: points[0].q, r: points[0].r }];
+  for (let i = 1; i < points.length; i++) out.push(...hexLine(points[i - 1], points[i]).slice(1));
+  return out;
+}
+
 export interface Travel {
   /** Hexes crossed (steps), not counting the start. */
   hexes: number;

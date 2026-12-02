@@ -1892,6 +1892,13 @@
   stroke-width: 4;
 }
 
+/* Path: the points laid, as dots on the route's line. */
+.rpg-hexmap-path circle.rpg-hexmap-path-point {
+  fill: var(--interactive-accent);
+  stroke: var(--background-primary);
+  stroke-width: 1.5;
+}
+
 /* A choice inside a sidebar field: as wide as the field, its options shrinking to fit. */
 .rpg-hexpaint-fields dd > .rpg-hexpaint-segmented {
   display: flex;
