@@ -1697,3 +1697,34 @@ fieldset.placeholder-party-difficulty > p.placeholder-hint {
     grid-column: 1 / -1;
   }
 }
+
+/* The party preview's "Roll all": every die not rolled yet, at once. */
+.lonelog-placeholder-popover button.placeholder-roll-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  height: auto;
+  min-height: 0;
+  margin-left: 0.6em;
+  padding: 0.15em 0.65em;
+  border: 1px solid var(--interactive-accent);
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-accent);
+  font-size: var(--font-ui-smaller);
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+.lonelog-placeholder-popover button.placeholder-roll-all:hover {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+
+.placeholder-preview .placeholder-outcome {
+  margin-top: 0.4rem;
+}

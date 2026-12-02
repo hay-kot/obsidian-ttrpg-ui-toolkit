@@ -857,16 +857,8 @@ export function SessionActionsPanel({
           {...(sourcePath ? { sourcePath } : {})}
           {...(party.journey ? { journey: party.journey } : {})}
           {...(resolveRef ? { modifierOf: resolveRef } : {})}
-          onCompose={(text, summary) =>
-            // Its lines, played as any card: previewed, rolled, an outcome to add.
-            setActiveCard({
-              ...activeCard,
-              id: `${activeCard.id}:play`,
-              kind: undefined,
-              logTemplate: text,
-              ...(summary ? { summary } : {}),
-            })
-          }
+          // Its lines, rolled and judged in its own preview, go straight to the log.
+          onResolve={handleResolve}
           onCancel={() => setActiveCard(null)}
         />
       )}

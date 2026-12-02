@@ -11,7 +11,13 @@ import { useEffect, useMemo, useState } from "react";
 import type { SessionFeatureCard } from "../../domains/session-log/card-types";
 import { parseLonelog } from "../../domains/lonelog/parser";
 import { groupIntoProse } from "../../domains/session-log/prose-grouper";
-import { buildSidebarItems } from "../../domains/session-log/prose-model";
+import {
+  buildSidebarItems,
+  withActorRefs,
+  withCheckResults,
+  type SidebarItem,
+} from "../../domains/session-log/prose-model";
+import { resolveWithContext } from "../../domains/session-log/template-resolver";
 import {
   endSession,
   groupCheck,
@@ -68,10 +74,12 @@ import {
   type JourneyState,
   type Preparation,
 } from "../../domains/session-log/journey";
+import { Lucide } from "lib/ui/primitives/Lucide";
 import { useCardShell } from "./card-shell";
 import { NoteCombobox, type NoteOption } from "./note-combobox";
 import { RoleLink, RuleLink } from "./rule-link";
 import { SidebarEntry } from "./sidebar-entry";
+import { usePreviewRolls } from "./use-preview-rolls";
 
 export type PartyCardKind =
   | "short-rest"
@@ -118,7 +126,8 @@ export interface PartyPopoverProps {
   modifierOf?: (actor: string, name: string) => number | undefined;
   /** The note the log lives in: links in the preview resolve from it, and a journey's roles are remembered by it. */
   sourcePath?: string;
-  onCompose: (text: string, summary?: string) => void;
+  /** Writes the card's lines to the log: its dice rolled (those left unrolled are rolled then), its checks judged. */
+  onResolve: (text: string) => void;
   onCancel: () => void;
 }
 
@@ -262,7 +271,7 @@ export function PartyPopover({
   sourcePath = "",
   journey,
   modifierOf,
-  onCompose,
+  onResolve,
   onCancel,
 }: PartyPopoverProps) {
   const shell = useCardShell(onCancel, "is-party");
@@ -677,15 +686,26 @@ export function PartyPopover({
   }
 
   const out = compose();
-  // The lines it will write, drawn as the Log draws them; `{{outcome?}}` is asked on the next step.
+  // The lines it will write, drawn as the Log draws them: each member's modifiers read from their sheet, the
+  // dice rolled here (a click, or Roll all), the checks judged and a journey's rules worked out as they land.
+  const [said, setSaid] = useState("");
+  const readLog = (t: string): SidebarItem[] => {
+    const built = buildSidebarItems(groupIntoProse(parseLonelog(t)));
+    return withCheckResults(modifierOf ? withActorRefs(built, modifierOf) : built);
+  };
+  const rolls = usePreviewRolls(readLog);
+  const resolved = out
+    ? resolveWithContext(out.text, { actor: "Party", name: card.name, entities: [] }, { outcome: said })
+    : "";
+  const written = (more?: Record<string, string>) => (out ? rolls.withRolls(resolved, more) : undefined);
+  const rolled = written();
   // (The encounters left are set by the outcome's `[JE=n]`, a resource the vault declares; the preview here
   // doesn't read the GM Screen's declarations, so it leaves the tag out: the note under it says the count.)
-  const previewText =
-    out?.text.replace(/\{\{[^}]*\}\}/g, "…").replace(new RegExp(` ?\\[${ENCOUNTERS_LEFT}=\\d+\\]`, "g"), "") ?? "";
-  const previewItems = useMemo(
-    () => (previewText ? buildSidebarItems(groupIntoProse(parseLonelog(previewText))) : []),
-    [previewText]
-  );
+  const previewItems = rolled
+    ? readLog(rolled.text.replace(new RegExp(` ?\\[${ENCOUNTERS_LEFT}=\\d+\\]`, "g"), ""))
+    : [];
+  const unrolled = out ? rolls.unrolled(resolved) : 0;
+  const asksOutcome = !!out && /\{\{outcome\?\}\}/.test(out.text);
 
   const popover = (
     <div ref={shell.rootRef} {...shell.rootProps} aria-label={`Play ${card.name}`}>
@@ -694,7 +714,9 @@ export function PartyPopover({
         className="placeholder-form"
         onSubmit={(e) => {
           e.preventDefault();
-          if (out) onCompose(out.text, out.summary);
+          // Whatever is left unrolled is rolled now, so the lines go in judged.
+          const final = out ? written(rolls.freshRolls(resolved)) : undefined;
+          if (final) onResolve(final.text);
         }}
       >
         <header className="placeholder-head">
@@ -1325,10 +1347,21 @@ export function PartyPopover({
             <section className="placeholder-preview" aria-label="Preview" aria-live="polite">
               <span className="placeholder-preview-label">
                 Adds to the log <span className="placeholder-preview-next">— the next entry</span>
+                {unrolled > 0 && (
+                  <button
+                    type="button"
+                    className="placeholder-roll-all"
+                    onClick={() => rolls.rollAll(resolved)}
+                    title="Roll every die not rolled yet"
+                  >
+                    <Lucide.Dices size={14} aria-hidden="true" />
+                    Roll all
+                  </button>
+                )}
               </span>
               <div className="lonelog-entries placeholder-preview-entries">
                 {previewItems.map((item) => (
-                  <SidebarEntry key={item.id} item={item} sourcePath={sourcePath} />
+                  <SidebarEntry key={item.id} item={item} sourcePath={sourcePath} edit={rolls.editFor(previewItems)} />
                 ))}
               </div>
               {out?.notes?.map((n) => (
@@ -1337,16 +1370,35 @@ export function PartyPopover({
                 </p>
               ))}
               {out?.summary && <p className="placeholder-preview-hint">{out.summary}</p>}
-              <p className="placeholder-preview-hint">Next rolls its dice and asks how it went.</p>
+              {unrolled > 0 && (
+                <p className="placeholder-preview-hint">
+                  Click a die to roll it, or type what you rolled. Append rolls the {unrolled === 1 ? "die" : "dice"}{" "}
+                  left.
+                </p>
+              )}
+              {asksOutcome && (
+                <label className="placeholder-field placeholder-outcome">
+                  <span className="placeholder-label">
+                    Outcome<span className="placeholder-optional"> (optional)</span>
+                  </span>
+                  <input
+                    type="text"
+                    className="placeholder-input"
+                    value={said}
+                    onChange={(e) => setSaid(e.target.value)}
+                    placeholder="what came of it, in a few words"
+                  />
+                </label>
+              )}
               <details className="placeholder-preview-raw">
                 <summary>Lonelog</summary>
-                <pre>{out?.text}</pre>
+                <pre>{rolled?.text}</pre>
               </details>
             </section>
           )}
           <div className="placeholder-buttons">
             <button type="submit" className="placeholder-submit">
-              Next
+              {unrolled > 0 ? "Roll and append" : "Append"}
             </button>
             <button type="button" onClick={onCancel} className="placeholder-cancel">
               Cancel
