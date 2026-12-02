@@ -1,10 +1,17 @@
 <script setup lang="ts">
-import type { WeaponItem } from "../types";
+import type { MarkdownRenderFn, WeaponItem } from "../types";
 import { formatModifier } from "../domains/dnd/modifiers";
+import MarkdownText from "./MarkdownText.vue";
 import WeaponAbilities from "./WeaponAbilities.vue";
 
-defineProps<{
+const props = defineProps<{
   items: WeaponItem[];
+  used?: Record<string, number>;
+  renderMarkdown?: MarkdownRenderFn;
+}>();
+
+const emit = defineEmits<{
+  toggleUse: [key: string, index: number];
 }>();
 </script>
 
@@ -46,8 +53,18 @@ defineProps<{
         <span>{{ item.properties.join(", ") }}</span>
       </div>
       <div v-if="item.description || item.abilities.length" class="dnd-ui-weapon-card-rule" />
-      <div v-if="item.description" class="dnd-ui-weapon-card-description">{{ item.description }}</div>
-      <WeaponAbilities :abilities="item.abilities" />
+      <MarkdownText
+        v-if="item.description"
+        class="dnd-ui-weapon-card-description"
+        :text="item.description"
+        :render="props.renderMarkdown"
+      />
+      <WeaponAbilities
+        :abilities="item.abilities"
+        :used="props.used"
+        :render-markdown="props.renderMarkdown"
+        @toggle-use="(key, i) => emit('toggleUse', key, i)"
+      />
     </div>
   </div>
 </template>

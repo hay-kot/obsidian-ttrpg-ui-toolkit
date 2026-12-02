@@ -100,7 +100,6 @@ export default class TtrpgUIToolkitPlugin extends Plugin {
       new StatsView(app),
       new AbilityScoreView(app),
       new SkillsView(app),
-      new WeaponsView(app),
       new BadgesView(app),
       new SpellComponentsView(app),
       new EventButtonsView(app),
@@ -111,6 +110,7 @@ export default class TtrpgUIToolkitPlugin extends Plugin {
       new HealthView(app, kv),
       new ConsumableView(app, kv),
       new InitiativeView(app, kv),
+      new WeaponsView(app, kv),
     ];
 
     for (const view of views) {

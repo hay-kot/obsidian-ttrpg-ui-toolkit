@@ -3,13 +3,16 @@ import {
   AbilityScores,
   ExtraDamage,
   RawExtraDamage,
+  RawResetConfig,
   RawWeapon,
   RawWeaponAbility,
   WeaponAbility,
   WeaponItem,
   WeaponsBlock,
   WeaponsLayout,
+  WeaponsState,
 } from "lib/types";
+import { getResetAmount, normalizeResetConfig, shouldResetOnEvent } from "./events";
 import { parseYamlObject } from "lib/utils/yaml";
 import { calculateModifier } from "./dnd/modifiers";
 import { getTotalScore } from "./abilities";
@@ -32,7 +35,8 @@ const ABILITY_ALIASES: Record<string, keyof AbilityScores> = {
 export function parseWeaponsBlock(yamlString: string): WeaponsBlock {
   const parsed = parseYamlObject<WeaponsBlock>(yamlString);
   const layout: WeaponsLayout = parsed?.layout === "cards" ? "cards" : "rows";
-  return { layout, items: objectsOnly<RawWeapon>(parsed?.items) };
+  const stateKey = typeof parsed?.state_key === "string" && parsed.state_key ? parsed.state_key : undefined;
+  return { layout, state_key: stateKey, items: objectsOnly<RawWeapon>(parsed?.items) };
 }
 
 function objectsOnly<T>(value: unknown): T[] {
@@ -69,7 +73,7 @@ export function formatDamage(dice: string, flat: number): string {
 }
 
 function capitalize(text: string): string {
-  return text.replace(/\b\w/g, (c) => c.toUpperCase());
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /** "1/Dawn" for a short recharge word, "3 charges, regains 1d3 at dawn" otherwise. */
@@ -106,20 +110,37 @@ function resolveExtraDamage(raw: RawExtraDamage): ExtraDamage | null {
   };
 }
 
-function resolveAbility(raw: RawWeaponAbility): WeaponAbility {
+/** An explicit `reset_on` wins; otherwise "short rest" in `recharge` means short-rest, anything else long-rest. */
+export function abilityResetOn(raw: RawWeaponAbility): RawResetConfig[] {
+  const explicit = normalizeResetConfig(raw.reset_on);
+  if (explicit) return explicit;
+  const recharge = String(raw.recharge ?? "").toLowerCase();
+  return [{ event: recharge.includes("short rest") ? "short-rest" : "long-rest" }];
+}
+
+function resolveAbility(weaponName: string, raw: RawWeaponAbility): WeaponAbility {
   const saveAbility = raw.save?.ability ? ABILITY_ALIASES[String(raw.save.ability).toLowerCase()] : undefined;
   const save =
     raw.save?.dc != null ? `DC ${raw.save.dc}${saveAbility ? ` ${abbreviate(saveAbility)}` : ""}` : undefined;
 
+  const name = String(raw.name ?? "Ability");
+  const uses = Number(raw.uses) > 0 ? Math.floor(Number(raw.uses)) : undefined;
+  const recharge = raw.recharge ? String(raw.recharge) : undefined;
+
   return {
-    name: String(raw.name ?? "Ability"),
+    key: `${weaponName}::${name}`.toLowerCase(),
+    name,
     description: raw.description ? String(raw.description) : undefined,
-    usage: formatUsage(Number(raw.uses) || undefined, raw.recharge ? String(raw.recharge) : undefined),
+    uses,
+    recharge: recharge ? capitalize(recharge) : undefined,
+    usage: formatUsage(uses, recharge),
+    resetOn: abilityResetOn(raw),
     save,
   };
 }
 
 export function resolveWeapon(raw: RawWeapon, block: AbilityBlock, proficiencyBonus: number): WeaponItem {
+  const name = String(raw.name ?? "Unnamed Weapon");
   const ability = weaponAbility(raw, block);
   const mod = abilityModifier(ability, block);
   const magic = Number(raw.bonus) || 0;
@@ -128,7 +149,7 @@ export function resolveWeapon(raw: RawWeapon, block: AbilityBlock, proficiencyBo
   const damage = raw.damage ? String(raw.damage) : "";
 
   return {
-    name: String(raw.name ?? "Unnamed Weapon"),
+    name,
     subtitle: formatSubtitle(raw),
     ability: abbreviate(ability),
     attackBonus: mod + magic + (proficient ? proficiencyBonus : 0),
@@ -141,6 +162,30 @@ export function resolveWeapon(raw: RawWeapon, block: AbilityBlock, proficiencyBo
     range: raw.range ? String(raw.range) : undefined,
     properties: (raw.properties ?? []).map(String),
     description: raw.description ? String(raw.description) : undefined,
-    abilities: objectsOnly<RawWeaponAbility>(raw.abilities).map(resolveAbility),
+    abilities: objectsOnly<RawWeaponAbility>(raw.abilities).map((a) => resolveAbility(name, a)),
   };
+}
+
+/** Clicking a used box frees it and every box after it; clicking a free box uses it and every box before it. */
+export function toggleUse(state: WeaponsState, key: string, index: number): WeaponsState {
+  const current = state.used[key] ?? 0;
+  const next = index < current ? index : index + 1;
+  return { used: { ...state.used, [key]: next } };
+}
+
+/** Frees charges on abilities that reset on this event: all of them, or `amount` when one is given. */
+export function applyReset(
+  state: WeaponsState,
+  abilities: WeaponAbility[],
+  eventType: string,
+  eventAmount?: number
+): WeaponsState {
+  const used = { ...state.used };
+  for (const ability of abilities) {
+    if (!ability.uses || !shouldResetOnEvent(ability.resetOn, eventType)) continue;
+    const amount = getResetAmount(ability.resetOn, eventType) ?? eventAmount;
+    const current = used[ability.key] ?? 0;
+    used[ability.key] = amount === undefined ? 0 : Math.max(0, current - amount);
+  }
+  return { used };
 }

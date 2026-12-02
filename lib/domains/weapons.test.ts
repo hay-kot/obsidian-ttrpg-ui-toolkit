@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { AbilityBlock } from "lib/types";
-import { formatDamage, formatSubtitle, formatUsage, parseWeaponsBlock, resolveWeapon } from "./weapons";
+import {
+  abilityResetOn,
+  applyReset,
+  formatDamage,
+  formatSubtitle,
+  formatUsage,
+  parseWeaponsBlock,
+  resolveWeapon,
+  toggleUse,
+} from "./weapons";
 
 function block(strength: number, dexterity: number): AbilityBlock {
   return {
@@ -82,7 +91,7 @@ describe("magic item fields", () => {
 
   it("formats ability usage", () => {
     expect(formatUsage(1, "dawn")).toBe("1/Dawn");
-    expect(formatUsage(1, "short rest")).toBe("1/Short Rest");
+    expect(formatUsage(1, "short rest")).toBe("1/Short rest");
     expect(formatUsage(3, "regains 1d3 at dawn")).toBe("3 charges, regains 1d3 at dawn");
     expect(formatUsage(3, undefined)).toBe("3 charges");
     expect(formatUsage(undefined, undefined)).toBeUndefined();
@@ -102,7 +111,58 @@ describe("magic item fields", () => {
       2
     );
     expect(w.extraDamage).toEqual([{ damage: "2d6", type: "fire", condition: "while ignited" }]);
-    expect(w.abilities).toEqual([{ name: "Venom", description: undefined, usage: "1/Dawn", save: "DC 15 CON" }]);
+    expect(w.abilities).toEqual([
+      {
+        key: "dagger of venom::venom",
+        name: "Venom",
+        description: undefined,
+        uses: 1,
+        recharge: "Dawn",
+        usage: "1/Dawn",
+        resetOn: [{ event: "long-rest" }],
+        save: "DC 15 CON",
+      },
+    ]);
     expect(w.description).toBe("Black blade");
+  });
+});
+
+describe("ability use tracking", () => {
+  it("reads state_key from the block", () => {
+    expect(parseWeaponsBlock("state_key: din-weapons\nitems: []").state_key).toBe("din-weapons");
+    expect(parseWeaponsBlock("items: []").state_key).toBeUndefined();
+  });
+
+  it("infers the reset event from recharge unless reset_on is set", () => {
+    expect(abilityResetOn({ recharge: "dawn" })).toEqual([{ event: "long-rest" }]);
+    expect(abilityResetOn({ recharge: "short rest" })).toEqual([{ event: "short-rest" }]);
+    expect(abilityResetOn({ recharge: "dawn", reset_on: [{ event: "long-rest", amount: 2 }] })).toEqual([
+      { event: "long-rest", amount: 2 },
+    ]);
+  });
+
+  it("toggles boxes like consumables", () => {
+    let state = { used: {} };
+    state = toggleUse(state, "k", 1);
+    expect(state.used).toEqual({ k: 2 });
+    state = toggleUse(state, "k", 0);
+    expect(state.used).toEqual({ k: 0 });
+  });
+
+  it("resets matching abilities, fully or by amount", () => {
+    const w = resolveWeapon(
+      {
+        name: "Trident",
+        abilities: [
+          { name: "Dominate", uses: 3, reset_on: [{ event: "long-rest", amount: 2 }] },
+          { name: "Splash", uses: 1, recharge: "short rest" },
+        ],
+      },
+      block(10, 10),
+      2
+    );
+    const state = { used: { "trident::dominate": 3, "trident::splash": 1 } };
+    expect(applyReset(state, w.abilities, "long-rest").used).toEqual({ "trident::dominate": 1, "trident::splash": 1 });
+    expect(applyReset(state, w.abilities, "short-rest").used).toEqual({ "trident::dominate": 3, "trident::splash": 0 });
   });
 });

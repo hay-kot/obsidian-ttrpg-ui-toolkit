@@ -1,5 +1,5 @@
 /*
- * Weapons
+ * Weapons: row layout
  * */
 .dnd-ui-weapons {
     display: flex;
@@ -10,12 +10,12 @@
     background-color: var(--dnd-ui-color-bg-primary);
     color: var(--dnd-ui-color-text-primary);
     line-height: 1.4;
+    /* Sized by the block, not the window: an Obsidian pane can be narrow in a wide window. */
+    container-type: inline-size;
 }
 
 .dnd-ui-weapon-row {
-    display: grid;
-    grid-template-columns: 4.5rem 1fr auto 6.5rem;
-    align-items: stretch;
+    display: flex;
     transition: background-color 0.2s ease;
 }
 
@@ -27,20 +27,22 @@
     background-color: var(--dnd-ui-color-bg-hover);
 }
 
+/* Spans the full row height, so the panel stays solid when a row has details,
+ * and its value sits on the same top line as the weapon name. */
 .dnd-ui-weapon-hit {
+    flex: 0 0 3.75rem;
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
-    gap: 0.1rem;
-    padding: 0.5rem;
+    padding: 0.55rem 0.25rem;
     background-color: var(--dnd-ui-color-bg-secondary);
     border-right: 1px solid var(--dnd-ui-color-border-primary);
 }
 
 .dnd-ui-weapon-hit-value {
-    font-size: 1.1rem;
+    font-size: 1.05rem;
     font-weight: 700;
+    line-height: 1.3;
     color: var(--dnd-ui-color-text-bright);
     font-variant-numeric: tabular-nums;
 }
@@ -54,52 +56,88 @@
     color: var(--dnd-ui-color-text-muted);
 }
 
+.dnd-ui-weapon-body {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    padding: 0.55rem 0.75rem;
+}
+
+.dnd-ui-weapon-head {
+    display: grid;
+    grid-template-columns: 1fr auto 5.5rem;
+    column-gap: 1rem;
+    align-items: start;
+}
+
 .dnd-ui-weapon-info {
     display: flex;
     flex-direction: column;
-    justify-content: center;
-    gap: 0.25rem;
-    padding: 0.5rem 0.75rem;
+    gap: 0.1rem;
     min-width: 0;
 }
 
 .dnd-ui-weapon-name {
+    font-size: 0.95rem;
     font-weight: 600;
+    line-height: 1.3;
     color: var(--dnd-ui-color-text-bright);
+}
+
+.dnd-ui-weapon-subtitle {
+    font-size: 0.72rem;
+    font-style: italic;
+    color: var(--dnd-ui-color-text-sublabel);
 }
 
 .dnd-ui-weapon-meta {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.3rem;
     align-items: center;
+    gap: 0.25rem;
+    margin-top: 0.15rem;
 }
 
 .dnd-ui-weapon-ability {
-    font-size: 0.7rem;
-    font-style: italic;
+    font-size: 0.65rem;
+    font-weight: 600;
+    letter-spacing: 0.5px;
     color: var(--dnd-ui-color-text-muted);
+    margin-right: 0.1rem;
 }
 
 .dnd-ui-weapon-property {
-    font-size: 0.6rem;
+    font-size: 0.62rem;
+    line-height: 1.5;
     text-transform: uppercase;
-    letter-spacing: 0.5px;
-    padding: 0.05rem 0.35rem;
-    border-radius: 0.25rem;
-    border: 1px solid var(--dnd-ui-color-border-primary);
-    background-color: var(--dnd-ui-color-bg-secondary);
+    letter-spacing: 0.4px;
+    padding: 0 0.3rem;
+    border-radius: 0.2rem;
+    background-color: var(--dnd-ui-color-bg-tertiary);
     color: var(--dnd-ui-color-text-secondary);
 }
 
-.dnd-ui-weapon-subtitle {
-    font-size: 0.75rem;
-    font-style: italic;
-    color: var(--dnd-ui-color-text-sublabel);
+.dnd-ui-weapon-stat {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.05rem;
+    text-align: right;
+}
+
+.dnd-ui-weapon-stat-value {
+    font-size: 0.95rem;
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--dnd-ui-color-text-primary);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
 }
 
 .dnd-ui-weapon-extra {
-    font-size: 0.75rem;
+    font-size: 0.72rem;
     font-weight: 600;
     color: var(--dnd-ui-color-text-primary);
     white-space: nowrap;
@@ -112,34 +150,38 @@
 }
 
 .dnd-ui-weapon-details {
-    grid-column: 2 / -1;
     display: flex;
     flex-direction: column;
-    gap: 0.4rem;
-    padding: 0 0.75rem 0.6rem;
+    gap: 0.35rem;
+    padding-top: 0.4rem;
+    border-top: 1px dashed var(--dnd-ui-color-border-primary);
     font-size: 0.8rem;
 }
 
-.dnd-ui-weapon-description {
-    color: var(--dnd-ui-color-text-primary);
+/*
+ * Markdown text. Obsidian's renderer wraps text in <p>, which brings the
+ * note's paragraph margins with it.
+ * */
+.dnd-ui-markdown-text {
+    --p-spacing: 0;
     line-height: 1.45;
 }
 
-.dnd-ui-weapon-stat {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    align-items: flex-end;
-    gap: 0.1rem;
-    padding: 0.5rem 0.75rem;
-    text-align: right;
+.dnd-ui-markdown-text > :first-child {
+    margin-top: 0;
 }
 
-.dnd-ui-weapon-stat-value {
-    font-weight: 600;
-    color: var(--dnd-ui-color-text-primary);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
+.dnd-ui-markdown-text > :last-child {
+    margin-bottom: 0;
+}
+
+.dnd-ui-markdown-text p {
+    margin: 0;
+    line-height: inherit;
+}
+
+.dnd-ui-markdown-text p + p {
+    margin-top: 0.35rem;
 }
 
 /*
@@ -148,41 +190,61 @@
 .dnd-ui-weapon-abilities {
     display: flex;
     flex-direction: column;
-    gap: 0.35rem;
+    gap: 0.4rem;
 }
 
 .dnd-ui-weapon-ability-entry {
-    line-height: 1.45;
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
     font-size: 0.8rem;
+}
+
+.dnd-ui-weapon-ability-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    min-height: 1.2rem;
 }
 
 .dnd-ui-weapon-ability-name {
     font-weight: 700;
     font-style: italic;
     color: var(--dnd-ui-color-text-bright);
-    margin-right: 0.3rem;
 }
 
-.dnd-ui-weapon-ability-tags {
+.dnd-ui-weapon-uses {
     display: inline-flex;
-    gap: 0.25rem;
-    margin-right: 0.3rem;
-    vertical-align: 1px;
+    align-items: center;
+    gap: 0.2rem;
+}
+
+.dnd-ui-weapon-uses .dnd-ui-checkbox-button {
+    width: 0.8rem;
+    height: 0.8rem;
+    border-radius: 0.15rem;
+}
+
+.dnd-ui-weapon-uses-recharge {
+    margin-left: 0.15rem;
+    font-size: 0.68rem;
+    color: var(--dnd-ui-color-text-muted);
 }
 
 .dnd-ui-weapon-tag {
     font-size: 0.6rem;
     font-weight: 600;
+    line-height: 1.5;
     text-transform: uppercase;
-    letter-spacing: 0.5px;
-    padding: 0.05rem 0.35rem;
-    border-radius: 0.25rem;
-    border: 1px solid var(--dnd-ui-color-border-active);
-    color: var(--dnd-ui-color-accent-teal);
+    letter-spacing: 0.4px;
+    padding: 0 0.3rem;
+    border-radius: 0.2rem;
+    background-color: var(--dnd-ui-color-bg-tertiary);
+    color: var(--dnd-ui-color-text-secondary);
 }
 
 .dnd-ui-weapon-tag-save {
-    border-color: var(--dnd-ui-color-accent-red);
     color: var(--dnd-ui-color-accent-red);
 }
 
@@ -195,7 +257,7 @@
  * */
 .dnd-ui-weapon-cards {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
     gap: var(--dnd-ui-std-grid-gap);
     align-items: start;
 }
@@ -204,58 +266,61 @@
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
-    padding: 0.75rem 0.9rem;
+    padding: 0.65rem 0.8rem 0.75rem;
     border-radius: 0.4rem;
     border: 1px solid var(--dnd-ui-color-border-primary);
-    border-top: 3px solid var(--dnd-ui-color-accent-red);
+    border-top: 2px solid var(--dnd-ui-color-accent-red);
     background-color: var(--dnd-ui-color-bg-primary);
     color: var(--dnd-ui-color-text-primary);
     line-height: 1.4;
 }
 
+.dnd-ui-weapon-card-header {
+    display: flex;
+    flex-direction: column;
+    gap: 0.05rem;
+}
+
 .dnd-ui-weapon-card-name {
-    font-size: 1.15rem;
+    font-size: 1.05rem;
     font-weight: 700;
     font-variant: small-caps;
-    letter-spacing: 0.5px;
+    letter-spacing: 0.4px;
+    line-height: 1.25;
     color: var(--dnd-ui-color-text-bright);
 }
 
 .dnd-ui-weapon-card-subtitle {
-    font-size: 0.75rem;
+    font-size: 0.72rem;
     font-style: italic;
     color: var(--dnd-ui-color-text-sublabel);
 }
 
 .dnd-ui-weapon-card-rule {
-    height: 2px;
+    height: 1px;
     background: linear-gradient(to right, var(--dnd-ui-color-accent-red), transparent);
-    opacity: 0.7;
+    opacity: 0.6;
 }
 
 .dnd-ui-weapon-card-stats {
-    display: flex;
-    gap: 0.4rem;
+    display: grid;
+    grid-template-columns: 1fr 1.6fr 1fr;
+    gap: 0.35rem;
 }
 
 .dnd-ui-weapon-card-stat {
-    flex: 1;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 0.05rem;
-    padding: 0.35rem 0.4rem;
+    padding: 0.3rem 0.35rem;
     border-radius: 0.25rem;
     background-color: var(--dnd-ui-color-bg-secondary);
-}
-
-.dnd-ui-weapon-card-stat-wide {
-    flex: 1.6;
+    min-width: 0;
 }
 
 .dnd-ui-weapon-card-stat-label,
 .dnd-ui-weapon-card-line-label {
-    font-size: 0.6rem;
+    font-size: 0.58rem;
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.5px;
@@ -263,16 +328,18 @@
 }
 
 .dnd-ui-weapon-card-stat-value {
-    font-size: 1rem;
+    font-size: 0.92rem;
     font-weight: 700;
+    line-height: 1.3;
     color: var(--dnd-ui-color-text-bright);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
 }
 
 .dnd-ui-weapon-card-stat-sub {
-    font-size: 0.65rem;
+    font-size: 0.62rem;
     color: var(--dnd-ui-color-text-secondary);
+    white-space: nowrap;
 }
 
 .dnd-ui-weapon-card-line {
@@ -285,20 +352,25 @@
 
 .dnd-ui-weapon-card-description {
     font-size: 0.8rem;
-    line-height: 1.45;
 }
 
-@media (max-width: 600px) {
-    .dnd-ui-weapon-row {
-        grid-template-columns: 4rem 1fr auto;
+@container (max-width: 520px) {
+    .dnd-ui-weapon-head {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.3rem 1.25rem;
     }
 
-    .dnd-ui-weapon-range {
-        display: none;
+    .dnd-ui-weapon-info {
+        flex: 1 0 100%;
     }
 
-    .dnd-ui-weapon-details {
-        grid-column: 1 / -1;
-        padding-left: 0.75rem;
+    .dnd-ui-weapon-stat {
+        align-items: flex-start;
+        text-align: left;
+    }
+
+    .dnd-ui-weapon-extra {
+        white-space: normal;
     }
 }

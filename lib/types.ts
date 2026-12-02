@@ -229,13 +229,23 @@ export type RawWeaponAbility = {
   name?: string;
   description?: string;
   uses?: number;
-  recharge?: string; // e.g. "dawn" or "short rest"
+  recharge?: string; // Shown as written, e.g. "dawn" or "regains 1d3 at dawn"
+  reset_on?: string | string[] | RawResetConfig[]; // Defaults from `recharge`: short-rest if it says "short rest", else long-rest
   save?: { ability?: string; dc?: number };
 };
 
 export type WeaponsBlock = {
   layout: WeaponsLayout;
+  state_key?: string; // Required to track ability uses
   items: RawWeapon[];
+};
+
+/** Renders markdown into an element. The plugin passes Obsidian's renderer; without one, text shows as-is. */
+export type MarkdownRenderFn = (markdown: string, el: HTMLElement) => void;
+
+// Used charges per ability, keyed by WeaponAbility.key
+export type WeaponsState = {
+  used: Record<string, number>;
 };
 
 export type WeaponsLayout = "rows" | "cards";
@@ -247,9 +257,13 @@ export type ExtraDamage = {
 };
 
 export type WeaponAbility = {
+  key: string; // Stable state key: "<weapon>::<ability>", lowercased
   name: string;
   description?: string;
-  usage?: string; // e.g. "1/Dawn" or "3 charges"
+  uses?: number;
+  recharge?: string; // Display label, e.g. "Dawn"
+  usage?: string; // Static label when uses are not tracked, e.g. "1/Dawn" or "3 charges"
+  resetOn: RawResetConfig[];
   save?: string; // e.g. "DC 15 CON"
 };
 

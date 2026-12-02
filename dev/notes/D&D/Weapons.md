@@ -47,9 +47,10 @@ items:
 
 ## Magic Items (SRD 5.1, paraphrased)
 
-Rows layout with descriptions, extra damage, and abilities. Expected: Dagger of Venom +7 (STR, finesse tie-break picks STR) for 1d4+4, Holy Avenger +9 for 1d8+6.
+Rows layout with markdown descriptions, extra damage, and tracked ability uses. Tick a box, run a long rest from an `event-btns` block, and the box should clear. Expected: Dagger of Venom +7 (STR, finesse tie-break picks STR) for 1d4+4, Holy Avenger +9 for 1d8+6.
 
 ```weapons
+state_key: dev-weapons-magic
 items:
   - name: Dagger of Venom
     type: dagger
@@ -59,13 +60,26 @@ items:
     damage_type: piercing
     range: 20/60 ft
     properties: [Finesse, Light, Thrown]
-    description: A black-bladed dagger that can call up poison on command.
+    description: A black-bladed dagger that can call up poison on command. See [[Consumables]].
     abilities:
       - name: Venom
         uses: 1
         recharge: dawn
         save: { ability: con, dc: 15 }
-        description: Coat the blade in poison. The next creature you hit takes 2d10 poison damage and is poisoned on a failed save.
+        description: "**Action:** coat the blade in poison. The next creature you hit takes **2d10 poison** damage and is *poisoned* on a failed save."
+  - name: Trident of Fish Command
+    type: trident
+    rarity: uncommon
+    attunement: true
+    damage: 1d6
+    damage_type: piercing
+    abilities:
+      - name: Dominate Beast
+        uses: 3
+        recharge: regains 1d3 at dawn
+        reset_on: [{ event: long-rest, amount: 2 }]
+        save: { ability: wis, dc: 15 }
+        description: Charm a beast with a swimming speed within 30 feet.
   - name: Holy Avenger
     type: any sword
     rarity: legendary
@@ -101,4 +115,12 @@ items:
     abilities:
       - name: Ignite
         description: Bonus action to light or douse the blade. While lit it sheds bright light for 40 feet.
+```
+
+```event-btns
+items:
+  - name: Short Rest
+    value: short-rest
+  - name: Long Rest
+    value: long-rest
 ```
