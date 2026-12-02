@@ -27,7 +27,7 @@ items:
     bonus: 1
     range: 5 ft
     properties: [Versatile]
-    notes: Glows faintly near undead
+    description: Glows faintly near undead.
   - name: Rapier
     damage: 1d8
     damage_type: piercing
@@ -43,4 +43,62 @@ items:
     damage: 1d4
     damage_type: bludgeoning
     proficient: false
+```
+
+## Magic Items (SRD 5.1, paraphrased)
+
+Rows layout with descriptions, extra damage, and abilities. Expected: Dagger of Venom +7 (STR, finesse tie-break picks STR) for 1d4+4, Holy Avenger +9 for 1d8+6.
+
+```weapons
+items:
+  - name: Dagger of Venom
+    type: dagger
+    rarity: rare
+    bonus: 1
+    damage: 1d4
+    damage_type: piercing
+    range: 20/60 ft
+    properties: [Finesse, Light, Thrown]
+    description: A black-bladed dagger that can call up poison on command.
+    abilities:
+      - name: Venom
+        uses: 1
+        recharge: dawn
+        save: { ability: con, dc: 15 }
+        description: Coat the blade in poison. The next creature you hit takes 2d10 poison damage and is poisoned on a failed save.
+  - name: Holy Avenger
+    type: any sword
+    rarity: legendary
+    attunement: by a paladin
+    bonus: 3
+    damage: 1d8
+    damage_type: slashing
+    versatile: 1d10
+    extra_damage:
+      - { damage: 2d10, type: radiant, condition: vs fiends and undead }
+    abilities:
+      - name: Aura of Protection
+        description: You and allies within 10 feet have advantage on saves against spells.
+```
+
+## Item Card Layout
+
+Same data as a traditional item card.
+
+```weapons
+layout: cards
+items:
+  - name: Flame Tongue
+    type: longsword
+    rarity: rare
+    attunement: true
+    damage: 1d8
+    damage_type: slashing
+    versatile: 1d10
+    extra_damage:
+      - { damage: 2d6, type: fire, condition: while ignited }
+    properties: [Versatile]
+    abilities:
+      - name: Ignite
+        description: Bonus action to light or douse the blade. While lit it sheds bright light for 40 feet.
 ```

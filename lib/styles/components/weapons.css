@@ -9,6 +9,7 @@
     overflow: hidden;
     background-color: var(--dnd-ui-color-bg-primary);
     color: var(--dnd-ui-color-text-primary);
+    line-height: 1.4;
 }
 
 .dnd-ui-weapon-row {
@@ -91,9 +92,37 @@
     color: var(--dnd-ui-color-text-secondary);
 }
 
-.dnd-ui-weapon-notes {
+.dnd-ui-weapon-subtitle {
     font-size: 0.75rem;
+    font-style: italic;
     color: var(--dnd-ui-color-text-sublabel);
+}
+
+.dnd-ui-weapon-extra {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--dnd-ui-color-text-primary);
+    white-space: nowrap;
+}
+
+.dnd-ui-weapon-extra-condition {
+    font-weight: 400;
+    font-style: italic;
+    color: var(--dnd-ui-color-text-muted);
+}
+
+.dnd-ui-weapon-details {
+    grid-column: 2 / -1;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    padding: 0 0.75rem 0.6rem;
+    font-size: 0.8rem;
+}
+
+.dnd-ui-weapon-description {
+    color: var(--dnd-ui-color-text-primary);
+    line-height: 1.45;
 }
 
 .dnd-ui-weapon-stat {
@@ -113,6 +142,152 @@
     white-space: nowrap;
 }
 
+/*
+ * Abilities, shared by the row and card layouts
+ * */
+.dnd-ui-weapon-abilities {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.dnd-ui-weapon-ability-entry {
+    line-height: 1.45;
+    font-size: 0.8rem;
+}
+
+.dnd-ui-weapon-ability-name {
+    font-weight: 700;
+    font-style: italic;
+    color: var(--dnd-ui-color-text-bright);
+    margin-right: 0.3rem;
+}
+
+.dnd-ui-weapon-ability-tags {
+    display: inline-flex;
+    gap: 0.25rem;
+    margin-right: 0.3rem;
+    vertical-align: 1px;
+}
+
+.dnd-ui-weapon-tag {
+    font-size: 0.6rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    padding: 0.05rem 0.35rem;
+    border-radius: 0.25rem;
+    border: 1px solid var(--dnd-ui-color-border-active);
+    color: var(--dnd-ui-color-accent-teal);
+}
+
+.dnd-ui-weapon-tag-save {
+    border-color: var(--dnd-ui-color-accent-red);
+    color: var(--dnd-ui-color-accent-red);
+}
+
+.dnd-ui-weapon-ability-text {
+    color: var(--dnd-ui-color-text-primary);
+}
+
+/*
+ * Item card layout
+ * */
+.dnd-ui-weapon-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: var(--dnd-ui-std-grid-gap);
+    align-items: start;
+}
+
+.dnd-ui-weapon-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.75rem 0.9rem;
+    border-radius: 0.4rem;
+    border: 1px solid var(--dnd-ui-color-border-primary);
+    border-top: 3px solid var(--dnd-ui-color-accent-red);
+    background-color: var(--dnd-ui-color-bg-primary);
+    color: var(--dnd-ui-color-text-primary);
+    line-height: 1.4;
+}
+
+.dnd-ui-weapon-card-name {
+    font-size: 1.15rem;
+    font-weight: 700;
+    font-variant: small-caps;
+    letter-spacing: 0.5px;
+    color: var(--dnd-ui-color-text-bright);
+}
+
+.dnd-ui-weapon-card-subtitle {
+    font-size: 0.75rem;
+    font-style: italic;
+    color: var(--dnd-ui-color-text-sublabel);
+}
+
+.dnd-ui-weapon-card-rule {
+    height: 2px;
+    background: linear-gradient(to right, var(--dnd-ui-color-accent-red), transparent);
+    opacity: 0.7;
+}
+
+.dnd-ui-weapon-card-stats {
+    display: flex;
+    gap: 0.4rem;
+}
+
+.dnd-ui-weapon-card-stat {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.05rem;
+    padding: 0.35rem 0.4rem;
+    border-radius: 0.25rem;
+    background-color: var(--dnd-ui-color-bg-secondary);
+}
+
+.dnd-ui-weapon-card-stat-wide {
+    flex: 1.6;
+}
+
+.dnd-ui-weapon-card-stat-label,
+.dnd-ui-weapon-card-line-label {
+    font-size: 0.6rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--dnd-ui-color-text-muted);
+}
+
+.dnd-ui-weapon-card-stat-value {
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--dnd-ui-color-text-bright);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.dnd-ui-weapon-card-stat-sub {
+    font-size: 0.65rem;
+    color: var(--dnd-ui-color-text-secondary);
+}
+
+.dnd-ui-weapon-card-line {
+    font-size: 0.8rem;
+}
+
+.dnd-ui-weapon-card-line-label {
+    margin-right: 0.4rem;
+}
+
+.dnd-ui-weapon-card-description {
+    font-size: 0.8rem;
+    line-height: 1.45;
+}
+
 @media (max-width: 600px) {
     .dnd-ui-weapon-row {
         grid-template-columns: 4rem 1fr auto;
@@ -120,5 +295,10 @@
 
     .dnd-ui-weapon-range {
         display: none;
+    }
+
+    .dnd-ui-weapon-details {
+        grid-column: 1 / -1;
+        padding-left: 0.75rem;
     }
 }

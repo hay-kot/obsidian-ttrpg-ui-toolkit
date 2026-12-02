@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AbilityBlock } from "lib/types";
-import { formatDamage, parseWeaponsBlock, resolveWeapon } from "./weapons";
+import { formatDamage, formatSubtitle, formatUsage, parseWeaponsBlock, resolveWeapon } from "./weapons";
 
 function block(strength: number, dexterity: number): AbilityBlock {
   return {
@@ -58,5 +58,51 @@ describe("resolveWeapon", () => {
 describe("formatDamage", () => {
   it("drops a zero modifier", () => {
     expect(formatDamage("2d6", 0)).toBe("2d6");
+  });
+});
+
+describe("parseWeaponsBlock layout", () => {
+  it("defaults to rows and accepts cards", () => {
+    expect(parseWeaponsBlock("items: []").layout).toBe("rows");
+    expect(parseWeaponsBlock("layout: cards\nitems: []").layout).toBe("cards");
+    expect(parseWeaponsBlock("layout: bogus\nitems: []").layout).toBe("rows");
+  });
+});
+
+describe("magic item fields", () => {
+  it("builds the item card subtitle", () => {
+    expect(formatSubtitle({ type: "longsword", rarity: "rare", attunement: true })).toBe(
+      "Weapon (longsword), rare (requires attunement)"
+    );
+    expect(formatSubtitle({ type: "any sword", rarity: "legendary", attunement: "by a paladin" })).toBe(
+      "Weapon (any sword), legendary (requires attunement by a paladin)"
+    );
+    expect(formatSubtitle({ name: "Club" })).toBeUndefined();
+  });
+
+  it("formats ability usage", () => {
+    expect(formatUsage(1, "dawn")).toBe("1/Dawn");
+    expect(formatUsage(1, "short rest")).toBe("1/Short Rest");
+    expect(formatUsage(3, "regains 1d3 at dawn")).toBe("3 charges, regains 1d3 at dawn");
+    expect(formatUsage(3, undefined)).toBe("3 charges");
+    expect(formatUsage(undefined, undefined)).toBeUndefined();
+  });
+
+  it("resolves extra damage, abilities, and save DCs", () => {
+    const w = resolveWeapon(
+      {
+        name: "Dagger of Venom",
+        damage: "1d4",
+        bonus: 1,
+        extra_damage: [{ damage: "2d6", type: "fire", condition: "while ignited" }, { type: "cold" }],
+        abilities: [{ name: "Venom", uses: 1, recharge: "dawn", save: { ability: "con", dc: 15 } }],
+        description: "Black blade",
+      },
+      block(10, 10),
+      2
+    );
+    expect(w.extraDamage).toEqual([{ damage: "2d6", type: "fire", condition: "while ignited" }]);
+    expect(w.abilities).toEqual([{ name: "Venom", description: undefined, usage: "1/Dawn", save: "DC 15 CON" }]);
+    expect(w.description).toBe("Black blade");
   });
 });

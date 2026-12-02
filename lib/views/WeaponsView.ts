@@ -1,5 +1,6 @@
 import { MarkdownPostProcessorContext } from "obsidian";
-import WeaponCards from "../components/WeaponCards.vue";
+import WeaponItemCards from "../components/WeaponItemCards.vue";
+import WeaponRows from "../components/WeaponRows.vue";
 import * as AbilityService from "lib/domains/abilities";
 import * as WeaponsService from "lib/domains/weapons";
 import { documentTextFor } from "lib/services/document-text";
@@ -41,6 +42,6 @@ class WeaponsComponent extends TemplateAwareComponent {
       WeaponsService.resolveWeapon(raw, abilityBlock, frontmatter.proficiency_bonus)
     );
 
-    this.mount(WeaponCards, { items });
+    this.mount(weaponsBlock.layout === "cards" ? WeaponItemCards : WeaponRows, { items });
   }
 }

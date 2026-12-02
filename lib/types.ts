@@ -203,31 +203,69 @@ export type EventButtonsBlock = {
 // As authored in a `weapons` block
 export type RawWeapon = {
   name?: string;
+  type?: string; // Base weapon, e.g. "longsword" or "any sword"
+  rarity?: string;
+  attunement?: boolean | string; // true, or a restriction such as "by a paladin"
   ability?: string; // Ability name or 3-letter abbreviation; finesse weapons default to the higher of STR/DEX
   proficient?: boolean; // Defaults to true
   bonus?: number; // Magic bonus, added to attack and damage
   damage?: string; // Damage dice, e.g. "1d8"
   damage_type?: string;
   versatile?: string; // Two-handed damage dice
+  extra_damage?: RawExtraDamage[];
   range?: string;
   properties?: string[];
-  notes?: string;
+  description?: string;
+  abilities?: RawWeaponAbility[];
+};
+
+export type RawExtraDamage = {
+  damage?: string;
+  type?: string;
+  condition?: string; // Free text, e.g. "vs undead" or "on a 20"
+};
+
+export type RawWeaponAbility = {
+  name?: string;
+  description?: string;
+  uses?: number;
+  recharge?: string; // e.g. "dawn" or "short rest"
+  save?: { ability?: string; dc?: number };
 };
 
 export type WeaponsBlock = {
+  layout: WeaponsLayout;
   items: RawWeapon[];
+};
+
+export type WeaponsLayout = "rows" | "cards";
+
+export type ExtraDamage = {
+  damage: string;
+  type?: string;
+  condition?: string;
+};
+
+export type WeaponAbility = {
+  name: string;
+  description?: string;
+  usage?: string; // e.g. "1/Dawn" or "3 charges"
+  save?: string; // e.g. "DC 15 CON"
 };
 
 export type WeaponItem = {
   name: string;
+  subtitle?: string; // e.g. "Weapon (longsword), rare (requires attunement)"
   ability: string; // 3-letter abbreviation, e.g. "STR"
   attackBonus: number;
   damage: string; // Dice plus flat modifier, e.g. "1d8+4"
   damageType?: string;
   versatileDamage?: string;
+  extraDamage: ExtraDamage[];
   range?: string;
   properties: string[];
-  notes?: string;
+  description?: string;
+  abilities: WeaponAbility[];
 };
 
 // Re-export HealthState from healthpoints domain
