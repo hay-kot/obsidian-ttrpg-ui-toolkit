@@ -4499,6 +4499,7 @@ ul.placeholder-advice {
 }
 fieldset.placeholder-party-members,
 fieldset.placeholder-party-rows,
+fieldset.placeholder-party-difficulty,
 fieldset.placeholder-party-coins {
   display: flex;
   flex-direction: column;
@@ -5585,9 +5586,6 @@ fieldset.placeholder-party-roles {
   .is-party .placeholder-party-inline {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .is-party .placeholder-party-length {
-    grid-column: 1 / -1;
-  }
 }
 .lonelog-placeholder-popover:not(.is-sheet) button:is(.placeholder-submit, .placeholder-cancel) {
   min-height: 2rem;
@@ -5714,6 +5712,21 @@ body.is-mobile .lonelog-placeholder-popover:not(.is-sheet) .placeholder-head {
 }
 .lonelog-placeholder-popover .placeholder-party-inline .placeholder-select {
   flex: none;
+}
+fieldset.placeholder-party-difficulty {
+  border: 0;
+  padding: 0;
+}
+fieldset.placeholder-party-difficulty > p.placeholder-hint {
+  margin: 0;
+}
+.placeholder-party-difficulty > .placeholder-party-inline {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) minmax(4.5rem, 1fr);
+}
+@container (max-width: 30rem) {
+  .placeholder-party-difficulty > .placeholder-party-inline {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
 }
 
 /* lib/styles/components/loadout-cards.css */
@@ -13830,6 +13843,11 @@ button.lonelog-battle-title-link:hover {
   paint-order: stroke;
   stroke: var(--background-primary);
   stroke-width: 4;
+}
+.rpg-hexmap-path circle.rpg-hexmap-path-point {
+  fill: var(--interactive-accent);
+  stroke: var(--background-primary);
+  stroke-width: 1.5;
 }
 .rpg-hexpaint-fields dd > .rpg-hexpaint-segmented {
   display: flex;

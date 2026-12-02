@@ -17,6 +17,7 @@
  * for those with at least 1 HP.
  */
 
+import type { TerrainId, WeatherId } from "../hexmap/terrain";
 import type { Health } from "./health";
 
 /** One of the party, as the cards see them now. */
@@ -195,6 +196,69 @@ export function lengthOfMiles(miles?: number): JourneyLength {
   if (miles < 1000) return "Long";
   return "Very Long";
 }
+
+/**
+ * The Journey Difficulty (Uncharted Journeys, "Set the Route"): 10 + a value for the weather + a value for the
+ * terrain, each 1 to 10 by the book's examples. It is the DC of every check on the journey.
+ */
+export const JOURNEY_WEATHER: Record<number, string> = {
+  1: "Perfectly clear, comfortable",
+  2: "Light drizzles here and there",
+  3: "Occasional rain, snow or wind",
+  4: "Infrequent gales and thunderstorms",
+  5: "Frequent rain and snow, thick fog",
+  6: "Frequent storms with high winds",
+  7: "Heavy snow or sweltering heat",
+  8: "Ice-slick ground, perpetual rain, sandstorms",
+  9: "Howling wind, biting cold, deep snow, floods",
+  10: "Constant storms of mud, rain and hail",
+};
+export const JOURNEY_TERRAIN: Record<number, string> = {
+  1: "A well-kept path",
+  2: "An overgrown or poorly kept path",
+  3: "The broken remains of an old road",
+  4: "Open range, rare obstacles",
+  5: "Rugged, rocky terrain; barren expanses",
+  6: "Dense forest; steep hills",
+  7: "Leech-filled swamps; deep, muddy ravines",
+  8: "Steep cliffs; high mountains, poor passes",
+  9: "Sharp rocks and precipices; bramble woods",
+  10: "Volcanic and seismic activity",
+};
+
+export function journeyDifficulty(weather: number, terrain: number): number {
+  return 10 + weather + terrain;
+}
+
+/** The book's weather value nearest a day's weather on the map (the Campaign Builder's kinds). */
+export const WEATHER_DIFFICULTY: Record<WeatherId, number> = {
+  ideal: 1,
+  nice: 1,
+  agreeable: 2,
+  unpleasant: 3,
+  inclement: 6,
+  extreme: 9,
+  catastrophic: 10,
+};
+
+/** The book's terrain value nearest a kind of ground off the road. */
+export const TERRAIN_DIFFICULTY: Record<TerrainId, number> = {
+  urban: 1,
+  farmland: 2,
+  ruins: 3,
+  grassland: 4,
+  coastal: 4,
+  water: 4,
+  desert: 5,
+  badlands: 5,
+  arctic: 5,
+  forest: 6,
+  hills: 6,
+  swamp: 7,
+  underground: 7,
+  jungle: 8,
+  mountain: 8,
+};
 
 /** What the Group Travel Check comes to: how it went, and the encounters it leaves ("Group Travel Check" table). */
 export interface GroupTravelOutcome {

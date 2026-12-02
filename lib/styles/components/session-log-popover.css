@@ -106,6 +106,7 @@ ul.placeholder-advice {
    few fields side by side. */
 fieldset.placeholder-party-members,
 fieldset.placeholder-party-rows,
+fieldset.placeholder-party-difficulty,
 fieldset.placeholder-party-coins {
   display: flex;
   flex-direction: column;
@@ -1458,11 +1459,6 @@ fieldset.placeholder-party-roles {
   .is-party .placeholder-party-inline {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-
-  /* The journey's length takes the row after pace and DC. */
-  .is-party .placeholder-party-length {
-    grid-column: 1 / -1;
-  }
 }
 
 /* Next and Cancel: at least 32px to hit in the drawer. */
@@ -1632,4 +1628,25 @@ body.is-mobile .lonelog-placeholder-popover:not(.is-sheet) .placeholder-head {
 /* A dropdown in a row of fields keeps the fields' height (the base select grows to fill a taller row). */
 .lonelog-placeholder-popover .placeholder-party-inline .placeholder-select {
   flex: none;
+}
+
+/* The Journey Difficulty: its weather and terrain rows from the book's table, and the DC they make. */
+fieldset.placeholder-party-difficulty {
+  border: 0;
+  padding: 0;
+}
+
+fieldset.placeholder-party-difficulty > p.placeholder-hint {
+  margin: 0;
+}
+
+/* Weather and terrain read their table's words: wider than the DC beside them. */
+.placeholder-party-difficulty > .placeholder-party-inline {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) minmax(4.5rem, 1fr);
+}
+
+@container (max-width: 30rem) {
+  .placeholder-party-difficulty > .placeholder-party-inline {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
 }

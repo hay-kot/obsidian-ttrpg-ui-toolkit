@@ -12,6 +12,11 @@ import {
   travelPlan,
   weather,
   groupTravelOutcome,
+  journeyDifficulty,
+  JOURNEY_TERRAIN,
+  JOURNEY_WEATHER,
+  TERRAIN_DIFFICULTY,
+  WEATHER_DIFFICULTY,
   lengthOfMiles,
   withGroupTravel,
   type JourneyLength,
@@ -292,5 +297,27 @@ describe("the small party cards", () => {
     expect(endSession({ members: ["Talon", "Kowyn"], xp: 50, why: "Reached the hut" })).toBe(
       "@(Party) Ends the session\n=> Reached the hut [Talon/XP+50] [Kowyn/XP+50]"
     );
+  });
+});
+
+describe("the Journey Difficulty (Uncharted Journeys)", () => {
+  it("is 10 + the weather's value + the terrain's, as the book's example", () => {
+    // Spring showers (2) on a road then forest and hills, averaged (3): DC 15.
+    expect(journeyDifficulty(2, 3)).toBe(15);
+    expect(journeyDifficulty(3, 5)).toBe(18);
+  });
+
+  it("has the book's ten rows for each", () => {
+    expect(Object.keys(JOURNEY_WEATHER)).toHaveLength(10);
+    expect(Object.keys(JOURNEY_TERRAIN)).toHaveLength(10);
+    expect(JOURNEY_TERRAIN[8]).toMatch(/high mountains/i);
+  });
+
+  it("starts from the map's weather and ground", () => {
+    // Rain and wind on the map is the book's occasional rain; a forest is dense forest.
+    expect(WEATHER_DIFFICULTY.unpleasant).toBe(3);
+    expect(TERRAIN_DIFFICULTY.forest).toBe(6);
+    expect(TERRAIN_DIFFICULTY.mountain).toBe(8);
+    expect(TERRAIN_DIFFICULTY.urban).toBe(1);
   });
 });

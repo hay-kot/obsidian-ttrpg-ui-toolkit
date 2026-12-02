@@ -26,7 +26,13 @@ import {
   type ItemPrice,
   type LootRow,
   BASE_ENCOUNTERS,
+  ENCOUNTERS_LEFT,
   JOURNEY_LENGTHS,
+  JOURNEY_TERRAIN,
+  JOURNEY_WEATHER,
+  journeyDifficulty,
+  TERRAIN_DIFFICULTY,
+  WEATHER_DIFFICULTY,
   lengthOfMiles,
   PACE_MILES_PER_DAY,
   type JourneyLength,
@@ -165,6 +171,11 @@ function writeRoles(key: string, roles: TravelRole[]): void {
   }
 }
 
+/** The Journey Difficulty table's rows as choices: `+3 · Occasional rain, snow or wind`. */
+const difficultyOption = (value: number, table: Record<number, string>) => `+${value} · ${table[value]}`;
+const difficultyOptions = (table: Record<number, string>) =>
+  Object.keys(table).map((k) => difficultyOption(Number(k), table));
+
 const pick = <T,>(list: readonly T[]) => list[Math.floor(Math.random() * list.length)];
 
 /** A member's check box, for cards that ask who's in. */
@@ -275,11 +286,14 @@ export function PartyPopover({
   const [miles, setMiles] = useState("");
   const [terrain, setTerrain] = useState(() => (ground?.id ? TERRAIN_RULES[ground.id].name.toLowerCase() : ""));
   const [pace, setPace] = useState<"fast" | "normal" | "slow">("normal");
-  // The navigation DC of the ground (+5 at a fast pace), until it's typed over.
-  const navDc = (p: string) =>
-    ground?.id ? TERRAIN_RULES[ground.id].navigationDC + (p === "fast" ? 5 : 0) : undefined;
-  const [dc, setDc] = useState(() => String(kind === "travel" ? (navDc("normal") ?? 14) : 14));
+  // The Journey Difficulty (10 + weather + terrain, Uncharted Journeys), each value from where the party stands
+  // until picked; the DC follows it until it's typed over.
+  const [weatherValue, setWeatherValue] = useState(() => (ground?.weather ? WEATHER_DIFFICULTY[ground.weather] : 2));
+  const [terrainValue, setTerrainValue] = useState(() => (ground?.id ? TERRAIN_DIFFICULTY[ground.id] : 1));
+  const journeyDc = journeyDifficulty(weatherValue, terrainValue);
+  const [dc, setDc] = useState("14");
   const [dcTyped, setDcTyped] = useState(false);
+  const travelDc = dcTyped ? dc : String(journeyDc);
   // No one is in a role until picked (the party's order guessed wrong); the last journey's picks in this log
   // come back, for those still in the party.
   const rolesKey = `rpg-ui:travel-roles:${sourcePath}`;
@@ -407,7 +421,7 @@ export function PartyPopover({
           ...(miles ? { miles: num(miles) } : {}),
           ...(terrain ? { terrain } : {}),
           pace,
-          dc: num(dc, 14),
+          dc: num(travelDc, journeyDc),
           ...(timeFactor ? { timeFactor } : {}),
           roles,
           length: journeyLength,
@@ -482,6 +496,18 @@ export function PartyPopover({
       </select>
     );
 
+  // What the map says of the ground and the day, for the Travel card: speed and time, not the DC.
+  const groundNote = [
+    ground?.id
+      ? `${TERRAIN_RULES[ground.id].name}${TERRAIN_RULES[ground.id].difficult ? ": difficult, half speed off a road" : ""}.`
+      : null,
+    ground?.weather && ground.weather !== "agreeable"
+      ? `${WEATHER_EFFECTS[ground.weather].name} weather${WEATHER_EFFECTS[ground.weather].time === null ? ": no travel without magic" : WEATHER_EFFECTS[ground.weather].time !== 1 ? `: time ×${WEATHER_EFFECTS[ground.weather].time}` : ""}.`
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   const restWarnings: string[] = [];
   if (kind === "long-rest") {
     if (sinceLongRest != null && sinceLongRest < 24)
@@ -492,7 +518,10 @@ export function PartyPopover({
 
   const out = compose();
   // The lines it will write, drawn as the Log draws them; `{{outcome?}}` is asked on the next step.
-  const previewText = out?.text.replace(/\{\{[^}]*\}\}/g, "…") ?? "";
+  // (The encounters left are set by the outcome's `[JE=n]`, a resource the vault declares; the preview here
+  // doesn't read the GM Screen's declarations, so it leaves the tag out: the note under it says the count.)
+  const previewText =
+    out?.text.replace(/\{\{[^}]*\}\}/g, "…").replace(new RegExp(` ?\\[${ENCOUNTERS_LEFT}=\\d+\\]`, "g"), "") ?? "";
   const previewItems = useMemo(
     () => (previewText ? buildSidebarItems(groupIntoProse(parseLonelog(previewText))) : []),
     [previewText]
@@ -702,23 +731,7 @@ export function PartyPopover({
                 {field("terrain", text(terrain, setTerrain, "forest, hills"))}
                 {field(
                   "pace",
-                  select(pace, ["fast", "normal", "slow"], (v) => {
-                    setPace(v as "fast" | "normal" | "slow");
-                    const auto = navDc(v);
-                    if (!dcTyped && auto !== undefined) setDc(String(auto));
-                  })
-                )}
-                {field(
-                  "DC",
-                  text(
-                    dc,
-                    (v: string) => {
-                      setDc(v);
-                      setDcTyped(true);
-                    },
-                    "14",
-                    "number"
-                  )
+                  select(pace, ["fast", "normal", "slow"], (v) => setPace(v as "fast" | "normal" | "slow"))
                 )}
                 {/* The Uncharted Journeys length: its base encounters (Short under 150 miles, Medium to 500, Long to
                     1,000, Very Long beyond). */}
@@ -729,20 +742,49 @@ export function PartyPopover({
                   })}
                 </label>
               </div>
-              {ground && (ground.id || ground.weather) && (
+              {/* The Journey Difficulty: the DC of every role's check (Uncharted Journeys, "Set the Route"). */}
+              <fieldset className="placeholder-party-difficulty">
+                <legend className="placeholder-label">Journey Difficulty</legend>
+                <div className="placeholder-party-inline">
+                  {field(
+                    "weather",
+                    select(difficultyOption(weatherValue, JOURNEY_WEATHER), difficultyOptions(JOURNEY_WEATHER), (v) =>
+                      setWeatherValue(parseInt(v.slice(1), 10))
+                    )
+                  )}
+                  {field(
+                    "terrain",
+                    select(difficultyOption(terrainValue, JOURNEY_TERRAIN), difficultyOptions(JOURNEY_TERRAIN), (v) =>
+                      setTerrainValue(parseInt(v.slice(1), 10))
+                    )
+                  )}
+                  {field(
+                    "DC",
+                    text(
+                      travelDc,
+                      (v: string) => {
+                        setDc(v);
+                        setDcTyped(true);
+                      },
+                      String(journeyDc),
+                      "number"
+                    )
+                  )}
+                </div>
                 <p className="placeholder-hint">
-                  {[
-                    ground.id
-                      ? `${TERRAIN_RULES[ground.id].name}: navigation DC ${TERRAIN_RULES[ground.id].navigationDC} (+5 fast)${TERRAIN_RULES[ground.id].difficult ? ", difficult (half speed off a road)" : ""}`
-                      : null,
-                    ground.weather && ground.weather !== "agreeable"
-                      ? `${WEATHER_EFFECTS[ground.weather].name} weather${WEATHER_EFFECTS[ground.weather].time === null ? ": no travel without magic" : WEATHER_EFFECTS[ground.weather].time !== 1 ? `: time ×${WEATHER_EFFECTS[ground.weather].time}` : ""}${WEATHER_EFFECTS[ground.weather].navDisadvantage ? ", disadvantage to navigate" : ""}${WEATHER_EFFECTS[ground.weather].exhaustionPerHex ? ", exhaustion" : ""}`
-                      : null,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
+                  {dcTyped && num(travelDc, journeyDc) !== journeyDc ? (
+                    <>
+                      DC typed over: the table gives {journeyDc} (10 + {weatherValue} weather + {terrainValue} terrain).{" "}
+                      <button type="button" className="placeholder-party-flag" onClick={() => setDcTyped(false)}>
+                        use {journeyDc}
+                      </button>
+                    </>
+                  ) : (
+                    `DC ${journeyDc} = 10 + ${weatherValue} weather + ${terrainValue} terrain.`
+                  )}
+                  {groundNote ? ` ${groundNote}` : ""}
                 </p>
-              )}
+              </fieldset>
               <fieldset className="placeholder-party-rows placeholder-party-roles">
                 <legend className="placeholder-label">Roles</legend>
                 <div className="placeholder-party-roles-head" aria-hidden="true">
