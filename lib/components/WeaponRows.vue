@@ -32,12 +32,12 @@ const emit = defineEmits<{
               <span v-for="prop in item.properties" :key="prop" class="dnd-ui-weapon-property">{{ prop }}</span>
             </div>
           </div>
-          <div v-if="item.damage" class="dnd-ui-weapon-stat">
+          <div v-if="item.damage" class="dnd-ui-weapon-stat dnd-ui-weapon-damage">
             <span class="dnd-ui-weapon-stat-value">{{ item.damage }}</span>
-            <span class="dnd-ui-weapon-stat-label">
-              {{ item.damageType ?? "Damage" }}
-              <template v-if="item.versatileDamage"> · {{ item.versatileDamage }} 2H</template>
-            </span>
+            <span class="dnd-ui-weapon-stat-label">{{ item.damageType ?? "Damage" }}</span>
+            <span v-if="item.versatileDamage" class="dnd-ui-weapon-stat-sub"
+              >{{ item.versatileDamage }} two-handed</span
+            >
             <span v-for="(extra, i) in item.extraDamage" :key="i" class="dnd-ui-weapon-extra">
               +{{ extra.damage }} {{ extra.type }}
               <span v-if="extra.condition" class="dnd-ui-weapon-extra-condition">{{ extra.condition }}</span>
