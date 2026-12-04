@@ -1,0 +1,208 @@
+/*
+ * Weapons: one card per weapon
+ * */
+.dnd-ui-weapons {
+  /* One line box for the to-hit value and the name, so their top lines match. */
+  --dnd-ui-weapon-line: 1.4rem;
+  /* One vertical rhythm for every gap inside a card. */
+  --dnd-ui-weapon-gap: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--dnd-ui-std-grid-gap);
+  color: var(--dnd-ui-color-text-primary);
+  line-height: 1.4;
+}
+
+.dnd-ui-weapon-row {
+  display: flex;
+  border: 1px solid var(--dnd-ui-color-border-primary);
+  border-radius: 0.4rem;
+  overflow: hidden;
+  background-color: var(--dnd-ui-color-bg-primary);
+}
+
+/* Spans the full card height, so the panel stays solid when a card has details. */
+.dnd-ui-weapon-hit {
+  flex: 0 0 3.6rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0.6rem 0.25rem;
+  background-color: var(--dnd-ui-color-bg-secondary);
+  border-right: 1px solid var(--dnd-ui-color-border-primary);
+}
+
+.dnd-ui-weapon-hit-value {
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: var(--dnd-ui-weapon-line);
+  color: var(--dnd-ui-color-text-bright);
+  font-variant-numeric: tabular-nums;
+}
+
+.dnd-ui-weapon-hit-label {
+  font-size: 0.6rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--dnd-ui-color-text-muted);
+}
+
+.dnd-ui-weapon-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.6rem 0.85rem;
+}
+
+.dnd-ui-weapon-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+}
+
+.dnd-ui-weapon-name {
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: var(--dnd-ui-weapon-line);
+  color: var(--dnd-ui-color-text-bright);
+}
+
+/* margin-left keeps the chips on the right when they wrap below the name. */
+.dnd-ui-weapon-properties {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.25rem;
+  margin-left: auto;
+}
+
+.dnd-ui-weapon-property,
+.dnd-ui-weapon-tag {
+  font-size: 0.6rem;
+  font-weight: 600;
+  line-height: 1.5;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  padding: 0 0.3rem;
+  border-radius: 0.2rem;
+  background-color: var(--dnd-ui-color-bg-tertiary);
+  color: var(--dnd-ui-color-text-secondary);
+}
+
+.dnd-ui-weapon-subtitle {
+  font-size: 0.72rem;
+  font-style: italic;
+  color: var(--dnd-ui-color-text-sublabel);
+}
+
+.dnd-ui-weapon-stats {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.9rem;
+  font-size: 0.8rem;
+  color: var(--dnd-ui-color-text-secondary);
+}
+
+.dnd-ui-weapon-stat-value {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--dnd-ui-color-text-bright);
+  font-variant-numeric: tabular-nums;
+}
+
+.dnd-ui-weapon-extra-condition {
+  color: var(--dnd-ui-color-text-muted);
+}
+
+.dnd-ui-weapon-details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dnd-ui-weapon-gap);
+  margin-top: calc(var(--dnd-ui-weapon-gap) - 0.15rem);
+  padding-top: var(--dnd-ui-weapon-gap);
+  border-top: 1px dashed var(--dnd-ui-color-border-primary);
+  font-size: 0.8rem;
+}
+
+/*
+ * Markdown text. Obsidian's renderer wraps text in <p>, which brings the
+ * note's paragraph margins with it.
+ * */
+.dnd-ui-markdown-text {
+  --p-spacing: 0;
+  line-height: 1.45;
+}
+
+.dnd-ui-markdown-text > :first-child {
+  margin-top: 0;
+}
+
+.dnd-ui-markdown-text > :last-child {
+  margin-bottom: 0;
+}
+
+.dnd-ui-markdown-text p {
+  margin: 0;
+  line-height: inherit;
+}
+
+.dnd-ui-markdown-text p + p {
+  margin-top: 0.35rem;
+}
+
+/*
+ * Abilities
+ * */
+.dnd-ui-weapon-abilities {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dnd-ui-weapon-gap);
+}
+
+.dnd-ui-weapon-ability-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  font-size: 0.8rem;
+}
+
+.dnd-ui-weapon-ability-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 1.2rem;
+}
+
+.dnd-ui-weapon-ability-name {
+  font-weight: 700;
+  font-style: italic;
+  color: var(--dnd-ui-color-text-bright);
+}
+
+.dnd-ui-weapon-uses {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.dnd-ui-weapon-uses .dnd-ui-checkbox-button {
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 0.15rem;
+}
+
+.dnd-ui-weapon-uses-recharge {
+  margin-left: 0.15rem;
+  font-size: 0.68rem;
+  color: var(--dnd-ui-color-text-muted);
+}
+
+.dnd-ui-weapon-ability-text {
+  color: var(--dnd-ui-color-text-primary);
+}

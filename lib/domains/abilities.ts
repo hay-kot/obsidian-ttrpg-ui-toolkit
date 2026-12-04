@@ -3,8 +3,10 @@ import * as Utils from "lib/utils/utils";
 import { parseYamlObject } from "lib/utils/yaml";
 import { extractFirstCodeBlock } from "../utils/codeblock-extractor";
 import { coerceBooleanTemplate, processTemplate, TemplateContext } from "../utils/template";
+import { getModifiersForAbility } from "./dnd/scores";
 
 export { calculateModifier, formatModifier } from "./dnd/modifiers";
+export { getModifiersForAbility, getTotalScore } from "./dnd/scores";
 
 export type RawAbilityScores = {
   strength: number | string;
@@ -163,18 +165,6 @@ export function resolveAbilityBlock(raw: RawAbilityBlock, frontmatter: Frontmatt
     advantage: resolveAdvantageMap(raw.advantage, templateContext),
     disadvantage: resolveAdvantageMap(raw.disadvantage, templateContext),
   };
-}
-
-export function getModifiersForAbility(modifiers: GenericBonus[], ability: keyof AbilityScores): GenericBonus[] {
-  return modifiers.filter((mod) => mod.target === ability);
-}
-
-export function getTotalScore(baseScore: number, ability: keyof AbilityScores, modifiers: GenericBonus[]): number {
-  const abilityModifiers = getModifiersForAbility(modifiers, ability).filter(
-    (mod) => !mod.modifies || mod.modifies === "score"
-  );
-  const modifierTotal = abilityModifiers.reduce((sum, mod) => sum + mod.value, 0);
-  return baseScore + modifierTotal;
 }
 
 export function getSavingThrowBonus(ability: keyof AbilityScores, modifiers: GenericBonus[]): number {

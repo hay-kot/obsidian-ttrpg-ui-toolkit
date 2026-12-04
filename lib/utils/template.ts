@@ -118,9 +118,11 @@ export function coerceBooleanTemplate(value: unknown, context?: TemplateContext 
 }
 
 export function createTemplateContext(el: HTMLElement, fileContext: FileContext): TemplateContext {
-  const frontmatter = fileContext.frontmatter();
-  const documentText = documentTextFor(el, fileContext.md());
+  return templateContextFromText(fileContext.frontmatter(), documentTextFor(el, fileContext.md()));
+}
 
+/** Builds a template context from a note's frontmatter and text, which need not be the note being rendered. */
+export function templateContextFromText(frontmatter: Frontmatter, documentText: string): TemplateContext {
   let abilities: AbilityScores = {
     strength: 0,
     dexterity: 0,
@@ -168,4 +170,26 @@ export function createTemplateContext(el: HTMLElement, fileContext: FileContext)
     abilities,
     skills,
   };
+}
+
+/** Runs processTemplate over every string inside `value`, leaving its shape and non-string values unchanged. */
+export function processTemplatesDeep<T>(value: T, context: TemplateContext): T {
+  if (typeof value === "string") return processTemplate(value, context) as T;
+  if (Array.isArray(value)) return (value as unknown[]).map((v) => processTemplatesDeep(v, context)) as T;
+  if (value !== null && typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>).map(([k, v]) => [
+      k,
+      processTemplatesDeep(v, context),
+    ]);
+    return Object.fromEntries(entries) as T;
+  }
+  return value;
+}
+
+/** True when any string inside `value` contains a template. */
+export function hasTemplateVariablesDeep(value: unknown): boolean {
+  if (typeof value === "string") return hasTemplateVariables(value);
+  if (Array.isArray(value)) return value.some(hasTemplateVariablesDeep);
+  if (value !== null && typeof value === "object") return Object.values(value).some(hasTemplateVariablesDeep);
+  return false;
 }
