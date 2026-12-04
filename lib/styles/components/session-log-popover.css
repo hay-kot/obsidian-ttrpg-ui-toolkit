@@ -1279,6 +1279,63 @@ button.placeholder-party-flag {
   opacity: 1;
 }
 
+/* A named check in the preview always takes two lines: who and what (`Talon · Outrider · Blaze the Trail`), then
+   the roll, its DC and its result. The column is narrow, so left to wrap where it fell each line broke in a
+   different place, and rolling a die (its total, then "→ Success") pushed every line under it down while the
+   pointer was still on it. */
+.lonelog-placeholder-popover
+  .placeholder-preview-entries
+  .lonelog-row-content:has(> .lonelog-formula > .lonelog-formula-label + .lonelog-contest) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.35em;
+}
+
+.lonelog-placeholder-popover
+  .placeholder-preview-entries
+  .lonelog-formula:has(> .lonelog-formula-label + .lonelog-contest) {
+  display: contents;
+}
+
+/* The break between the two lines. */
+.lonelog-placeholder-popover
+  .placeholder-preview-entries
+  .lonelog-formula:has(> .lonelog-formula-label + .lonelog-contest)::before {
+  content: "";
+  flex-basis: 100%;
+  height: 0;
+  order: 1;
+}
+
+.lonelog-placeholder-popover
+  .placeholder-preview-entries
+  .lonelog-formula:has(> .lonelog-formula-label + .lonelog-contest)
+  > :not(.lonelog-formula-label) {
+  order: 2;
+}
+
+.lonelog-placeholder-popover
+  .placeholder-preview-entries
+  .lonelog-formula
+  > .lonelog-formula-label:has(+ .lonelog-contest) {
+  margin-right: 0;
+}
+
+/* With a mouse, a die opened in the preview stays the height of its line: the 2rem touch target made the box
+   that opens on hover cover the name and option above it. A touch screen keeps the larger target. */
+@media (pointer: fine) {
+  .lonelog-placeholder-popover .placeholder-preview-entries button.lonelog-roll-expr--btn {
+    min-width: 0;
+    min-height: 0;
+    padding: 0 0.15rem;
+  }
+
+  .lonelog-placeholder-popover .placeholder-preview-entries input.lonelog-roll-value--input {
+    height: auto;
+  }
+}
+
 .lonelog-placeholder-popover .placeholder-preview-entries :is(.lonelog-formula, .lonelog-roll-mod, .lonelog-vs) {
   color: var(--text-muted);
 }

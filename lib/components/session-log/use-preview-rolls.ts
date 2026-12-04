@@ -1,8 +1,15 @@
 import { useState } from "react";
 import { applySwapsToBody, fillDerivedResults, pendingTermSwaps } from "../../domains/session-log/die-edits";
-import { editableTerms, formatDiceValue, parseFormulaLine, rollDiceFaces } from "../../domains/session-log/formula";
+import {
+  editableTerms,
+  formatDiceValue,
+  parseFormulaLine,
+  rollDiceFaces,
+  termSlots,
+  type EditableTerm,
+} from "../../domains/session-log/formula";
 import { withJourneyRules } from "../../domains/session-log/group-travel";
-import { dieEditKey, type SidebarItem } from "../../domains/session-log/prose-model";
+import { dieEditKey, type SidebarItem, type SidebarRow } from "../../domains/session-log/prose-model";
 import type { SidebarEditContext } from "./sidebar-entry";
 
 /** A row's place among the rows that carry a source line: a key that survives the line's text changing as
@@ -16,6 +23,17 @@ export function rowPositions(items: SidebarItem[]): Map<string, number> {
   }
   return out;
 }
+
+/** A row's editable terms (its dice, its DC), in the order the line writes them. */
+const termsOf = (row: SidebarRow): EditableTerm[] => {
+  const f = parseFormulaLine(row.content, { vars: row.vars, refs: row.refs })?.[0];
+  return f ? editableTerms(f) : [];
+};
+
+/** Where a roll is kept: the row's place, the term's place in its line, the die's slot. Not the term's text,
+ *  which a roll changes (`d20+[[Survival]]=` becomes `…=19`): kept by text, a second roll of the same die would
+ *  show in the preview but never reach the line, its result left from the first. */
+const rollKey = (pos: number, term: number, slot: number) => `${pos}\u0000${term}\u0000${slot}`;
 
 export interface PreviewRolls {
   /** A text with the preview's rolls written in, its checks' results filled, and a journey's rules worked out;
@@ -38,13 +56,29 @@ export interface PreviewRolls {
 export function usePreviewRolls(readLog: (text: string) => SidebarItem[]): PreviewRolls {
   const [rolls, setRolls] = useState<Record<string, string>>({});
 
+  /** Each source row of the items with its place. */
+  const placed = (items: SidebarItem[]) => {
+    const positions = rowPositions(items);
+    const seen = new Set<string>();
+    return items
+      .flatMap((i) => i.rows)
+      .flatMap((row) => {
+        if (!row.source || seen.has(row.source)) return [];
+        seen.add(row.source);
+        const pos = positions.get(row.source);
+        return pos == null ? [] : [{ row, pos, terms: termsOf(row) }];
+      });
+  };
+
   const editsFor = (items: SidebarItem[], all: Record<string, string> = rolls): Record<string, string> => {
     const out: Record<string, string> = {};
-    for (const [source, pos] of rowPositions(items)) {
-      for (const [key, value] of Object.entries(all)) {
-        const [p, raw, slot] = key.split("\u0000");
-        if (Number(p) === pos) out[dieEditKey(source, raw, Number(slot))] = value;
-      }
+    for (const { row, pos, terms } of placed(items)) {
+      terms.forEach((term, t) => {
+        for (let slot = 0; slot < termSlots(term); slot++) {
+          const value = all[rollKey(pos, t, slot)];
+          if (value != null) out[dieEditKey(row.source!, term.raw, slot)] = value;
+        }
+      });
     }
     return out;
   };
@@ -65,29 +99,20 @@ export function usePreviewRolls(readLog: (text: string) => SidebarItem[]): Previ
   };
 
   /** Each die of the text, by the key a roll is kept under. */
-  const diceOf = (text: string) => {
-    const items = readLog(text);
-    const positions = rowPositions(items);
-    return items
-      .flatMap((i) => i.rows)
-      .flatMap((r) => {
-        const pos = r.source ? positions.get(r.source) : undefined;
-        if (pos == null) return [];
-        const f = parseFormulaLine(r.content, { vars: r.vars, refs: r.refs })?.[0];
-        return (f ? editableTerms(f) : []).flatMap((term) =>
-          term.kind === "dice" ? [{ key: `${pos}\u0000${term.raw}\u00000`, term }] : []
-        );
-      });
-  };
+  const diceOf = (text: string) =>
+    placed(readLog(text)).flatMap(({ pos, terms }) =>
+      terms.flatMap((term, t) => (term.kind === "dice" ? [{ key: rollKey(pos, t, 0), term }] : []))
+    );
 
   const editFor = (items: SidebarItem[]): SidebarEditContext => {
-    const positions = rowPositions(items);
+    const rows = placed(items);
     return {
       dieEdits: editsFor(items),
       onDieChange: (source, raw, slot, value) => {
-        const pos = positions.get(source);
-        if (pos == null) return;
-        setRolls((r) => ({ ...r, [`${pos}\u0000${raw}\u0000${slot}`]: value }));
+        const at = rows.find((r) => r.row.source === source);
+        const t = at ? at.terms.findIndex((term) => term.raw === raw) : -1;
+        if (!at || t < 0) return;
+        setRolls((r) => ({ ...r, [rollKey(at.pos, t, slot)]: value }));
       },
       onResultChange: () => {},
     };
