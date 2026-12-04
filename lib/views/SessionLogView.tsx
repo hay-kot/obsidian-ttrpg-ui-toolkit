@@ -100,7 +100,7 @@ import { tallyGroupTravel } from "lib/domains/session-log/group-travel";
 import { bodyOf, journeyState, type JourneyState } from "lib/domains/session-log/journey";
 import { SessionBookkeeping } from "lib/components/session-log/bookkeeping";
 import type { CreatureInfo } from "lib/components/session-log/start-combat-popover";
-import type { PartyTerrain } from "lib/components/session-log/placeholder-popover";
+import type { CardFinish, PartyTerrain } from "lib/components/session-log/placeholder-popover";
 import { collectInventoryChanges } from "lib/domains/session-log/inventory-changes";
 import { BottomDrawer } from "lib/components/session-log/bottom-drawer";
 import { SessionActionsPanel } from "lib/components/session-log/session-actions-panel";
@@ -124,8 +124,15 @@ import { buildCardStacks } from "lib/domains/session-log/extract-cards";
 import { parseSourceDocShared } from "lib/domains/features/parse-source-doc";
 import type { GMFeature, GMStep, GMGeneratorAspect } from "lib/domains/features/types";
 import type { TableDef } from "lib/domains/tables/types";
-import { applyChoicePick, NESTED_SEP, type ChoiceAt } from "lib/domains/session-log/choice";
-import { genNameAbove, resolveGmBody, scopedStepLines, type GMStepContext } from "lib/domains/gm/example";
+import { applyChoicePick, type ChoiceAt } from "lib/domains/session-log/choice";
+import {
+  genNameAbove,
+  resolveGmBody,
+  scopedStepLines,
+  settleCardLines,
+  spawnCardPicks,
+  type GMStepContext,
+} from "lib/domains/gm/example";
 import { alternativesByRef, partText, pickResult, resolveTableRoll } from "lib/domains/gm/steps";
 import { headingKey, linkTargets, readRolled, tableHeadings } from "lib/domains/gm/linked-tables";
 import { TableRollContext, type TableRoll } from "lib/components/session-log/table-roll-context";
@@ -2345,25 +2352,16 @@ class SessionLogMarkdown extends ReactMarkdown {
     const handleAppendText = async (text: string, headerMap?: HeaderMap) => {
       // A card that asked for its pick up front arrives with the option selected
       // (`[a/b - a]`): spawn that option's lines, as picking it in the Log would.
-      const stepLines = scopedStepLines(this.gmFeatures, text.match(/^gen:\s*(.+)$/m)?.[1]?.trim(), this.stepCtx);
-      const picks = [...text.matchAll(/^(\s*\+?\s*[^\n:]+:\s*)?\[[^\][]+?\s+-\s+([^\][]*?)\]/gm)];
-      const kindLine = picks.length > 1 && /^\s*\+/.test(picks[1][0]) ? picks[1] : undefined;
-      let spawned = text;
-      if (kindLine) {
-        // The style also asked for its kind of name: the kind row is already there, so only the
-        // kind's lines are spawned, under the pick it was made below.
-        const kind = kindLine[2]?.trim();
-        if (kind && stepLines[`${picks[0][2]?.trim()}${NESTED_SEP}${kind}`] != null) {
-          spawned = applyChoicePick(text, kind, stepLines, { source: kindLine[0].trim(), nth: 0 });
-        }
-      } else {
-        const picked = picks[0]?.[2]?.trim();
-        if (picked && stepLines[picked]) spawned = applyChoicePick(text, picked, stepLines);
-      }
+      const spawned = spawnCardPicks(text, this.gmFeatures, this.stepCtx);
       // Staged, not written: it joins the Log as an unsaved entry until Save.
       this.staged.text += spawned;
       if (headerMap) this.staged.maps.push(headerMap);
       await this.processAndRender(true);
+    };
+
+    const finishCard: CardFinish = {
+      spawn: (text) => spawnCardPicks(text, this.gmFeatures, this.stepCtx),
+      settle: (text, cf) => settleCardLines(text, this.gmFeatures, this.stepCtx, cf),
     };
 
     const discardStaged = () => {
@@ -2425,6 +2423,7 @@ class SessionLogMarkdown extends ReactMarkdown {
           sheetDone={this.sheetDone}
           onSheetDone={this.markDone}
           onAppendText={handleAppendText}
+          finishCard={finishCard}
           prepared={preparedEncounters(this.stagedSource()).filter((p) => !p.fought)}
           journey={journeyState(bodyOf(this.stagedSource()))}
           scene={currentScene(this.stagedSource())}
@@ -2515,6 +2514,8 @@ interface SessionLogRootProps {
   /** Where a journey stands in the log (its roles, difficulty, encounters left), for the Party's road cards. */
   journey?: JourneyState;
   scene?: string;
+  /** What the Log does to a card's lines (picks spawned, generator results), for its preview. */
+  finishCard: CardFinish;
   /** A GM step dropdown pick — inserts the chosen step line into the note. */
   onChoice: (selected: string, at?: ChoiceAt) => void;
   onSave: (edits: {
@@ -2630,6 +2631,7 @@ function SessionLogRoot({
   prepared,
   journey,
   scene,
+  finishCard,
   onChoice,
   onSave,
   stagedCount,
@@ -4183,6 +4185,7 @@ function SessionLogRoot({
                 consumableState={consumableState}
                 entities={entityNames}
                 onAppendText={onAppendText}
+                finishCard={finishCard}
                 {...(prepared ? { prepared } : {})}
                 {...(scene ? { scene } : {})}
                 onSpend={handleSpend}

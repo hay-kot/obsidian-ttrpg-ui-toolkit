@@ -13,6 +13,8 @@ import {
   resolveGmBody,
   stepGeneratedLine,
   expandStepBlockGens,
+  settleCardLines,
+  spawnCardPicks,
 } from "./example";
 import { applyChoicePick } from "../session-log/choice";
 
@@ -1381,5 +1383,31 @@ describe("a pick spawns its own card's lines", () => {
     expect(genNameAbove(body, { source: "Kind: [Ooze - Ooze]", nth: 1 })).toBe("Monster Name Generator");
     expect(genNameAbove(body, { source: "Kind: [Ooze - Ooze]", nth: 0 })).toBe("Monster Generator");
     expect(genNameAbove(body)).toBeUndefined();
+  });
+});
+
+describe("a card's preview, finished as the Log finishes it", () => {
+  const card = {
+    name: "Monster Name Generator",
+    generators: [
+      { id: "n", name: "Monster Name Generator", steps: [{ work: "Kind", ask: "kind", choices: ["Ooze"] }] },
+    ],
+    steps: [{ choice: "Ooze", tables: ["Ooze Name"], labels: ["Name"] }],
+  } as unknown as GMFeature;
+  const picked = ["gen: Monster Name Generator", "  Kind: [Ooze - Ooze]"].join("\n");
+
+  it("spawns a pick's lines once: lines already there stay as they were rolled", () => {
+    const spawned = spawnCardPicks(picked, [card]);
+    expect(spawned).toBe(`${picked}\n  + Name: Ooze Name d100= ->`);
+    const rolled = spawned.replace("d100=", "d100=42");
+    expect(spawnCardPicks(rolled, [card])).toBe(rolled);
+  });
+
+  it("gives a rolled scene test its result against the chaos factor now", () => {
+    const text = ["gen: Testing the Expected Scene", "  Alterations: d10=7 vs CF ->"].join("\n");
+    expect(settleCardLines(text, [sceneCheck], undefined, 5)).toBe(
+      ["gen: Testing the Expected Scene", "  Alterations: d10=7 vs CF -> Expected Scene"].join("\n")
+    );
+    expect(settleCardLines(text, [sceneCheck], undefined, 8)).toContain("-> Altered Scene");
   });
 });

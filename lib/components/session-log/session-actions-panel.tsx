@@ -15,7 +15,7 @@ import { HudTurn } from "./hud-turn";
 import { LucideIcon } from "./lucide-icon";
 import type { HudInfo } from "../../domains/session-log/hud";
 import { PassivePopover } from "./passive-popover";
-import { type PartyTerrain, PlaceholderPopover } from "./placeholder-popover";
+import { type CardFinish, type PartyTerrain, PlaceholderPopover } from "./placeholder-popover";
 import type { LootDestination } from "../../domains/session-log/loot-destinations";
 import type { NoteOption } from "./note-combobox";
 import type { ItemPrice } from "../../domains/session-log/party-cards";
@@ -59,6 +59,8 @@ interface SessionActionsPanelProps {
   entities: string[];
   /** Append to the log — with a new map for its header, from Start Combat. */
   onAppendText: (text: string, headerMap?: HeaderMap) => void;
+  /** What the Log does to a card's lines (picks spawned, generator results), for the preview to show. */
+  finishCard?: CardFinish;
   /** Encounters prepared from the catalog in this log and not fought yet, and the scene now. */
   prepared?: PreparedEncounter[];
   scene?: string;
@@ -266,6 +268,7 @@ export function SessionActionsPanel({
   consumableState,
   entities,
   onAppendText,
+  finishCard,
   prepared,
   scene,
   onSpend,
@@ -866,6 +869,7 @@ export function SessionActionsPanel({
         <PlaceholderPopover
           key={activeCard.id}
           card={fightCard(activeCard).card}
+          {...(finishCard ? { finish: finishCard } : {})}
           {...(fightCard(activeCard).initial ? { initialValues: fightCard(activeCard).initial } : {})}
           {...(terrain ? { terrain } : {})}
           {...(defense ? { defense } : {})}

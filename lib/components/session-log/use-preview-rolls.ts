@@ -53,7 +53,11 @@ export interface PreviewRolls {
  * The dice of a card's preview, rolled (or typed) where they show: each kept by its row's position, so it stays
  * on its line as the line's text changes. `readLog` is how the Log reads a text (entries, modifiers, results).
  */
-export function usePreviewRolls(readLog: (text: string) => SidebarItem[]): PreviewRolls {
+export function usePreviewRolls(
+  readLog: (text: string) => SidebarItem[],
+  /** What the Log does to the lines once saved (a generator line's result), done to the preview's too. */
+  settle?: (text: string) => string
+): PreviewRolls {
   const [rolls, setRolls] = useState<Record<string, string>>({});
 
   /** Each source row of the items with its place. */
@@ -93,7 +97,8 @@ export function usePreviewRolls(readLog: (text: string) => SidebarItem[]): Previ
       const items = t === rolled ? judged : readLog(t);
       return (line: string) => items.flatMap((i) => i.rows).find((r) => r.source === line)?.derivedResult ?? undefined;
     };
-    const tallied = withJourneyRules(rolled, judge);
+    const journeyed = withJourneyRules(rolled, judge);
+    const tallied = settle ? settle(journeyed) : journeyed;
     const items = tallied === rolled ? judged : readLog(tallied);
     return { text: fillDerivedResults(tallied, items), items };
   };

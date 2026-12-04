@@ -45,8 +45,18 @@ export interface PartyTerrain {
   where?: string;
 }
 
+/** What the Log does to a card's lines as they arrive and once saved, so the preview shows the same. */
+export interface CardFinish {
+  /** A pick made up front spawns its option's lines. */
+  spawn: (text: string) => string;
+  /** A rolled generator line gets its result, against the chaos factor `cf`. */
+  settle: (text: string, cf?: number) => string;
+}
+
 interface PlaceholderPopoverProps {
   card: SessionFeatureCard;
+  /** The Log's own finishing of a card's lines: shown in the preview, and written as shown. */
+  finish?: CardFinish;
   entities: string[];
   /** The note the log lives in, so links in the preview resolve. */
   sourcePath?: string;
@@ -104,6 +114,7 @@ interface PlaceholderPopoverProps {
 
 export function PlaceholderPopover({
   card,
+  finish,
   entities,
   sourcePath = "",
   resolveRef,
@@ -212,7 +223,13 @@ export function PlaceholderPopover({
   };
 
   // Dice rolled (or typed) in the preview, a journey's rules worked out once its checks are judged.
-  const { withRolls, editFor } = usePreviewRolls(readLog);
+  const cf = vars?.["CF"];
+  const { withRolls: rollIn, editFor } = usePreviewRolls(
+    readLog,
+    finish ? (t) => finish.settle(t, typeof cf === "number" ? cf : undefined) : undefined
+  );
+  // A pick made up front spawns its lines before the dice are read, so theirs roll here too.
+  const withRolls = (text: string) => rollIn(finish ? finish.spawn(text) : text);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
