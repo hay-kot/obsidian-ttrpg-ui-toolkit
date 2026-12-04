@@ -930,7 +930,7 @@ function Die({
       ? `${spec}, not yet rolled${how}`
       : values.length > 1 || extra.length
         ? `${spec}, rolled ${thrown} → ${result}${how}`
-        : `${spec}${term.modifier}, rolled ${value}${result !== value ? ` → ${result}` : ""}${how}`;
+        : `${spec}, rolled ${value}${result !== value ? ` → ${result}` : ""}${how}`;
   // Typing a result is always available, pools included: a total entered by hand
   // replaces the recorded list (`2d6=11`), because a sum somebody typed is not a
   // set of dice. Rolling puts the list back. The chip shows the SUM either way —

@@ -27,7 +27,7 @@ import {
   pickSides,
   resolveTableRoll,
 } from "./steps";
-import { NESTED_SEP, keepPicked } from "../session-log/choice";
+import { NESTED_SEP, applyChoicePick, keepPicked } from "../session-log/choice";
 import { parseFormula, rolledValue, setDiceValue } from "../session-log/formula";
 
 const RESERVED = new Set(["rolls", "result", "narration"]);
@@ -258,6 +258,42 @@ export function scopedStepLines(
   if (!genName) return merged;
   const own = features.find((f) => [f.generator, ...(f.generators ?? [])].some((g) => g?.name === genName));
   return own ? { ...merged, ...gmStepLines(own, stepCtx) } : merged;
+}
+
+/**
+ * A card's lines with its picks made up front (`[a/b - a]`) spawned, as picking them in the Log would: the
+ * option's step lines under it. Once a pick has lines under it, it is left as it is, so the preview's lines
+ * (their dice rolled there) reach the Log as they were shown.
+ */
+export function spawnCardPicks(text: string, features: GMFeature[], stepCtx?: GMStepContext): string {
+  const stepLines = scopedStepLines(features, text.match(/^gen:\s*(.+)$/m)?.[1]?.trim(), stepCtx);
+  const picks = [...text.matchAll(/^(\s*\+?\s*[^\n:]+:\s*)?\[[^\][]+?\s+-\s+([^\][]*?)\]/gm)];
+  /** The pick already has its lines under it. */
+  const spawned = (m: RegExpMatchArray) =>
+    /^\s*\+\s/.test(text.slice((m.index ?? 0) + m[0].length).split("\n")[1] ?? "");
+  const kindLine = picks.length > 1 && /^\s*\+/.test(picks[1][0]) ? picks[1] : undefined;
+  if (kindLine) {
+    // The style also asked for its kind of name: the kind row is already there, so only the
+    // kind's lines are spawned, under the pick it was made below.
+    const kind = kindLine[2]?.trim();
+    if (kind && !spawned(kindLine) && stepLines[`${picks[0][2]?.trim()}${NESTED_SEP}${kind}`] != null) {
+      return applyChoicePick(text, kind, stepLines, { source: kindLine[0].trim(), nth: 0 });
+    }
+    return text;
+  }
+  const picked = picks[0]?.[2]?.trim();
+  return picked && stepLines[picked] && !spawned(picks[0]) ? applyChoicePick(text, picked, stepLines) : text;
+}
+
+/**
+ * A card's lines as the Log leaves them once saved: each rolled generator line given its result
+ * (`Alterations: d10=7 vs CF -> Expected Scene`), read against the log's chaos factor `cf` now.
+ */
+export function settleCardLines(text: string, features: GMFeature[], stepCtx?: GMStepContext, cf?: number): string {
+  if (features.length === 0) return text;
+  if (cf == null) return resolveGmBody(text, features, stepCtx);
+  const settled = resolveGmBody(`[CF:${cf}]\n${text}`, features, stepCtx);
+  return settled.slice(settled.indexOf("\n") + 1);
 }
 
 /** The `gen: <name>` a log line sits under: the nearest one above the `nth` line reading `source`. */

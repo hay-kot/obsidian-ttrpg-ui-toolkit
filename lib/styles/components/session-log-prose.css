@@ -787,6 +787,12 @@
   opacity: 0.4;
 }
 
+/* …but a die opened over the line is read in full: its box would otherwise take the dimming and show the line
+   under it through itself. */
+.lonelog-term.is-loser:has(.lonelog-roll-chip.is-open) {
+  opacity: 1;
+}
+
 /* Threshold (CF / DC): a small uppercase label hugging a full-size value. */
 .lonelog-threshold {
   white-space: nowrap;
