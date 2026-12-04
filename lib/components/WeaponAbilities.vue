@@ -23,7 +23,7 @@ function isTracked(ability: WeaponAbility): boolean {
     <div v-for="ability in abilities" :key="ability.key" class="dnd-ui-weapon-ability-entry">
       <div class="dnd-ui-weapon-ability-head">
         <span class="dnd-ui-weapon-ability-name">{{ ability.name }}</span>
-        <span v-if="ability.save" class="dnd-ui-weapon-tag dnd-ui-weapon-tag-save">{{ ability.save }}</span>
+        <span v-if="ability.save" class="dnd-ui-weapon-tag">{{ ability.save }}</span>
         <span v-if="isTracked(ability)" class="dnd-ui-weapon-uses">
           <Checkbox
             v-for="i in ability.uses"
