@@ -464,8 +464,11 @@ function creature(section: Section, env: EntityEnv): EntityOut | null {
     });
 
   const name = section.title.trim();
-  // `Large Beast`, `Medium humanoid (any race), any alignment`, `Large Land Vehicle (10 ft. by 5 ft.)`.
-  const typed = type.match(/^(tiny|small|medium|large|huge|gargantuan)\s+([^(,]+?)\s*(?:\(([^)]*)\))?\s*(?:,.*)?$/i);
+  // `Large Beast`, `Medium humanoid (any race), any alignment`, `Large Land Vehicle (10 ft. by 5 ft.)`, and a
+  // choice of size, `Medium or Small Humanoid`, `Large or smaller Construct`, whose kind is still the last word.
+  const typed = type.match(
+    /^(tiny|small|medium|large|huge|gargantuan)(?:\s+(?:or|to)\s+(?:tiny|small|medium|large|huge|gargantuan|smaller|larger))?\s+([^(,]+?)\s*(?:\(([^)]*)\))?\s*(?:,.*)?$/i
+  );
   const kindWord = (typed?.[2] ?? "").trim();
   const isVehicle = /vehicle/i.test(type);
   const price = env.priceOf?.(name);

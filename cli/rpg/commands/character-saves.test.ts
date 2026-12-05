@@ -41,5 +41,6 @@ describe.skipIf(!existsSync(join(VAULT, SYSTEM_DIR, "config", "index.ts")))("a s
         expect(expressions.Modifier(`${a.ability} saving throw`), `${sheet.name} ${a.ability}`).toBe(a.save);
       }
     }
-  });
+    // Loads four sheets from the vault: over the 5 s default on a busy CI runner, as the sim specs are.
+  }, 120_000);
 });

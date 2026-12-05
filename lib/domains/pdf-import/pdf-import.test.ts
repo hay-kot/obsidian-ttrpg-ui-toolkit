@@ -1165,6 +1165,29 @@ describe("styles of other books", () => {
     expect(wolf).toContain('  - ref: "@[[tov/worldbuilding/traits/features/Guide Beast Traits]]#Bite"');
   });
 
+  it("files a creature of a choice of sizes by its kind", () => {
+    const stat = (name: string, type: string) =>
+      section(name, 2, [
+        para(span(type)),
+        para(span("Armor Class", true), span(" 12")),
+        para(span("Hit Points", true), span(" 9")),
+        para(span("STR DEX CON INT WIS CHA")),
+        para(span("+0 +0 +0 +0 +0 +0")),
+        para(span("Club.", true), span(" It hits.")),
+      ]);
+    const npcs = section(
+      "Nonplayer Characters",
+      1,
+      [para(span("People of the book."))],
+      [stat("Merchant", "Medium or Small Humanoid, any alignment"), stat("Animated Item", "Large or smaller Construct")]
+    );
+    const { files } = write(section("Worldbook", 0, [], [npcs]), { place: placer("tov", "Worldbook") });
+    const paths = files.map((f) => f.path);
+    expect(paths).toContain("tov/worldbuilding/bestiary/families/humanoids/Merchant.md");
+    expect(paths).toContain("tov/worldbuilding/bestiary/families/constructs/Animated Item.md");
+    expect(paths.some((p) => /families\/or-/.test(p))).toBe(false);
+  });
+
   it("files a monster by its type and writes its entry's lore as a category note", () => {
     const stat = (name: string, type: string) =>
       section(name, 3, [
