@@ -122,11 +122,13 @@ function oneRowPiece(table: TableBlock): boolean {
  * above the number that would be folded into the row before; a column that stops and starts again
  * within a row, or starts below the number, gives it away. So does a table within the table: a
  * second die column whose numbers go on down the lines under a row (a d6 of goods for each category).
+ * The last row may be open-ended (`26+`), as in a table looked up by a check's result.
  */
 function wrappedRuns(table: TableBlock): boolean {
   const body = bodyOf(table);
   let expect = 1;
   let rows = 0;
+  let open = false;
   let ended: boolean[] = [];
   let rolled: boolean[] = [];
   for (const row of body) {
@@ -138,9 +140,13 @@ function wrappedRuns(table: TableBlock): boolean {
       }
       continue;
     }
+    if (open) return false;
     const r = rollRange(row[0]);
-    if (!r || r[0] !== expect) return false;
-    expect = r[1] + 1;
+    if (r) {
+      if (r[0] !== expect) return false;
+      expect = r[1] + 1;
+    } else if (openEnd(row[0]) === expect) open = true;
+    else return false;
     rows++;
     ended = row.map((c) => !c?.trim());
     rolled = row.map((c) => !!rollRange(c));
@@ -148,14 +154,28 @@ function wrappedRuns(table: TableBlock): boolean {
   return rows >= 2;
 }
 
-/** Lines of a wrapped cell read as rows of their own (no number) go back into the row above. */
+/** The number an open-ended last row starts from (`26+`), else null. */
+function openEnd(cell: string | undefined): number | null {
+  const hit = (cell ?? "").trim().match(/^(\d{1,4})\s*\+$/);
+  return hit ? Number(hit[1]) : null;
+}
+
+/**
+ * Lines of a wrapped cell read as rows of their own (no number) go back into the row above. The first
+ * row is a header unless it carries a number (a table printed without one): then its lines fold too,
+ * when the table's cells hang from their numbers.
+ */
 function foldBlankRows(table: TableBlock): number {
   if (!numbered(table) && !wrappedRuns(table)) return 0;
   let folded = 0;
   const out: string[][] = [table.rows[0]];
+  // (Only where the cells hang from their numbers: a first line set against the middle of the next
+  // row's cell would otherwise be taken for the end of the first row's.)
+  const headed = !rollRange(table.rows[0][0]) || !wrappedRuns(table);
   for (const row of table.rows.slice(1)) {
     const prev = out[out.length - 1];
-    if (!row[0]?.trim() && out.length > 1 && rollRange(prev[0])) {
+    const numberedRow = !!rollRange(prev[0]) || openEnd(prev[0]) !== null;
+    if (!row[0]?.trim() && (out.length > 1 || !headed) && numberedRow) {
       row.forEach((cell, i) => {
         if (i) prev[i] = join(prev[i] ?? "", cell.trim());
       });

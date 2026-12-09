@@ -214,4 +214,73 @@ describe("repair", () => {
     expect(repairTables([t]).folded).toBe(0);
     expect(t.rows).toEqual(before);
   });
+  it("folds a check-result table whose last row is open-ended (26+)", () => {
+    // Trade Secrets, Brewing Resolution.
+    const t = table([
+      ["Check Result", "Resolution"],
+      ["1–5", "Disaster. Anyone drinking the resulting brew must"],
+      ["", "succeed on a DC 15 CON save or be poisoned for"],
+      ["", "1 hour."],
+      ["6–10", "The brew is bad and can’t be sold."],
+      ["11–20", "The brew is good and can be sold at a base price"],
+      ["", "equal to cost × 1.5."],
+      ["21–25", "The brew is excellent and can be sold at a base"],
+      ["", "price equal to cost × 2."],
+      ["26+", "The brew is amazing and can be sold at a base"],
+      ["", "price equal to cost × 3."],
+    ]);
+    expect(repairTables([t]).folded).toBe(5);
+    expect(t.rows.slice(1)).toEqual([
+      [
+        "1–5",
+        "Disaster. Anyone drinking the resulting brew must succeed on a DC 15 CON save or be poisoned for 1 hour.",
+      ],
+      ["6–10", "The brew is bad and can’t be sold."],
+      ["11–20", "The brew is good and can be sold at a base price equal to cost × 1.5."],
+      ["21–25", "The brew is excellent and can be sold at a base price equal to cost × 2."],
+      ["26+", "The brew is amazing and can be sold at a base price equal to cost × 3."],
+    ]);
+  });
+
+  it("leaves a table as it is when an open-ended row is not its last", () => {
+    const t = table([
+      ["Check", "Result"],
+      ["1-5", "a"],
+      ["", "a, on"],
+      ["", "a, still on"],
+      ["6+", "b"],
+      ["", "b, on"],
+      ["7", "c"],
+      ["", "c, on"],
+    ]);
+    expect(repairTables([t]).folded).toBe(0);
+  });
+
+  it("folds the first row's lines when the table has no header, its first row numbered", () => {
+    // Trade Secrets, Fetch Quests: printed without a header row.
+    const t = table([
+      ["1", "Transporting Goods. A trader needs goods delivered to a port city. The goods are of average value at"],
+      ["", "their destination, but worth a small fortune at another port."],
+      ["2", "Transporting Raw Materials."],
+      ["3", "Transporting Tools."],
+      ["4", "Transporting Livestock."],
+    ]);
+    expect(repairTables([t]).folded).toBe(1);
+    expect(t.rows[0][1]).toBe(
+      "Transporting Goods. A trader needs goods delivered to a port city. The goods are of average value at their destination, but worth a small fortune at another port."
+    );
+    expect(t.rows).toHaveLength(4);
+  });
+  it("leaves a table without a header as it is when its first row's line may belong to the next row", () => {
+    // Solo Adventurer's Toolbox, Waterway Table: cells set against their middle, numbers from 51.
+    const t = table([
+      ["51-55", "Slightly larger river", "Soaked through."],
+      ["", "A man-made waterway of", ""],
+      ["56-60", "some sort, irrigation channel perhaps?", "Q/A rolls"],
+      ["61-65", "Deep but narrow stream.", "Clue 50%"],
+    ]);
+    const before = t.rows.map((r) => [...r]);
+    expect(repairTables([t]).folded).toBe(0);
+    expect(t.rows).toEqual(before);
+  });
 });
