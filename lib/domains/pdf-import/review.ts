@@ -5,7 +5,7 @@
  * where it is (the note, the table, the page of the book) and what to check.
  */
 
-import { isLookup, rollRange } from "./blocks";
+import { isLookup, poolOf, rollRange } from "./blocks";
 import { parseReviewLine, type BlockReview } from "../review/block-review";
 import { captionParts } from "./structure";
 import type { Block, OutFile, Span } from "./types";
@@ -82,8 +82,9 @@ export function ranges(numbers: number[]): string {
 
 /** What is wrong with a table's numbers, or null when it can be rolled as it is (or is not rolled at all). */
 function numberTrouble(rows: string[][]): { missing: number[]; die: number; doubled: number[] } | null {
-  // (A table looked up by a check's result, `26+` last, has no die to fall short of.)
-  if (isLookup(rows)) return null;
+  // (A table looked up by a check's result, `26+` last, has no die to fall short of; one rolled on
+  // several dice, `2` … `12`, lacks no row 1.)
+  if (isLookup(rows) || poolOf(rows)) return null;
   // (A piece of a table may open with a row, not a header.)
   const body = rollRange(rows[0]?.[0]) ? rows : rows.slice(1);
   const ranges = body.map((r) => rollRange(r[0]));
@@ -109,7 +110,7 @@ function numberTrouble(rows: string[][]): { missing: number[]; die: number; doub
  * it is not such a table): the one its header names, else the smallest its numbers fit.
  */
 export function dieOfNumbered(rows: string[][]): number {
-  if (isLookup(rows)) return 0;
+  if (isLookup(rows) || poolOf(rows)) return 0;
   const body = rollRange(rows[0]?.[0]) ? rows : rows.slice(1);
   const found = body.map((r) => rollRange(r[0]));
   if (body.length < 2 || found.filter(Boolean).length < 0.6 * body.length) return 0;

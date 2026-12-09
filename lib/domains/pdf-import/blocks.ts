@@ -492,6 +492,35 @@ export function isLookup(rows: string[][]): boolean {
   return openEnd(body[body.length - 1][0]) === next;
 }
 
+const POOL_SIDES = [4, 6, 8, 10, 12, 20];
+
+/**
+ * Several dice summed (`2d6`) when a table's numbers run with no gap from the number of dice to its
+ * top (`2` … `12`, `3` … `18`): no single die starts above 1. Null otherwise, or when the header
+ * names one die (`d12`: a table whose first rows are lost).
+ */
+export function poolOf(rows: string[][]): { count: number; sides: number } | null {
+  const headed = !rollRange(rows[0]?.[0]);
+  const body = headed ? rows.slice(1) : rows;
+  const head = headed ? (rows[0]?.[0] ?? "").trim() : "";
+  if (body.length < 3 || /^1?d\d+\*?$/i.test(head)) return null;
+  const first = rollRange(body[0][0]);
+  if (!first) return null;
+  let next = first[0];
+  for (const row of body) {
+    const r = rollRange(row[0]);
+    if (!r || r[0] !== next || r[1] < r[0]) return null;
+    next = r[1] + 1;
+  }
+  const count = first[0];
+  const top = next - 1;
+  const sides = top / count;
+  if (count < 2 || count > 3 || !POOL_SIDES.includes(sides)) return null;
+  const named = head.match(/^(\d)d(\d{1,2})\*?$/i);
+  if (named && (Number(named[1]) !== count || Number(named[2]) !== sides)) return null;
+  return { count, sides };
+}
+
 /** True when `rows` carry on where `prev` stopped: its numbers go on counting from the last row's. */
 function carriesOn(prev: TableBlock, rows: string[][]): boolean {
   const first = rollRange(rows[0]?.[0]) ?? rollRange(rows[1]?.[0]);

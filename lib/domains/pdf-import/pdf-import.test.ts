@@ -488,6 +488,9 @@ describe("emit", () => {
     expect(dieOf(rows("d20", ["1", "2", "3"]))).toBe(0);
     expect(dieOf(rows("Level", ["1", "2", "3", "4"]))).toBe(0);
     expect(dieOf(rows("d8", ["1", "2", "4", "5", "6", "7", "8"]))).toBe(0);
+    // A bare column of numbers is no die, unless the book printed the table without a header at all.
+    expect(dieOf(rows("", ["1", "2", "3", "4", "5", "6"]))).toBe(0);
+    expect(dieOf(rows("", ["1", "2", "3", "4", "5", "6"]), true)).toBe(6);
   });
 
   it("writes a table looked up by a check's result (26+ last) as a lookup: no die, no gap, no roller", () => {
@@ -509,6 +512,38 @@ describe("emit", () => {
     expect(note).toContain(
       "```rpg table.brewing-resolution\n|Check Result|Resolution|\n|---|---|\n|1–5|Disaster.|\n|6–10|Bad.|\n|11–20|Good.|\n|21–25|Excellent.|\n|26+|Amazing.|\n[Brewing Resolution]\n```"
     );
+  });
+
+  it("writes a table numbered 2 to 12 as rolled on 2d6, not a d12 that lacks its 1", () => {
+    // Trade Secrets, Business Scale.
+    const table: Block = {
+      type: "table",
+      caption: "Business Scale",
+      rows: [
+        ["2d6", "Scale"],
+        ["2", "Tiny"],
+        ["3–5", "Small"],
+        ["6–8", "Medium"],
+        ["9–11", "Large"],
+        ["12", "Huge"],
+      ],
+      page: 1,
+    };
+    const files = emitBook([chapter(section("Scale", 0, [table]))], ctxFor(300), []);
+    const note = files.find((f) => f.path === "01. Scale.md")?.text ?? "";
+    expect(note).toContain(
+      "```rpg table.business-scale\n|2d6*|Scale|\n|---|---|\n|2|Tiny|\n|3–5|Small|\n|6–8|Medium|\n|9–11|Large|\n|12|Huge|\n|---|---|\n|= {{ roll }} =|\n[Business Scale]\n```"
+    );
+  });
+
+  it("gives a table printed without a header an empty one, with its die", () => {
+    // Trade Secrets, Fetch Quests: rows 1 to 10, no header row.
+    const rows = Array.from({ length: 10 }, (_, i) => [String(i + 1), `Quest ${i + 1}.`]);
+    const table: Block = { type: "table", caption: "Fetch Quests", rows, page: 1 };
+    const files = emitBook([chapter(section("Quests", 0, [table]))], ctxFor(300), []);
+    const note = files.find((f) => f.path === "01. Quests.md")?.text ?? "";
+    expect(note).toContain("```rpg table.fetch-quests\n|d10*| |\n|---|---|\n|1|Quest 1.|\n");
+    expect(note).toContain("|10|Quest 10.|\n|---|---|\n|= {{ roll }} =|\n[Fetch Quests]\n```");
   });
 
   it("writes emphasis and mends words broken across lines", () => {

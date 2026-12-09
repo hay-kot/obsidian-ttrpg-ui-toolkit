@@ -155,4 +155,25 @@ describe("review", () => {
     ];
     expect(tableReviews(odd, 3).some((r) => r.kind === "table-numbers")).toBe(true);
   });
+
+  it("finds no missing row 1 in a table rolled on 2d6 (2 to 12), but does in one headed d12", () => {
+    const pool = [
+      ["2d6", "Scale"],
+      ["2", "a"],
+      ["3–5", "b"],
+      ["6–8", "c"],
+      ["9–11", "d"],
+      ["12", "e"],
+    ];
+    expect(tableReviews(pool, 3).filter((r) => r.kind === "table-numbers")).toEqual([]);
+    const lost = [
+      ["d12", "Scale"],
+      ["2", "a"],
+      ["3–5", "b"],
+      ["6–8", "c"],
+      ["9–11", "d"],
+      ["12", "e"],
+    ];
+    expect(tableReviews(lost, 3).some((r) => r.kind === "table-numbers")).toBe(true);
+  });
 });

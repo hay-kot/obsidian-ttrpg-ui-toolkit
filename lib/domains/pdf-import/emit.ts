@@ -6,7 +6,7 @@
  */
 
 import { reviewLine } from "../review/block-review";
-import { rollRange, SOFT } from "./blocks";
+import { poolOf, rollRange, SOFT } from "./blocks";
 import {
   fenced,
   itemsFromTable,
@@ -132,8 +132,10 @@ const DICE = [2, 3, 4, 6, 8, 10, 12, 20, 30, 100, 1000];
 /**
  * The die a table is rolled on, when its first column counts from 1 to the die's top with no gap
  * (`1`…`20`, `01-05`…`96-00`) and its header names a die or a roll (`d20`, `1d100`, `Die Roll`, `Roll`).
+ * `headless`: the book printed the table without a header (its first row numbered), so the empty
+ * header in `rows[0]` says nothing against a die.
  */
-export function dieOf(rows: string[][]): number {
+export function dieOf(rows: string[][], headless = false): number {
   const head = (rows[0]?.[0] ?? "").trim();
   const named = head.match(/^1?d(\d{1,4}|%)$/i);
   if (!named && !/^(die|dice)?\s*(roll|result)?$|^(roll|die|dice|d\d+ roll|#|no\.?|number)$/i.test(head)) return 0;
@@ -147,12 +149,16 @@ export function dieOf(rows: string[][]): number {
   if (rows.length < 3 || !DICE.includes(top)) return 0;
   if (named && (named[1] === "%" ? 100 : Number(named[1])) !== top) return 0;
   // A bare column of numbers is a die only when it is one a player owns: a list of steps is not.
-  if (!named && !head && top !== 100) return 0;
+  if (!named && !head && top !== 100 && !headless) return 0;
   return top;
 }
 
 function renderTable(block: Extract<Block, { type: "table" }>, ctx: EmitContext, near: string): string[] {
-  const width = Math.max(...block.rows.map((r) => r.length));
+  // A table printed without a header (its first row numbered) gets an empty one: markdown takes a
+  // table's first line for its header, and the die goes in it.
+  const headless = !!rollRange(block.rows[0]?.[0]);
+  const rows = headless ? [block.rows[0].map(() => ""), ...block.rows] : block.rows;
+  const width = Math.max(...rows.map((r) => r.length));
   const cell = (c: string) => ctx.mend(c).replace(/\|/g, "\\|").trim() || " ";
   const row = (r: string[]) => `|${Array.from({ length: width }, (_, i) => cell(r[i] ?? "")).join("|")}|`;
   const caption = block.caption?.replace(/[[\]]/g, "").trim();
@@ -163,19 +169,21 @@ function renderTable(block: Extract<Block, { type: "table" }>, ctx: EmitContext,
   // What a person should check in it, written at the block's top: the block shows it, and turns
   // off what does not work (a dice table with gaps keeps its roll row, which stays off till mended).
   const reviews = [...tableReviews(block.rows, block.page, caption), ...(block.reviews ?? [])];
-  const gappy = reviews.some((r) => r.kind === "table-numbers") && !rollRange(block.rows[0]?.[0]);
-  const die = dieOf(block.rows) || (gappy ? dieOfNumbered(block.rows) : 0);
-  const head = die ? [`d${die}*`, ...block.rows[0].slice(1)] : block.rows[0];
+  const gappy = reviews.some((r) => r.kind === "table-numbers") && !headless;
+  const pool = poolOf(rows);
+  const die = dieOf(rows, headless) || (gappy ? dieOfNumbered(rows) : 0) || (pool ? pool.count * pool.sides : 0);
+  const label = pool && !dieOf(rows, headless) ? `${pool.count}d${pool.sides}*` : `d${die}*`;
+  const head = die ? [label, ...rows[0].slice(1)] : rows[0];
   const rule = `|${Array.from({ length: width }, () => "---").join("|")}|`;
   // (Rolls that land on a number the table lacks are rolled again, so it stays of use.)
   const lines = [`\`\`\`rpg table.${id}`, ...reviews.map(reviewLine), ...(gappy && die ? ["@reroll"] : [])];
-  if (block.rows.length > 21) lines.push("@paginate 10 pages");
+  if (rows.length > 21) lines.push("@paginate 10 pages");
   lines.push(row(head), rule);
-  for (const r of block.rows.slice(1)) lines.push(row(r));
+  for (const r of rows.slice(1)) lines.push(row(r));
   if (die) {
     // Columns rolled each on its own die (parts of a name) when the text above the table says so.
     const each = block.each && width > 2;
-    const parts = block.rows.slice(1).flatMap((r) => r.slice(1));
+    const parts = rows.slice(1).flatMap((r) => r.slice(1));
     const glued = parts.length > 0 && parts.every((c) => c.length <= 12 && !/\s/.test(c.trim()));
     lines.push(rule, `|= {{ roll${each ? ` each${glued ? " join=''" : ""}` : ""} }} =|`);
   }
