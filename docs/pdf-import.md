@@ -194,7 +194,7 @@ Tried on four books adapted in the testing vault (measured against the vault's t
 | The Nomicon                   | 223 of 230     | 159 of 162     | 212 of 223 |
 | Tome of World Building        | 392 of 404     | 355 of 379     | 360 of 392 |
 | Tome of Adventure Design      | 369 of 379     | 315 of 344     | 340 of 369 |
-| The Solo Adventurer's Toolbox | 17 of 94       | 14 of 17       | 5 of 13    |
+| The Solo Adventurer's Toolbox | 71 of 259      | 66 of 71       | 56 of 67   |
 
 The Toolbox prints no captions, so its tables were named by hand in the vault and few names match; its tables
 themselves come through (its d100 lists as one table each across their pages). What the hand adaptation adds

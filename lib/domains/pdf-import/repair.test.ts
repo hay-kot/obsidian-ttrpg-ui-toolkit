@@ -200,4 +200,18 @@ describe("repair", () => {
     expect(repairTables([t]).folded).toBe(0);
     expect(t.rows).toEqual(before);
   });
+  it("leaves a table with a second die column as it is: its lines are rows of a table within it", () => {
+    // Trade Secrets, Random Goods Tables: a d6 of goods under each category.
+    const t = table([
+      ["d6", "Category", "d6", "Trade Good"],
+      ["1-3", "Ingots", "1-2", "Copper"],
+      ["", "", "3-4", "Iron"],
+      ["", "", "5-6", "Tin"],
+      ["4-6", "Spices", "1-3", "Cinnamon"],
+      ["", "", "4-6", "Salt"],
+    ]);
+    const before = t.rows.map((r) => [...r]);
+    expect(repairTables([t]).folded).toBe(0);
+    expect(t.rows).toEqual(before);
+  });
 });
