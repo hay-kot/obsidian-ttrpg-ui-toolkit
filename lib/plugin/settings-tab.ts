@@ -687,7 +687,7 @@ export class DndSettingsTab extends PluginSettingTab {
       )
       .addText((text) =>
         text
-          .setPlaceholder("z52. Hex Packs")
+          .setPlaceholder("ui-elements/Hex Packs")
           .setValue(this.plugin.settings.hexPacksFolder)
           .onChange(async (value) => {
             this.plugin.settings.hexPacksFolder = value.trim();

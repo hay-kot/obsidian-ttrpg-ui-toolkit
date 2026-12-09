@@ -10,8 +10,8 @@
     "ollamaImageModel": "",
     "imageProvider": "gemini",
     "stylePrompt": "Baldur's Gate 3 ability icon. A square tile of rough, weathered, cracked stone, clearly tinted {tint} — a medium-dark, visibly coloured stone with darker corners — filling the whole image to all four edges, with sharp square corners: no rounded tile, no margin, nothing around it. On it, ONE bold symbolic pictogram drawn as thick, slightly hand-drawn glowing neon line-art strokes in luminous {glow}, like light etched into the stone, filling about 80% of the tile: flat, 2D, minimal, centred, readable at 32 pixels — outlines only, a few strong strokes, a soft outer glow. One single symbol, not several stacked. Not a realistic object, not a 3D render, not a scene. No text, no letters, no numbers, no words, no frame, no border, no UI.",
-    "iconFolder": "z52. UI Elements/Icons",
-    "portraitFolder": "z52. UI Elements/Portraits"
+    "iconFolder": "ui-elements/Icons",
+    "portraitFolder": "ui-elements/Portraits"
   },
   "systemMappings": [
     {
@@ -127,9 +127,9 @@
   "scrollRestoreDelayMs": 600,
   "bannerField": "banner",
   "bannerHeight": 200,
-  "hexPacksFolder": "z52. UI Elements/Hex Packs",
-  "cardFramesFolder": "z52. UI Elements/Frames",
-  "battleTokenFolder": "z52. UI Elements/Tokens",
+  "hexPacksFolder": "ui-elements/Hex Packs",
+  "cardFramesFolder": "ui-elements/Frames",
+  "battleTokenFolder": "ui-elements/Tokens",
   "hexDefaultPack": "basic",
   "hexGridLines": false,
   "hexCoords": "hover",
@@ -157,7 +157,7 @@
   "cardFrames": {
     "spell": {
       "image": {
-        "path": "z52. UI Elements/Frames/Spell card frame.webp",
+        "path": "ui-elements/Frames/Spell card frame.webp",
         "window": {
           "top": 1.9,
           "left": 2.7,
@@ -171,7 +171,7 @@
     "portrait": {
       "name": "plaque",
       "image": {
-        "path": "z52. UI Elements/Frames/Character portrait frame.webp",
+        "path": "ui-elements/Frames/Character portrait frame.webp",
         "window": {
           "top": 4,
           "left": 2.4,

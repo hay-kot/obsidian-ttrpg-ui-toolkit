@@ -39,6 +39,11 @@ describe("initiative order", () => {
     expect(combatantKey("Fat [[Kobold, A]]")).not.toBe(combatantKey("Think [[Kobold, A]]"));
     expect(combatantKey("[[Kobold, Elite]]")).toBe("kobold, elite");
   });
+
+  it("keys a name whose link only says what it is by the name alone", () => {
+    expect(combatantKey("Stenar A [[Stenar]]")).toBe(combatantKey("Stenar A"));
+    expect(combatantKey("Fat [[Kobold, A]]")).toBe("fat kobold, a");
+  });
 });
 
 describe("foldInitiative — turns within a round", () => {

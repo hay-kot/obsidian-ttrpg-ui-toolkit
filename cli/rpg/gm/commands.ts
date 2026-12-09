@@ -35,6 +35,8 @@ export interface GmOptions {
   dry: boolean;
   nth: number;
   label?: string;
+  /** Damage the target takes halved (resistance) or doubled (vulnerability). */
+  resist?: string;
   when?: string;
   status?: string;
   attach: string[];
@@ -235,6 +237,24 @@ export async function gmPlay(
   };
 }
 
+/**
+ * A damage roll the target takes otherwise: `1d8+4=8 -> 4 (halved)`. The log's
+ * HP tracking applies the number written after the arrow.
+ */
+export function takenAs(line: string, resist: string | undefined): string {
+  if (!resist) return line;
+  const how = resist.trim().toLowerCase();
+  if (!/^(half|halved|resist(ance)?|double|doubled|vulnerab(le|ility))$/.test(how))
+    throw new Error(`--resist takes half or double, not "${resist}".`);
+  if (/ vs /.test(line)) throw new Error("--resist is for a damage roll, not one against a number.");
+  const m = line.match(/=(\d+)(\s*\(.*\))?$/);
+  if (!m) throw new Error(`Not a damage roll: ${line}`);
+  const total = parseInt(m[1], 10);
+  const half = /^(half|halved|resist)/.test(how);
+  const taken = half ? Math.floor(total / 2) : total * 2;
+  return `${line.slice(0, m.index)}=${total} -> ${taken} (${half ? "halved" : "doubled"})${m[2] ?? ""}`;
+}
+
 export async function gmRoll(
   ctx: Ctx,
   ref: string,
@@ -243,7 +263,7 @@ export async function gmRoll(
 ): Promise<{ value: unknown; text: string }> {
   const s = await open(ctx, ref, o.nth);
   destination(o.into);
-  const line = rollDice(expr, o.label);
+  const line = takenAs(rollDice(expr, o.label), o.resist);
   const where = write(ctx, s, o.nth, o.into, [line]);
   return { value: { line, written: where }, text: `\`${line}\`\n${where}` };
 }

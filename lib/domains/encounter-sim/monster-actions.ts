@@ -19,6 +19,8 @@ import {
   type SaveAction,
   type Inflict,
   type BonusMove,
+  type BuffAction,
+  type Charge,
   type Reach,
   type Reaction,
   MODELLED_CONDITIONS,
@@ -59,7 +61,71 @@ export interface MonsterFeatureClass {
   /** A bonus action: an attack or save it makes with it, or the moves it gives (Nimble Escape). */
   bonus?: ModelledAction;
   bonusMoves?: BonusMove[];
+  /** A charge trait (a Pounce): its bonus attack named in `bonusRef`, to be bound to the monster's attacks. */
+  charge?: ParsedCharge;
+  /** Magic Resistance: advantage on saves against spells. */
+  magicResistance?: boolean;
   skip?: SkipReason;
+}
+
+/** A charge as its trait writes it: the bonus attack still a name. */
+export type ParsedCharge = Omit<Charge, "bonus"> & { bonusRef?: string };
+
+/**
+ * A charge trait's prose (Pounce, Charge, Trampling Charge): "If the tiger moves at least 20 feet straight toward
+ * a creature and then hits it with a Claws attack on the same turn, that target must succeed on a DC 13 STR save
+ * or be knocked prone. If the target is prone, the tiger can make one Bite attack against it as a bonus action."
+ * The extra damage ("the target takes an extra 7 (2d6) piercing damage"), the save to stay standing (a push before
+ * it is not played) and the bonus attack are each optional. A dive that is no hit (the hippogriff's) is not one.
+ */
+export function chargeOf(name: string, text: string): ParsedCharge | undefined {
+  // A template's "[[prone|knocked prone]]" reads as its words.
+  const flat = plain(text.replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, "$1"));
+  const head = flat.match(
+    /\bmoves at least (\d+) (?:feet|ft\.?) (?:straight|in a straight line) toward (?:a|an|the) (?:creature|target)\b[^.]*?\bhits it with (?:an? |its )?(.+?) attack on the same turn/i
+  );
+  if (!head) return undefined;
+  const charge: ParsedCharge = { name, attack: head[2].trim(), feet: parseInt(head[1], 10) };
+  const extra = flat.match(/\btakes an extra (\d+ \([^)]+\)|\d+)\s+(?:([a-z]+)\s+)?damage/i);
+  if (extra) {
+    const dice = extra[1].match(/\(([^)]+)\)/)?.[1] ?? extra[1];
+    if (isRollable(dice))
+      charge.extra = { expr: dice.replace(/\s+/g, ""), ...(extra[2] ? { type: extra[2].toLowerCase() } : {}) };
+  }
+  const prone = flat.match(/\bDC\s*(\d+)\s+(\w+)\s+sav(?:e|ing throw)\b[^.]*?\bknocked prone\b/i);
+  const ability = prone ? abilityKey(prone[2]) : null;
+  if (prone && ability)
+    charge.inflicts = { condition: "prone", save: { ability, dc: parseInt(prone[1], 10) }, lasts: "start" };
+  const bonus = flat.match(/\bcan make (?:one|another) (.+?) attack against it as a bonus action/i);
+  if (bonus) charge.bonusRef = bonus[1].trim();
+  return charge.extra || charge.inflicts ? charge : undefined;
+}
+
+/**
+ * An action that shrouds the one using it: "For 1 minute, attack rolls against it have disadvantage" (the
+ * Nyxborn's Cloak of Stars). A buff on itself, lasting the fight; its "(1/Day)" kept as a limit.
+ */
+export function selfShroudOf(name: string, text: string): BuffAction | undefined {
+  const flat = plain(text);
+  if (/\bHit:|saving throw|\bsave\b/i.test(flat)) return undefined;
+  if (!/\battack rolls against (?:it|him|her|them|the [a-z' -]+?) have disadvantage\b/i.test(flat)) return undefined;
+  const limit = useLimitOf(name, text);
+  return {
+    kind: "buff",
+    name: name.replace(/\s*\([^)]*\)\s*$/, "").trim(),
+    circle: 0,
+    on: "self",
+    targets: 1,
+    attackedWithDisadvantage: true,
+    ...(limit ? { limit } : {}),
+  };
+}
+
+/** "Magic Resistance": advantage on saves against spells (and other magical effects). */
+export function isMagicResistance(name: string, text: string): boolean {
+  return (
+    /^magic resistance$/i.test(name.trim()) || /\badvantage on sav(?:es|ing throws) against spells\b/i.test(plain(text))
+  );
 }
 
 /** The moves a bonus action gives: "takes the Disengage or Hide action", Cunning Action's "Dash, Disengage, or Hide". */
@@ -340,7 +406,13 @@ export function classifyMonsterFeature(feature: MonsterFeatureInput): MonsterFea
     const own = attackFrom(name, text) ?? saveFrom(name, text);
     return own ? { bonus: limit ? { ...own, limit } : own } : UNSUPPORTED;
   }
-  if (feature.type?.trim().toLowerCase() !== "action") return UNSUPPORTED;
+  const type = feature.type?.trim().toLowerCase();
+  if (type !== "action" && isMagicResistance(name, feature.text)) return { magicResistance: true };
+  if (type !== "action") {
+    const charge = chargeOf(name, feature.text);
+    if (charge) return { charge };
+  }
+  if (type !== "action") return UNSUPPORTED;
   if (/multiattack/i.test(name)) {
     const multiattack = parseMultiattack(text);
     return multiattack ? { multiattack } : UNSUPPORTED;
@@ -352,6 +424,8 @@ export function classifyMonsterFeature(feature: MonsterFeatureInput): MonsterFea
   if (attack) return { action: limit ? { ...attack, limit } : attack };
   const save = saveFrom(name, text);
   if (save) return { action: limit ? { ...save, limit } : save };
+  const shroud = selfShroudOf(name, feature.text);
+  if (shroud) return { action: shroud };
   return UNSUPPORTED;
 }
 

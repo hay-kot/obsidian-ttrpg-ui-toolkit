@@ -14,6 +14,7 @@ import {
   parseLairActions,
   splitAttackBodies,
   type MonsterSpellcasting,
+  type ParsedCharge,
   type ParsedReaction,
 } from "lib/domains/encounter-sim/monster-actions";
 import {
@@ -32,6 +33,7 @@ import {
   type CombatActor,
   type FidelityRecord,
   type ModelledAction,
+  type Charge,
   type Reaction,
   type SkipReason,
   type WeaponAttackAction,
@@ -212,6 +214,8 @@ interface Classified {
   bonus?: ModelledAction;
   bonusMoves?: BonusMove[];
   otherReaction?: ParsedReaction;
+  charge?: ParsedCharge;
+  magicResistance?: boolean;
   skip?: SkipReason;
 }
 
@@ -228,6 +232,8 @@ function actionsAndFidelity(
   bonusActions: ModelledAction[];
   bonusMoves: BonusMove[];
   reactions: Reaction[];
+  charges: Charge[];
+  magicResistance: boolean;
 } {
   // Pass 1: classify every feature; the attacks are collected by name for the Multiattack. A body with
   // several definitions of its own (a warlord's "Stalwart" is Multiattack + two attacks) is split first.
@@ -267,6 +273,8 @@ function actionsAndFidelity(
   const bonusActions: ModelledAction[] = [];
   const bonusMoves: BonusMove[] = [];
   const reactions: Reaction[] = [];
+  const charges: Charge[] = [];
+  let magicResistance = false;
   /** Its best weapon attack: the one a counterattack makes when its words name none of them. */
   const bestAttack = () => {
     let best: WeaponAttackAction | undefined;
@@ -274,6 +282,21 @@ function actionsAndFidelity(
     return best;
   };
   for (const c of classified) {
+    if (c.magicResistance) {
+      magicResistance = true;
+      fidelity.push({ name: c.name, owner, status: "modelled" });
+      continue;
+    }
+    // A charge (a Pounce): played when its attack is one of the monster's, its bonus attack too if it names one.
+    if (c.charge) {
+      const { bonusRef, ...charge } = c.charge;
+      const bonus = bonusRef ? attackNamed(bonusRef) : undefined;
+      if (attackNamed(charge.attack)) {
+        charges.push(bonus ? { ...charge, bonus } : charge);
+        fidelity.push({ name: c.name, owner, status: "modelled" });
+      } else fidelity.push({ name: c.name, owner, status: "skipped", reason: "unsupported-feature" });
+      continue;
+    }
     // A reaction besides an AC one: a counterattack bound to its own attack, damage back, and the like.
     if (c.otherReaction) {
       const { attackRef, ...reaction } = c.otherReaction;
@@ -331,7 +354,18 @@ function actionsAndFidelity(
   if (!actions.some(isDamaging)) {
     fidelity.push({ name: owner, owner, status: "skipped", reason: "no-damaging-action" });
   }
-  return { actions, fidelity, legendary, reaction, legendaryResistance, bonusActions, bonusMoves, reactions };
+  return {
+    actions,
+    fidelity,
+    legendary,
+    reaction,
+    legendaryResistance,
+    bonusActions,
+    bonusMoves,
+    reactions,
+    charges,
+    magicResistance,
+  };
 }
 
 /** "30 ft., fly 60 ft. (hover)": the walking and flying speeds, in feet. */
@@ -514,8 +548,18 @@ async function monsterOf(
     }
   }
 
-  const { actions, fidelity, legendary, reaction, legendaryResistance, bonusActions, bonusMoves, reactions } =
-    actionsAndFidelity(resolved, refs, file.path);
+  const {
+    actions,
+    fidelity,
+    legendary,
+    reaction,
+    legendaryResistance,
+    bonusActions,
+    bonusMoves,
+    reactions,
+    charges,
+    magicResistance,
+  } = actionsAndFidelity(resolved, refs, file.path);
   for (const ref of missing) {
     fidelity.push({
       name: ref.split("#").pop() ?? ref,
@@ -579,6 +623,8 @@ async function monsterOf(
   if (bonusActions.length) actor.bonusActions = bonusActions;
   if (bonusMoves.length) actor.bonusMoves = bonusMoves;
   if (reactions.length) actor.reactions = reactions;
+  if (charges.length) actor.charges = charges;
+  if (magicResistance) actor.magicResistance = true;
   const passive = (key: string) => {
     const n = parseInt(String((data.stats as Record<string, unknown>)[key] ?? ""), 10);
     return Number.isFinite(n) ? n : undefined;

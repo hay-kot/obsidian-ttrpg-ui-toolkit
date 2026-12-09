@@ -24,5 +24,8 @@ directly while you are the GM.
 6. `rpg gm brief "<session>"`, then `rpg gm cards "<session>"`.
 7. If no prep is `ready`, prepare one or two pieces before anything else (the
    guide's Prep section). In secret mode say only that you have prepared.
-8. Tell the player where play stands, in the journal's voice, and ask what the
+8. In a fight, before you resolve each turn, go through the guide's "Before
+   you rule on a turn" list, and stop for the player's reactions (the
+   guide's "Reactions"). Never roll a PC's check or save unasked.
+9. Tell the player where play stands, in the journal's voice, and ask what the
    party does. Then follow the guide's loop.

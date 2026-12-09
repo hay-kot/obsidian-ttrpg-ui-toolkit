@@ -14,7 +14,8 @@ import { clockText, foldClock } from "lib/domains/session-log/clock";
 import { conditionsNow, resourcesSpent } from "lib/domains/session-log/conditions";
 import { foesInPlay, foldFoes } from "lib/domains/session-log/foes";
 import { foldHealth } from "lib/domains/session-log/health";
-import { foldInitiative } from "lib/domains/session-log/initiative";
+import { combatantKey, foldInitiative } from "lib/domains/session-log/initiative";
+import { matchActor } from "lib/domains/session-log/actors";
 import { assembleProse } from "lib/domains/session-log/prose-model";
 import { groupIntoProse } from "lib/domains/session-log/prose-grouper";
 import { combatClock } from "lib/domains/session-log/turns";
@@ -107,10 +108,62 @@ export async function logState(ctx: Ctx, ref: string, nth = 1): Promise<LogState
     for (const f of foes) {
       const k = linkTarget(f.name).toLowerCase();
       if (!foeStart.has(k) && f.max !== undefined) foeStart.set(k, { current: f.current ?? f.max, max: f.max });
+      const key = combatantKey(f.name);
+      if (!foeStart.has(key) && f.max !== undefined) foeStart.set(key, { current: f.current ?? f.max, max: f.max });
     }
+  // Anyone else starts at its statblock's HP: the note its name links to, in
+  // the initiative order or a foe tag (`Stenar A [[Stenar]]`), found again
+  // when the log calls it by its name alone (`@(Stenar A)`).
+  const linkedNames = new Map<string, string>();
+  const noteLinks = (name: string) => [...name.matchAll(/\[\[([^\]|#]+)[^\]]*\]\]/g)].map((m) => m[1].trim());
+  for (const at of foldInitiative(segments).values())
+    for (const o of at.order as Array<{ name: string }>) {
+      const [first] = noteLinks(o.name);
+      if (first && !linkedNames.has(combatantKey(o.name))) linkedNames.set(combatantKey(o.name), first);
+    }
+  for (const foes of foldFoes(segments).values())
+    for (const f of foes) {
+      const [first] = noteLinks(f.name);
+      if (first && !linkedNames.has(combatantKey(f.name))) linkedNames.set(combatantKey(f.name), first);
+    }
+  const statHp = new Map<string, { current: number; max: number } | undefined>();
+  const statblockHp = async (target: string) => {
+    if (statHp.has(target)) return statHp.get(target);
+    let hp: { current: number; max: number } | undefined;
+    try {
+      const f = ctx.vault.resolveLink(target, file.path);
+      if (f) hp = (await characterSheet(ctx, f.path)).hitPoints;
+    } catch {
+      /* not a statblock the system reads */
+    }
+    statHp.set(target, hp && Number.isFinite(hp.max) ? { current: hp.max, max: hp.max } : undefined);
+    return statHp.get(target);
+  };
+  for (const target of new Set(linkedNames.values())) await statblockHp(target);
+  const linkOf = (name: string): string | undefined => {
+    const [own] = noteLinks(name);
+    if (own) return own;
+    const key = combatantKey(name);
+    if (linkedNames.has(key)) return linkedNames.get(key);
+    const keys = [...linkedNames.keys()];
+    const i = matchActor(
+      name,
+      keys.map((k) => ({ name: k }))
+    );
+    return i >= 0 ? linkedNames.get(keys[i]) : undefined;
+  };
+  const statblockStart = (name: string) => {
+    const target = linkOf(name);
+    const hp = target ? statHp.get(target) : undefined;
+    return hp ? { ...hp } : undefined;
+  };
   const health = foldHealth(
     segments,
-    (name) => pcOf(name)?.hp ?? foeStart.get(linkTarget(name).toLowerCase()),
+    (name) =>
+      pcOf(name)?.hp ??
+      foeStart.get(linkTarget(name).toLowerCase()) ??
+      foeStart.get(combatantKey(name)) ??
+      statblockStart(name),
     (name) => pcOf(name)?.ac,
     (name) => !!pcOf(name)
   );
@@ -167,7 +220,16 @@ export async function logState(ctx: Ctx, ref: string, nth = 1): Promise<LogState
       .map((s) => ({ number: s.head!.number, context: s.head!.context })),
     party,
     others,
-    foes: foesInPlay(segments).map((f) => {
+    foes: [
+      ...foesInPlay(segments),
+      // Foes of an open fight's order that no tag named yet, at their statblock's HP.
+      ...(battle && battle.end === undefined
+        ? order
+            .filter((o) => !pcOf(o.name) && statblockStart(o.name))
+            .filter((o) => !foesInPlay(segments).some((f) => combatantKey(f.name) === combatantKey(o.name)))
+            .map((o) => ({ name: o.name }))
+        : []),
+    ].map((f) => {
       const now = health.now(f.name) ?? health.now(linkTarget(f.name));
       return {
         ...f,
@@ -221,6 +283,14 @@ export async function logState(ctx: Ctx, ref: string, nth = 1): Promise<LogState
   };
 }
 
+/** Life at 0 HP in words: `dying, 1 success / 2 failures`, `stable`, `dead`. */
+function lifeText(life: unknown): string {
+  const l = (life ?? {}) as { state?: string; successes?: number; failures?: number };
+  if (l.state !== "dying") return l.state ?? "down";
+  const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
+  return `dying, ${n(l.successes ?? 0, "success", "successes")} / ${n(l.failures ?? 0, "failure", "failures")}`;
+}
+
 export function renderLog(s: LogState): string {
   const out: string[] = [`# Session log: ${s.note}${s.logs > 1 ? ` (log ${s.log} of ${s.logs})` : ""}`, ""];
   out.push(`Time: ${s.time}`, "");
@@ -239,12 +309,14 @@ export function renderLog(s: LogState): string {
   if (s.party.length) {
     out.push("## Party");
     for (const p of s.party) {
-      const hp = p.hp ? `HP ${p.hp.current}/${p.hp.max}${p.hp.life ? ` (${JSON.stringify(p.hp.life)})` : ""}` : "HP ?";
+      const hp = p.hp ? `HP ${p.hp.current}/${p.hp.max}${p.hp.life ? ` (${lifeText(p.hp.life)})` : ""}` : "HP ?";
       const bits = [
         hp,
         p.ac !== undefined ? `AC ${p.ac}` : "",
         p.conditions.length ? `conditions: ${p.conditions.join(", ")}` : "",
-        p.spent.length ? `spent: ${p.spent.map((x) => `${x.resource} ${x.change}`).join(", ")}` : "",
+        p.spent.length
+          ? `changed: ${p.spent.map((x) => `${x.resource} ${x.change > 0 ? `+${x.change}` : x.change}`).join(", ")}`
+          : "",
       ].filter(Boolean);
       out.push(`- **${p.name}** (${p.note}): ${bits.join(" · ")}`);
     }

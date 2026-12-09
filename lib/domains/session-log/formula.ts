@@ -671,8 +671,26 @@ function liftTrailingLabel(segment: string): { text: string; label?: string } {
   return { text: dice.trim(), label: tail.trim() };
 }
 
+/**
+ * A dice breakdown written after the line (`2d4+2=10 (2d4: 4,4)`, older `rpg gm
+ * roll` output) folded into the formula's own list (`2d4+2=[4,4]=10`), so the
+ * total and the faces read as any roll's; several groups are only taken off.
+ */
+export function foldDiceBreakdown(text: string): string {
+  const group = String.raw`\d*d\d+[a-z\d]*:\s*\d+(?:\s*,\s*\d+)*`;
+  const m = text.match(new RegExp(String.raw`^(.*?)\s*\((${group}(?:\s*;\s*${group})*)\)\s*$`, "i"));
+  if (!m) return text;
+  const [, body, inner] = m;
+  const groups = inner.split(/\s*;\s*/);
+  if (groups.length !== 1) return body;
+  const [spec, faces] = groups[0].split(/\s*:\s*/);
+  const list = faces.split(/\s*,\s*/).join(",");
+  const at = new RegExp(String.raw`(^|[^\w])(${spec.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[^=\s|]*=)(?!\[)`, "i");
+  return at.test(body) ? body.replace(at, `$1$2[${list}]=`) : body;
+}
+
 export function parseFormula(text: string, ctx?: FormulaContext): Formula | null {
-  const trimmed = text.trim();
+  const trimmed = foldDiceBreakdown(text.trim());
   if (!trimmed) return null;
 
   const arrowParts = trimmed.split(/\s*(?:->|→)\s*/);

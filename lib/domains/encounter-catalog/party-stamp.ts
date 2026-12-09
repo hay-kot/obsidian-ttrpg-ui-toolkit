@@ -90,6 +90,8 @@ export function partyStamp(actors: CombatActor[], rules?: TrialRules): string {
     passivePerception: actor.passivePerception,
     lair: actor.lair,
     reactions: actor.reactions,
+    charges: actor.charges,
+    magicResistance: actor.magicResistance,
   }));
   // The rules a fit was simulated by (space, a lair): another --distance or --lair is another fit. None given, the
   // stamp is the party's alone, as it was before the rules.

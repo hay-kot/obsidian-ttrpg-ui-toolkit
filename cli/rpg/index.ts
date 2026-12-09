@@ -60,8 +60,9 @@ Game Master (the session's log and GM notebook are written; rpg gm guide explain
   rpg gm cards <session> [words]       the GM Screen's cards, and their slots
   rpg gm play <session> <card> [--set name=value]… [--pick value]… --into log|"<prep title>"
                                        play a card: dice rolled here, lines written (--dry: its slots)
-  rpg gm roll <session> <dice> [--label text] --into log|"<prep title>"
-                                       2d6+3, d20+5 vs 14, 2d20kh1+6
+  rpg gm roll <session> <dice> [--label text] [--resist half|double] --into log|"<prep title>"
+                                       2d6+3, d20+5 vs 14, 2d20kh1+6; --resist: damage the target
+                                       takes halved (resistance) or doubled (vulnerability)
   rpg gm say <session> <line> | --file <path>
                                        lines for the log (no dice in them)
   rpg gm consult <words> [--in folder]… [--limit N]
@@ -150,6 +151,7 @@ async function main(): Promise<number> {
       into: { type: "string" },
       dry: { type: "boolean", default: false },
       label: { type: "string" },
+      resist: { type: "string" },
       when: { type: "string" },
       status: { type: "string" },
       attach: { type: "string", multiple: true },
@@ -197,6 +199,7 @@ async function main(): Promise<number> {
       dry: values.dry,
       nth: Number(values.log ?? 1),
       label: values.label,
+      resist: values.resist,
       when: values.when,
       status: values.status,
       attach: values.attach ?? [],

@@ -1043,3 +1043,29 @@ describe("[F:] foes — HP and state", () => {
     ]);
   });
 });
+
+describe("state tags on an action line", () => {
+  it("follow the action as a tags-only consequence; map tags stay on it", () => {
+    const [action, after] = parseLonelog(
+      '@(Jacqui) @[[Jacqui Ilitul|Jacqui]].bonus("Sanctuary") → Jacqui [Mv: K4] [Jacqui/1st-Circle Slot-1] [PC:Jacqui|+sanctuary]'
+    );
+    expect(action).toMatchObject({
+      type: "action",
+      actor: "Jacqui",
+      text: '@[[Jacqui Ilitul|Jacqui]].bonus("Sanctuary") → Jacqui',
+      tags: [{ kind: "move", path: ["K4"] }],
+    });
+    expect(after).toMatchObject({
+      type: "consequence",
+      conclusion: "",
+      tags: [
+        { kind: "pc", name: "Jacqui", changes: ["+sanctuary"] },
+        { kind: "dial-op", pc: "Jacqui", name: "1st-Circle Slot" },
+      ],
+    });
+  });
+
+  it("leave a line with only links as it is", () => {
+    expect(parseLonelog("@(Talon) Shortsword → [[Kobold, A|Fat kobold]]")).toHaveLength(1);
+  });
+});

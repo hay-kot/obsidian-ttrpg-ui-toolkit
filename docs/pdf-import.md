@@ -264,8 +264,8 @@ node scripts/pdf-import.mjs import book.pdf out-folder --title "Player's Guide" 
      [--report file.json] [--fail-on fix|check] [--from 9 --to 60] [--max-lines 300] [--catalog-min 8]
      [--no-images] [--no-ocr] [--no-entities]
      [--system tales-of-the-valiant] [--marker ᴰ] [--game "Tales of the Valiant"] [--publisher "Kobold Press"]
-     [--views spell] [--portraits "z50. Reference"]
-     [--banners "z51. Banners/Book"] [--pictures "z50. Reference/Compendium/Book"]
+     [--views spell] [--portraits "pictures"]
+     [--banners "banners/Book"] [--pictures "pictures/Compendium/Book"]
 node scripts/pdf-import.mjs pages book.pdf 30,31 [--json]
 node scripts/pdf-import.mjs review out-folder/.pdf-import/book.json [--severity fix] [--kind table-numbers] [--json]
 ```

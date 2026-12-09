@@ -23,8 +23,15 @@ export interface CombatClock {
 const isInit = (t: PersistentTag): t is InitiativeTag => t.kind === "initiative";
 
 /** A name as an actor is written: links read as their text. */
-const asWritten = (name: string) =>
-  name.replace(/\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]/g, (_m, t: string, a?: string) => a ?? t).trim();
+const asWritten = (name: string) => {
+  const shown = name.replace(/\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]/g, (_m, t: string, a?: string) => a ?? t);
+  // `Stenar A [[Stenar]]`, keyed as its name alone: written as that name.
+  const bare = name
+    .replace(/\[\[[^\]]*\]\]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return bare && combatantKey(name) === bare.toLowerCase() ? bare : shown.replace(/\s+/g, " ").trim();
+};
 
 /**
  * The fight the log ends in, or null when it ends outside one. `isOut` drops

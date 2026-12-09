@@ -778,3 +778,80 @@ describe("a ward of Sanctuary", () => {
     expect(warded.koRate["Tank"]).toBeLessThan(plain.koRate["Tank"]);
   });
 });
+
+describe("charges, shrouds and Magic Resistance", () => {
+  const fighter = actor("Fighter", "party", { actions: [melee("Longsword", 5, "1d8+3")], maxHp: 40, armorClass: 14 });
+  const bite = melee("Bite", 5, "1d6+3");
+  const claws = melee("Claws", 5, "1d4+3");
+  const tiger = actor("Tiger", "monsters", {
+    actions: [{ kind: "multiattack", name: "Multiattack", swings: [bite, claws] }],
+    maxHp: 30,
+    speed: 40,
+  });
+  const pouncing: CombatActor = {
+    ...tiger,
+    charges: [
+      {
+        name: "Pounce",
+        attack: "Claws",
+        feet: 20,
+        inflicts: { condition: "prone", save: { ability: "str", dc: 13 }, lasts: "start" },
+        bonus: bite,
+      },
+    ],
+  };
+
+  it("pounces after a run: the target knocked prone and bitten again, so it hurts more", () => {
+    expect(run([fighter], [pouncing], { distance: 30 }).avgHpLost).toBeGreaterThan(
+      run([fighter], [tiger], { distance: 30 }).avgHpLost
+    );
+  });
+
+  it("does not pounce without the run: already in reach, the fight is the same", () => {
+    expect(run([fighter], [pouncing], { distance: 0 })).toEqual(run([fighter], [tiger], { distance: 0 }));
+  });
+
+  it("adds a charge's extra damage on the hit after the run", () => {
+    const ram = melee("Ram", 5, "1d6+3");
+    const goat = actor("Goat", "monsters", { actions: [ram], maxHp: 30, speed: 40 });
+    const charging = { ...goat, charges: [{ name: "Charge", attack: "Ram", feet: 20, extra: { expr: "2d6" } }] };
+    expect(run([fighter], [charging], { distance: 30 }).avgHpLost).toBeGreaterThan(
+      run([fighter], [goat], { distance: 30 }).avgHpLost
+    );
+  });
+
+  it("wraps a hurt creature in a shroud (Cloak of Stars): attacks on it have disadvantage, so it lasts longer", () => {
+    const cloak: BuffAction = {
+      kind: "buff",
+      name: "Cloak of Stars",
+      circle: 0,
+      on: "self",
+      targets: 1,
+      attackedWithDisadvantage: true,
+      limit: { perDay: 1 },
+    };
+    const cloaked = run([fighter], [{ ...tiger, actions: [...tiger.actions, cloak] }]);
+    const plain = run([fighter], [tiger]);
+    expect(cloaked.avgRounds).toBeGreaterThan(plain.avgRounds);
+    expect(cloaked.avgHpLost).toBeGreaterThan(plain.avgHpLost);
+  });
+
+  it("gives Magic Resistance advantage on saves against spells, not against other saves", () => {
+    const blast = (spell?: number): SaveAction => ({
+      kind: "save",
+      name: "Blast",
+      dc: 14,
+      ability: "dex",
+      damage: { expr: "3d6", type: "fire" },
+      onSuccess: "none",
+      area: false,
+      circle: 0,
+      ...(spell !== undefined ? { spell } : {}),
+    });
+    const caster = (spell?: number) => actor("Caster", "party", { actions: [blast(spell)], maxHp: 40, armorClass: 14 });
+    const brute = actor("Brute", "monsters", { actions: [melee("Club", 4, "1d6+2")], maxHp: 30 });
+    const warded = { ...brute, magicResistance: true };
+    expect(run([caster(0)], [warded]).avgRounds).toBeGreaterThan(run([caster(0)], [brute]).avgRounds);
+    expect(run([caster()], [warded])).toEqual(run([caster()], [brute]));
+  });
+});

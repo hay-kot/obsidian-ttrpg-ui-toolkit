@@ -4,7 +4,7 @@ Icons for the session log's hotbar tiles, in the style of Baldur's Gate 3's abil
 
 ## Where they go
 
-Save each image as **`<card name>.webp`** (or `.png`) in any vault folder named **`Icons`** — e.g. `z50. Reference/Icons/Longbow.webp`.
+Save each image as **`<card name>.webp`** (or `.png`) in any vault folder named **`Icons`** — e.g. `ui-elements/Icons/Longbow.webp`.
 The hotbar matches by card name, ignoring case and the source marks (`ᴷ`, `º`, `ᴰ`…), and draws the image instead of the outlined glyph.
 New icons show on the log's next render. Square, **256×256** or larger.
 

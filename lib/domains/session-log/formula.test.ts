@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  foldDiceBreakdown,
   parseFormula,
   parseFormulaLine,
   editableDice,
@@ -830,5 +831,21 @@ describe("the result as written — the dice worked out from it", () => {
     expect(pool.kind === "dice" && setTermRaw(pool, "[4,3]")).toBe("2d6+3=[4,3]=10");
     const plain = term("d10=")!;
     expect(plain.kind === "dice" && setTermRaw(plain, "8")).toBe("d10=8");
+  });
+});
+
+describe("a dice breakdown after the line", () => {
+  it("folds one pool's faces into the formula", () => {
+    expect(foldDiceBreakdown("2d4+2=10 (2d4: 4,4)")).toBe("2d4+2=[4,4]=10");
+    expect(foldDiceBreakdown("2d20kh1+6=26 vs 13 -> Success (2d20kh1: 20,14)")).toBe(
+      "2d20kh1+6=[20,14]=26 vs 13 -> Success"
+    );
+    expect(foldDiceBreakdown("Damage | 2d6+1d4=11 (2d6: 4,4; 1d4: 3)")).toBe("Damage | 2d6+1d4=11");
+    expect(foldDiceBreakdown("d20+4=18 (a note)")).toBe("d20+4=18 (a note)");
+  });
+
+  it("reads the total of a line that carries one", () => {
+    const f = parseFormula("Bludgeoning damage | 2d4+2=10 (2d4: 4,4)");
+    expect(f?.check.kind === "single" && f.check.term.kind === "dice" ? f.check.term.total : null).toBe(10);
   });
 });

@@ -173,7 +173,7 @@ function prepareVault() {
   }
   // PLUGIN_SETTINGS_B64 (what the plugin's Copy settings button writes) or PLUGIN_SETTINGS: settings to lay over
   // data.json in the copy. PLUGIN_SETTINGS is a JSON file's path, or JSON itself, e.g.
-  // PLUGIN_SETTINGS='{"hexPacksFolder":"z52. UI Elements/Hex Packs","hexDefaultPack":"basic"}'
+  // PLUGIN_SETTINGS='{"hexPacksFolder":"ui-elements/Hex Packs","hexDefaultPack":"basic"}'
   const raw = process.env.PLUGIN_SETTINGS_B64
     ? Buffer.from(process.env.PLUGIN_SETTINGS_B64, "base64").toString("utf8")
     : process.env.PLUGIN_SETTINGS;

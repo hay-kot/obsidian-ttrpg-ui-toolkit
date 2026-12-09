@@ -221,7 +221,7 @@ export const DEFAULT_SETTINGS: DndUIToolkitSettings = {
   scrollRestoreDelayMs: 600,
   bannerField: "banner",
   bannerHeight: 200,
-  hexPacksFolder: "z52. Hex Packs",
+  hexPacksFolder: "ui-elements/Hex Packs",
   cardFramesFolder: "Frames",
   battleTokenFolder: "z54. Tokens",
   hexDefaultPack: "basic",

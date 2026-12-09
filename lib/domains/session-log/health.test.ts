@@ -276,3 +276,62 @@ describe("healing with no target named", () => {
     expect(h.now("Talon")).toEqual({ current: 8, max: 10 });
   });
 });
+
+describe("damage as the GM writes it", () => {
+  const stenar = (name: string) =>
+    /^stenar [ab]$/i.test(name)
+      ? { current: 21, max: 21 }
+      : /^kowyn$/i.test(name)
+        ? { current: 10, max: 10 }
+        : undefined;
+
+  it("counts a damage roll that carries its dice after the line", () => {
+    const h = foldHealth(
+      segments([
+        '@(Stenar B) @[[Stenar|Stenar B]].action("Throw Stenar") → Kowyn',
+        "d: Kowyn · STR save (Throw Stenar) | d20-1=9 vs 12 -> Failure",
+        "d: Bludgeoning damage | 2d8=7 (2d8: 2,5)",
+      ]),
+      stenar
+    );
+    expect(h.now("Kowyn")).toEqual({ current: 3, max: 10 });
+  });
+
+  it("hurts each target of an area, half on a save made", () => {
+    const h = foldHealth(
+      segments([
+        '@(Kowyn) @[[Kowyn]].action("Thunderwave") → Stenar A, Stenar B',
+        "d: Stenar A · CON save (Thunderwave) | d20+2=8 vs 14 -> Failure",
+        "d: Stenar B · CON save (Thunderwave) | d20+2=15 vs 14 -> Success",
+        "d: Thunder damage | 2d8=[4,3]=7",
+      ]),
+      stenar
+    );
+    expect(h.now("Stenar A")).toEqual({ current: 14, max: 21 });
+    expect(h.now("Stenar B")).toEqual({ current: 18, max: 21 });
+  });
+
+  it("finds a target with a note after it, and takes the amount written after the arrow", () => {
+    const h = foldHealth(
+      segments([
+        '@(Talon) @[[Talon Pallton|Talon]].action("Shortsword") → Stenar B (advantage: it is prone)',
+        "d: Attack | 2d20kh1+6=[7,10]=16 vs 13 -> Success",
+        "d: Piercing damage | 1d6+4=6 -> 3 (halved)",
+      ]),
+      stenar
+    );
+    expect(h.now("Stenar B")).toEqual({ current: 18, max: 21 });
+  });
+
+  it("reads HP tags written on the action line once", () => {
+    const h = foldHealth(
+      segments([
+        '@(Talon) @[[Talon Pallton|Talon]].action("Shortsword") → Stenar B [F:Stenar B|HP-3]',
+        "d: Attack | d20+6=16 vs 13 -> Success",
+        "d: Piercing damage | 1d6+4=6",
+      ]),
+      stenar
+    );
+    expect(h.now("Stenar B")).toEqual({ current: 18, max: 21 });
+  });
+});

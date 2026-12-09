@@ -95,6 +95,12 @@ interface Combatant {
   marked: Array<Combatant | undefined>;
   /** A once-a-turn rider already dealt this turn. */
   riderDone: boolean;
+  /** This turn's run before its melee action: the creature it moved toward, and how many feet closer it came. */
+  run?: { target: Combatant; feet: number };
+  /** Its charge (a Pounce) already landed this turn. */
+  charged: boolean;
+  /** The bonus attack a charge earned on a target it knocked prone, made after its action. */
+  pounce?: { attack: WeaponAttackAction; target: Combatant };
   /** Buffs and debuffs on it, by the spell's name: dice to its attacks and saves, a bonus to its AC, Haste and Slow. */
   buffs: Map<string, Buff>;
   /** Legendary action points left this round. */
@@ -150,6 +156,7 @@ type Buff = Pick<
   | "oneAttack"
   | "save"
   | "repeatSave"
+  | "attackedWithDisadvantage"
 >;
 
 /** How high a flier hovers when it acts at range: out of reach of a 10- or 15-foot reach. */
@@ -161,7 +168,16 @@ const ALTITUDE = 20;
 const ROOM_BEHIND = 30;
 
 const limitOf = (action: ModelledAction) =>
-  action.kind === "weapon" || action.kind === "save" || action.kind === "heal" ? action.limit : undefined;
+  action.kind === "weapon" || action.kind === "save" || action.kind === "heal" || action.kind === "buff"
+    ? action.limit
+    : undefined;
+
+/** An attack's name without a trailing "(Recharge 5-6)" style note, lower-cased: how a charge names its attack. */
+const attackKey = (name: string) =>
+  name
+    .replace(/\s*\([^)]*\)\s*$/, "")
+    .trim()
+    .toLowerCase();
 
 /** A slotted action (circle above 0) is only available while a slot remains. */
 function hasSlot(c: Combatant, circle: number): boolean {
@@ -187,6 +203,9 @@ function spendSlot(c: Combatant, circle: number): void {
 
 /** The buff an AC reaction that lasts to its next turn leaves (the Shield spell). */
 const REACTION_BUFF = "\u0000reaction";
+
+/** The share of the hits on it that disadvantage turns away, about, when a shroud is weighed. */
+const SHROUD_CUT = 0.4;
 
 /** A buff's worth when choosing, a target: about what a d4 on every roll or +2 AC saves or adds in a fight. */
 const BUFF_WORTH = 3;
@@ -430,6 +449,7 @@ export function simulateTrial(
     riderUses: (actor.riders ?? []).map((r) => r.uses ?? Infinity),
     marked: (actor.riders ?? []).map(() => undefined),
     riderDone: false,
+    charged: false,
     buffs: new Map(),
     legendaryLeft: actor.legendary?.points ?? 0,
     reactionUsed: false,
@@ -821,6 +841,10 @@ export function simulateTrial(
     return total;
   };
 
+  /** A save against a spell (`magical`): with Magic Resistance it is rolled with advantage. */
+  const spellSave = (t: Combatant, ability: AbilityKey, magical: boolean): number =>
+    saveTotal(t, ability, magical && t.actor.magicResistance ? Math.max(d20(rng), d20(rng)) : d20(rng));
+
   /** A failed save it turns into a success with Legendary Resistance, while it has uses. */
   const resists = (target: Combatant): boolean => {
     if (target.lrLeft <= 0) return false;
@@ -959,12 +983,16 @@ export function simulateTrial(
   };
 
   /** A condition lands, unless the target makes the save it gives. */
-  const inflict = (target: Combatant, how: Inflict | undefined): void => {
+  const inflict = (target: Combatant, how: Inflict | undefined, magical = false): void => {
     if (!how || !living(target) || immuneTo(target.actor.defences, how.condition)) return;
     if (how.save) {
       let roll = d20(rng);
-      // Resistant to a condition: advantage on the save against it.
-      if (target.actor.defences?.conditionResistant.includes(how.condition)) roll = Math.max(roll, d20(rng));
+      // Resistant to a condition, or to a spell's (Magic Resistance): advantage on the save against it.
+      if (
+        target.actor.defences?.conditionResistant.includes(how.condition) ||
+        (magical && target.actor.magicResistance)
+      )
+        roll = Math.max(roll, d20(rng));
       if (saveTotal(target, how.save.ability, roll) >= how.save.dc) return;
     }
     setCondition(target, how.condition, { lasts: how.lasts, ...(how.save ? { save: how.save } : {}) });
@@ -1021,10 +1049,11 @@ export function simulateTrial(
     if (!target) return false;
     // A ward of Sanctuary: any creature that attacks the warded one first saves, or the attack is lost.
     const ward = wardedBy(target);
-    if (ward && !resists(attacker) && saveTotal(attacker, ward.ability) < ward.dc) return false;
+    if (ward && !resists(attacker) && spellSave(attacker, ward.ability, true) < ward.dc) return false;
     const melee = action.reach?.melee !== undefined || (action.reach === undefined && action.kind === "weapon");
     const advantage = has(target, EXPOSED) || attacker.hidden;
-    let disadvantage = has(attacker, DISADVANTAGED) || hindered;
+    // Shrouded (Cloak of Stars): attack rolls against it have disadvantage.
+    let disadvantage = has(attacker, DISADVANTAGED) || hindered || shrouded(target);
     attacker.hidden = false;
     if (!disadvantage) {
       const shy = readyReaction(target, "disadvantage", attacker, melee);
@@ -1084,11 +1113,54 @@ export function simulateTrial(
         taken += damage(target, cut(rollExpr(extra.expr, crit, rng)), extra.type);
       }
     }
-    inflict(target, action.inflicts);
+    taken += chargeHit(attacker, action, target, crit, cut);
+    inflict(target, action.inflicts, action.kind === "spell-attack");
     checkConcentration(target, taken);
     answerHit(target, attacker, melee);
     dodgeAfter(target, attacker, taken > 0 ? "damaged" : "hit");
     return true;
+  };
+
+  /** Attack rolls against it have disadvantage (a buff of Cloak of Stars). */
+  const shrouded = (t: Combatant) => {
+    for (const b of t.buffs.values()) if (b.attackedWithDisadvantage) return true;
+    return false;
+  };
+
+  /**
+   * A charge's hit (a Pounce): the first hit this turn, with the attack its trait names, on the creature it ran
+   * the trait's feet toward. Its extra damage (returned, as taken), its condition, and the bonus attack it
+   * earns on a prone target, made once the action is done.
+   */
+  const chargeHit = (
+    attacker: Combatant,
+    action: WeaponAttackAction | SpellAttackAction,
+    target: Combatant,
+    crit: boolean,
+    cut: (n: number) => number
+  ): number => {
+    const run = attacker.run;
+    if (!attacker.actor.charges || attacker.charged || !run || run.target !== target) return 0;
+    const charge = attacker.actor.charges.find(
+      (ch) => attackKey(ch.attack) === attackKey(action.name) && run.feet >= ch.feet
+    );
+    if (!charge) return 0;
+    attacker.charged = true;
+    const taken = charge.extra ? damage(target, cut(rollExpr(charge.extra.expr, crit, rng)), charge.extra.type) : 0;
+    inflict(target, charge.inflicts);
+    if (charge.bonus && living(target) && target.conditions.has("prone"))
+      attacker.pounce = { attack: charge.bonus, target };
+    return taken;
+  };
+
+  /** The bonus attack a charge earned (a Pounce's Bite), on its target while it lies prone in reach. */
+  const pounceAfter = (c: Combatant) => {
+    const p = c.pounce;
+    c.pounce = undefined;
+    if (!p || c.bonusUsed || !living(c) || !living(p.target) || !p.target.conditions.has("prone")) return;
+    if (positions && !canReach(c, p.attack, p.target, 0)) return;
+    c.bonusUsed = true;
+    swing(c, p.attack, p.target);
   };
 
   /** A ward of Sanctuary on it, if any (one buff carries it). */
@@ -1107,14 +1179,14 @@ export function simulateTrial(
           if (!first) return [];
           // A ward is no cover against an area; against one target the caster saves or takes the spell elsewhere.
           const ward = wardedBy(first);
-          if (!ward || resists(caster) || saveTotal(caster, ward.ability) >= ward.dc) return [first];
+          if (!ward || resists(caster) || spellSave(caster, ward.ability, true) >= ward.dc) return [first];
           const other = pickTarget(caster, (t) => inRange(t) && t !== first && !wardedBy(t));
           return other ? [other] : [];
         })();
     // Damage is rolled once per cast and applied to every target (halved per target that saves).
     const rolledDamage = rollExpr(action.damage.expr, false, rng);
     for (const target of targets) {
-      const success = saveTotal(target, action.ability) >= action.dc || resists(target);
+      const success = spellSave(target, action.ability, action.spell !== undefined) >= action.dc || resists(target);
       const taken = damage(
         target,
         success ? (action.onSuccess === "half" ? Math.floor(rolledDamage / 2) : 0) : rolledDamage,
@@ -1153,12 +1225,17 @@ export function simulateTrial(
 
   /** Who a buff would land on now: allies or enemies without it, the most hurt (allies) or the first (enemies). */
   const buffTargets = (c: Combatant, action: BuffAction): Combatant[] => {
+    if (action.on === "self") return c.buffs.has(action.name) ? [] : [c];
     const pool = (action.on === "allies" ? alliesOf(c) : enemiesOf(c)).filter((t) => !t.buffs.has(action.name));
     return pool.slice(0, action.targets);
   };
   const castBuff = (c: Combatant, action: BuffAction): void => {
     for (const t of buffTargets(c, action)) {
-      if (action.save && (saveTotal(t, action.save.ability) >= action.save.dc || resists(t))) continue;
+      if (
+        action.save &&
+        (spellSave(t, action.save.ability, action.spell !== undefined) >= action.save.dc || resists(t))
+      )
+        continue;
       const buff: Buff = {
         ...(action.attackDie ? { attackDie: action.attackDie } : {}),
         ...(action.saveDie ? { saveDie: action.saveDie } : {}),
@@ -1171,6 +1248,7 @@ export function simulateTrial(
         ...(action.noReactions ? { noReactions: true } : {}),
         ...(action.oneAttack ? { oneAttack: true } : {}),
         ...(action.repeatSave && action.save ? { repeatSave: true, save: action.save } : {}),
+        ...(action.attackedWithDisadvantage ? { attackedWithDisadvantage: true } : {}),
       };
       t.buffs.set(action.name, buff);
       if (holding)
@@ -1328,11 +1406,35 @@ export function simulateTrial(
     if (d20(rng) + (c.actor.stealth ?? 0) >= watch) c.hidden = true;
   };
 
+  /**
+   * A shroud on itself (Cloak of Stars) is worth the turns it buys: disadvantage turns away about
+   * `SHROUD_CUT` of the hits on it, so it lives 1 / (1 - cut) as long, and each turn it gains is one more of
+   * its best action. The turns it has left are its HP over what its enemies' best attacks deal a round (at
+   * about 60% to hit). Unhurt, it acts: a creature opens with its strike (a Pounce) and cloaks once hit.
+   */
+  const shroudWorth = (c: Combatant, action: BuffAction): number => {
+    if (c.hp >= c.actor.maxHp || buffTargets(c, action).length === 0) return 0;
+    let incoming = 0;
+    for (const e of enemiesOf(c)) {
+      let best = 0;
+      for (const a of e.actor.actions) if (isAttack(a)) best = Math.max(best, damageValueOf(a, 1));
+      incoming += 0.6 * best;
+    }
+    let own = 0;
+    for (const a of c.actor.actions) if (a !== action) own = Math.max(own, valueOf(a, enemiesOf(c).length));
+    const turnsLeft = c.hp / Math.max(1, incoming);
+    return own * (SHROUD_CUT / (1 - SHROUD_CUT)) * turnsLeft;
+  };
+
   /** What it would do with `action` now: its target, the feet it would move, and how much it is worth. */
   const planFor = (c: Combatant, action: ModelledAction) => {
     const livingEnemies = enemiesOf(c).length;
     const base =
-      action.kind === "buff" ? buffWorth(action) * buffTargets(c, action).length : valueOf(action, livingEnemies);
+      action.kind === "buff"
+        ? action.attackedWithDisadvantage && action.on === "self"
+          ? shroudWorth(c, action)
+          : buffWorth(action) * buffTargets(c, action).length
+        : valueOf(action, livingEnemies);
     if (!positions) return { value: base, budget: 0 };
     const speed = speedOf(c);
     const canDash = !c.bonusUsed && !!c.actor.bonusMoves?.includes("dash");
@@ -1397,6 +1499,7 @@ export function simulateTrial(
       if (!target) return;
       // Along the line (or a path on the map) to its reach, and up or down to it (a flier flies, a walker climbs).
       const height = heightFor(c, target, reach);
+      const from = gap(c, target);
       if (grid) {
         const q = squareToward(c, target, reach, plan.budget);
         if (q) moveToSquare(c, q, height.z, height.aloft);
@@ -1405,6 +1508,8 @@ export function simulateTrial(
         moveTo(c, x, height.z, height.aloft);
       }
       if (!living(c)) return;
+      // How far it ran at the target: a charge (a Pounce) needs its feet of it.
+      if (gap(c, target) < from) c.run = { target, feet: from - gap(c, target) };
       return useDamaging(c, action, target);
     }
     // Nothing says where it reaches: it reaches anyone, from where it stands.
@@ -1621,6 +1726,7 @@ export function simulateTrial(
       return false; // nothing in reach, damaging or healing: it closes in or passes
     }
     act(c, best, bestPlan);
+    pounceAfter(c);
     bonusAttack(c);
     hastedSwing(c);
     return true;
@@ -1657,6 +1763,9 @@ export function simulateTrial(
   /** Its turn begins: what lasts to its turn's start ends; true when a condition takes its turn. */
   const startTurn = (c: Combatant): boolean => {
     c.riderDone = false;
+    c.run = undefined;
+    c.charged = false;
+    c.pounce = undefined;
     c.legendaryLeft = c.actor.legendary?.points ?? 0;
     c.reactionUsed = false;
     c.bonusUsed = false;

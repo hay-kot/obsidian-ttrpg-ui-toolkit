@@ -7,7 +7,7 @@ import { forkLine, listLines, packSession, switchLine, unpackSession } from "../
 import { manifest } from "../session/manifest";
 import { appendToFence, setFrontmatter } from "../write";
 import { unzip, zip } from "../zip";
-import { gmMode, type GmOptions, gmPlay, gmPrep, gmReveal, gmRoll, gmSay } from "./commands";
+import { gmMode, type GmOptions, gmPlay, gmPrep, gmReveal, gmRoll, gmSay, takenAs } from "./commands";
 import { consult } from "./consult";
 import { readNotebook } from "./notebook";
 import { findCard, playCard, rollDice, slotsOf } from "./play";
@@ -77,11 +77,16 @@ describe("writing a note", () => {
 
 describe("dice", () => {
   it("rolls, keeps and compares", () => {
-    expect(rollDice("2d6+3", undefined, fixed(0.5))).toBe("d: 2d6+3=11 (2d6: 4,4)");
+    expect(rollDice("2d6+3", undefined, fixed(0.5))).toBe("d: 2d6+3=[4,4]=11");
+    expect(rollDice("2d20kh1+6 vs 13", "Attack", fixed(0.5))).toBe("d: Attack | 2d20kh1+6=[11,11]=17 vs 13 -> Success");
+    expect(rollDice("2d6+1d4", undefined, fixed(0.5))).toBe("d: 2d6+1d4=11 (2d6: 4,4)");
     expect(rollDice("d20+5 vs 14", "Attack", fixed(0.5))).toBe("d: Attack | d20+5=16 vs 14 -> Success");
     expect(rollDice("d20-1 vs DC 15", undefined, fixed(0))).toBe("d: d20-1=0 vs DC 15 -> Failure");
     expect(() => rollDice("a lot", undefined)).toThrow();
     expect(() => rollDice("7", undefined)).toThrow();
+    expect(takenAs("d: Piercing damage | 1d8+4=9", "half")).toBe("d: Piercing damage | 1d8+4=9 -> 4 (halved)");
+    expect(takenAs("d: Fire damage | 2d6=[4,4]=8", "double")).toBe("d: Fire damage | 2d6=[4,4]=8 -> 16 (doubled)");
+    expect(() => takenAs("d: Attack | d20+4=18 vs 13 -> Success", "half")).toThrow();
   });
 });
 

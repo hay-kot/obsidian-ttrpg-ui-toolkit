@@ -171,8 +171,13 @@ export interface BuffAction {
   kind: "buff";
   name: string;
   circle: number;
-  on: "allies" | "enemies";
+  /** Who it lands on: allies, enemies, or the one using it ("self": a monster's Cloak of Stars). */
+  on: "allies" | "enemies" | "self";
   targets: number;
+  /** Attack rolls against it have disadvantage (Cloak of Stars, Blur). */
+  attackedWithDisadvantage?: boolean;
+  /** A monster's "(1/Day)". */
+  limit?: UseLimit;
   attackDie?: string;
   saveDie?: string;
   ac?: number;
@@ -302,6 +307,26 @@ export interface CombatActor {
   lair?: ModelledAction[];
   /** Reactions besides the AC one (see `Reaction`). */
   reactions?: Reaction[];
+  /** Charges it makes (a Pounce, a Trampling Charge): see `Charge`. */
+  charges?: Charge[];
+  /** Magic Resistance: advantage on saves against spells. */
+  magicResistance?: boolean;
+}
+
+/**
+ * A charge trait: "If the tiger moves at least 20 feet straight toward a creature and then hits it with a Claws
+ * attack on the same turn, that target must succeed on a DC 13 STR save or be knocked prone. If the target is
+ * prone, the tiger can make one Bite attack against it as a bonus action." Once a turn, on the first hit of
+ * `attack` (its name, as the statblock writes it) on the creature it moved `feet` or more toward that turn: the
+ * `extra` damage, the `inflicts` condition, then `bonus` (an attack, as a bonus action) on a prone target.
+ */
+export interface Charge {
+  name: string;
+  attack: string;
+  feet: number;
+  extra?: DamageSpec;
+  inflicts?: Inflict;
+  bonus?: WeaponAttackAction;
 }
 
 export type BonusMove = "disengage" | "hide" | "dash";

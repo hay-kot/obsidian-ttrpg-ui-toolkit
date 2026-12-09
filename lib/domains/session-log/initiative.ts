@@ -25,6 +25,18 @@ import type { ProseSegment } from "./prose-grouper";
  * and `Think [[Kobold, A]]` stay two combatants.
  */
 export function combatantKey(name: string): string {
+  // `Stenar A [[Stenar]]`: a name with a link to what it is, where the name
+  // already says it — keyed by the name alone, so `@(Stenar A)` is the same one.
+  const link = /\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]/g;
+  const words = (s: string) =>
+    s
+      .toLowerCase()
+      .split(/[\s,]+/)
+      .filter(Boolean);
+  const label = words(name.replace(link, " "));
+  const linked = [...name.matchAll(link)].map((m) => words(m[2] ?? m[1]));
+  if (label.length > 1 && linked.length === 1 && linked[0].every((w) => label.includes(w)))
+    return name.replace(link, " ").replace(/\s+/g, " ").trim().toLowerCase();
   return name
     .replace(/\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]/g, (_m, target: string, alias?: string) => alias ?? target)
     .replace(/\s+/g, " ")

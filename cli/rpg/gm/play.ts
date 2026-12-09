@@ -207,6 +207,7 @@ export function rollDice(expr: string, label: string | undefined, rng: () => num
   if (!/^[\dd+\-khl*]+$/i.test(formula) || !/\d*d\d+/i.test(formula)) throw new Error(`Not a roll: ${expr}`);
   let total = 0;
   const shown: string[] = [];
+  let pools = 0;
   for (const term of formula.match(/[+-]?[^+-]+/g) ?? []) {
     const sign = term.startsWith("-") ? -1 : 1;
     const t = term.replace(/^[+-]/, "");
@@ -216,6 +217,7 @@ export function rollDice(expr: string, label: string | undefined, rng: () => num
       total += sign * parseInt(t, 10);
       continue;
     }
+    pools++;
     const n = Math.max(1, parseInt(d[1] || "1", 10));
     const faces = Array.from({ length: n }, () => 1 + Math.floor(rng() * parseInt(d[2], 10)));
     let kept = faces;
@@ -229,6 +231,9 @@ export function rollDice(expr: string, label: string | undefined, rng: () => num
   const versus = m[2]
     ? ` vs ${m[2]} -> ${total >= parseInt(m[2].replace(/\D+/g, ""), 10) ? "Success" : "Failure"}`
     : "";
-  const dice = shown.length ? ` (${shown.join("; ")})` : "";
-  return `d: ${label ? `${label} | ` : ""}${formula}=${total}${versus}${dice}`;
+  // One pool of dice: its faces in the formula's own list (`2d4+2=[4,4]=10`),
+  // as the log reads them; several pools: a note after the line.
+  const one = pools === 1 && shown.length === 1 ? shown[0].split(": ")[1] : undefined;
+  const dice = shown.length && !one ? ` (${shown.join("; ")})` : "";
+  return `d: ${label ? `${label} | ` : ""}${formula}=${one ? `[${one}]=` : ""}${total}${versus}${dice}`;
 }

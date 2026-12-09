@@ -8,6 +8,7 @@ import {
   attackReach,
   bindMultiattack,
   bonusMovesOf,
+  chargeOf,
   classifyMonsterFeature,
   inflictOfHit,
   inflictOfSave,
@@ -15,6 +16,7 @@ import {
   parseMonsterSpellcasting,
   reactionFrom,
   saveReach,
+  selfShroudOf,
   useLimitOf,
 } from "./monster-actions";
 import type { WeaponAttackAction } from "./types";
@@ -672,5 +674,84 @@ describe("reactionFrom", () => {
         "If the servant takes damage that would reduce its HP to 0, it can explode. Each creature within 15 feet must make a DEX save; on a success, a creature takes only half damage."
       )?.kind
     ).not.toBe("halve");
+  });
+});
+
+describe("charges, shrouds and Magic Resistance", () => {
+  it("reads a Pounce: the run, the attack, the save to stay standing and the bonus attack", () => {
+    expect(
+      chargeOf(
+        "Pounce",
+        "If the tiger moves at least 20 feet straight toward a creature and then hits it with a Claws attack on the same turn, that target must succeed on a DC 13 STR save or be knocked prone. If the target is prone, the tiger can make one Bite attack against it as a bonus action."
+      )
+    ).toEqual({
+      name: "Pounce",
+      attack: "Claws",
+      feet: 20,
+      inflicts: { condition: "prone", save: { ability: "str", dc: 13 }, lasts: "start" },
+      bonusRef: "Bite",
+    });
+  });
+
+  it("reads a Charge's extra damage, and a push before the fall", () => {
+    expect(
+      chargeOf(
+        "Charge",
+        "If the minotaur moves at least 10 feet straight toward a target and then hits it with a Gore attack on the same turn, the target takes an extra 7 (2d6) piercing damage. If the target is a creature, it must succeed on a DC 14 STR save or be pushed up to 10 feet away from the minotaur and knocked prone."
+      )
+    ).toEqual({
+      name: "Charge",
+      attack: "Gore",
+      feet: 10,
+      extra: { expr: "2d6", type: "piercing" },
+      inflicts: { condition: "prone", save: { ability: "str", dc: 14 }, lasts: "start" },
+    });
+  });
+
+  it("reads a template's linked words, and leaves a dive that is no hit alone", () => {
+    expect(
+      chargeOf(
+        "Pounce",
+        "If the {{ self.name() }} moves at least 20 feet straight toward a creature and then hits it with a Claws attack on the same turn, the target must succeed on a DC 12 STR save or be [[prone|knocked prone]]."
+      )?.inflicts?.save
+    ).toEqual({ ability: "str", dc: 12 });
+    expect(
+      chargeOf(
+        "Dive",
+        "While flying, the hippogriff dives onto a creature below it. The hippogriff moves at least 20 feet in a straight line toward a creature it can see. The target must succeed on a DC 13 STR save or take 7 (2d6) bludgeoning damage and be knocked prone."
+      )
+    ).toBeUndefined();
+  });
+
+  it("classifies a charge trait, and Magic Resistance", () => {
+    expect(
+      classifyMonsterFeature({
+        name: "Trampling Charge",
+        type: "trait",
+        text: "If the elk moves at least 20 feet straight toward a creature and then hits it with a Ram attack on the same turn, that target must succeed on a DC 13 STR save or be knocked prone. If the target is prone, the elk can make one Hooves attack against it as a bonus action.",
+      }).charge?.bonusRef
+    ).toBe("Hooves");
+    expect(
+      classifyMonsterFeature({
+        name: "Magic Resistance",
+        type: "trait",
+        text: "The Nyxborn has advantage on saves against spells and other magical effects.",
+      })
+    ).toEqual({ magicResistance: true });
+  });
+
+  it("reads Cloak of Stars as a shroud on itself, once a day", () => {
+    const text =
+      "The Nyxborn wraps itself in starlight and becomes a silhouette cut from the night sky. For 1 minute, attack rolls against it have disadvantage.";
+    expect(selfShroudOf("Cloak of Stars (1/Day)", text)).toEqual({
+      kind: "buff",
+      name: "Cloak of Stars",
+      circle: 0,
+      on: "self",
+      targets: 1,
+      attackedWithDisadvantage: true,
+      limit: { perDay: 1 },
+    });
+    expect(classifyMonsterFeature({ name: "Cloak of Stars (1/Day)", type: "action", text }).action?.kind).toBe("buff");
   });
 });

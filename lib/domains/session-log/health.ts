@@ -79,6 +79,38 @@ export interface HealthFold {
 /** The target an action line names: `Mining Pick → Lilith`. */
 const targetOf = (text: string): string | undefined => actionTarget(text);
 
+/**
+ * The creatures an action line names after its arrow: `→ Talon`, an area's
+ * `→ Stenar A, Stenar B` (or `… and …`), without a closing note in brackets
+ * (`→ Stenar B (advantage: it is prone)`).
+ */
+function targetsOf(text: string): { whole: string; parts: string[] } | undefined {
+  const named = targetOf(text)
+    ?.replace(/\s*\([^()]*\)\s*$/, "")
+    .trim();
+  if (!named) return undefined;
+  // Commas inside a link (`[[Kobold, A|Fat]]`) are its own.
+  const masked = named.replace(/\[\[[^\]\n]*\]\]/g, (m) => m.replace(/,/g, "⸴"));
+  const parts = masked
+    .split(/\s*,\s*|\s+and\s+/)
+    .map((p) => p.replace(/⸴/g, ",").trim())
+    .filter(Boolean);
+  return { whole: named, parts };
+}
+
+/** Who a saving throw is made by: `d: Stenar A · CON save (Thunderwave) | …`. */
+const saveBy = (roll: RollEntry): string | undefined =>
+  roll.label?.match(/^(.+?)\s*·\s*.*\bsav(?:e|ing throw)\b/i)?.[1].trim();
+
+/**
+ * The damage a roll dealt: what it came to, or the number written as its result
+ * when the target took another amount (`1d8+4=8 -> 4 halved`, resistance).
+ */
+function damageOf(roll: RollEntry): number | null {
+  const written = (roll.result ?? "").trim().match(/^(\d+)\b/);
+  return written ? parseInt(written[1], 10) : rollTotal(roll);
+}
+
 /** A roll line's formula, without its `d:` / `d(Name):`. */
 const formulaOf = (roll: RollEntry): string => (roll.raw ?? "").replace(/^d(?:\([^)]*\))?:\s*/, "");
 
@@ -245,18 +277,25 @@ export function foldHealth(
       !!seg.action.actor &&
       (seg.rolls ?? []).some((r) => isHealing(r.label)) &&
       !(seg.rolls ?? []).some((r) => /damage|attack/i.test(r.label ?? ""));
-    const target =
-      seg.type === "action-group"
-        ? (targetOf(seg.action.text) ?? (healsSelf ? seg.action.actor : undefined))
-        : undefined;
-    const targetKey = target ? keyOf(target) : undefined;
-    let tagged = false;
+    // Several targets only when the whole isn't one creature (`Kobold, Elite`)
+    // and every part is (`Stenar A, Stenar B`).
+    const named = seg.type === "action-group" ? targetsOf(seg.action.text) : undefined;
+    const targets = named
+      ? named.parts.length > 1 && !healthOf(named.whole) && named.parts.every((p) => healthOf(p))
+        ? named.parts
+        : [named.whole]
+      : seg.type === "action-group" && healsSelf && seg.action.actor
+        ? [seg.action.actor]
+        : [];
+    const target = targets[0];
+    const targetKeys = targets.map(keyOf);
+    const tagged = new Set<string>();
 
     for (const tag of tags) {
       const ch = hpChange(tag);
       if (!ch) continue;
       const key = keyOf(ch.name);
-      if (key === targetKey) tagged = true;
+      if (targetKeys.includes(key)) tagged.add(key);
       const was = state.get(key) ?? (ch.max != null || ch.set != null ? undefined : healthOf(ch.name));
       const max = ch.max ?? was?.max ?? ch.set;
       if (max == null) continue;
@@ -281,36 +320,38 @@ export function foldHealth(
     if (seg.type === "action-group" && target) {
       const rolls = seg.rolls ?? [];
       const attack = rolls.find((r) => isAttack(r.label, formulaOf(r)));
-      const ac = acOf(target);
-      const judged = attack
-        ? attack.result?.trim() || checkResult(againstAc(formulaOf(attack)), ac != null ? { vars: { AC: ac } } : {})
-        : null;
-      const hit = judged ? /^hit$/i.test(judged) : undefined;
-      const damage =
-        hit === false
-          ? 0
-          : rolls.filter((r) => /damage/i.test(r.label ?? "")).reduce((sum, r) => sum + (rollTotal(r) ?? 0), 0);
+      const damages = rolls.filter((r) => /damage/i.test(r.label ?? ""));
+      const rolled = damages.reduce((sum, r) => sum + (damageOf(r) ?? 0), 0);
       // A healing roll gives its target hit points back, up to their max.
       const healed = rolls.filter((r) => isHealing(r.label)).reduce((sum, r) => sum + (rollTotal(r) ?? 0), 0);
-      if (attack || damage > 0 || healed > 0) {
-        const before = healthOf(target);
+      targets.forEach((who, n) => {
+        const ac = acOf(who);
+        const judged = attack
+          ? attack.result?.trim() || checkResult(againstAc(formulaOf(attack)), ac != null ? { vars: { AC: ac } } : {})
+          : null;
+        const hit = judged ? /^hit$/i.test(judged) : undefined;
+        // With no attack, the target's own save (`d: Stenar A · CON save | … -> Success`)
+        // decides: half the damage on a success, all of it on a failure.
+        const save = attack ? undefined : rolls.find((r) => saveBy(r) != null && keyOf(saveBy(r)!) === keyOf(who));
+        const saved = save ? /success|pass/i.test(save.result ?? "") : false;
+        const damage = hit === false ? 0 : saved ? Math.floor(rolled / 2) : rolled;
+        if (!attack && damage <= 0 && healed <= 0) return;
+        const before = healthOf(who);
         const wasted = healed > 0 && before?.life?.state === "dead";
-        if (before && !tagged && (damage > 0 || healed > 0)) {
-          state.set(
-            keyOf(target),
-            heal(hurt(target, before, damage, !!attack && hit !== false && isCrit(attack)), healed)
-          );
+        if (before && !tagged.has(keyOf(who)) && (damage > 0 || healed > 0)) {
+          state.set(keyOf(who), heal(hurt(who, before, damage, !!attack && hit !== false && isCrit(attack)), healed));
         }
-        const after = state.get(keyOf(target));
+        if (n > 0) return;
+        const after = state.get(keyOf(who));
         hits.set(seg.sourceIndex, {
-          target,
+          target: who,
           ...(hit != null ? { hit } : {}),
           damage,
           ...(healed > 0 && !wasted ? { healed } : {}),
           ...(wasted ? { wasted: true } : {}),
           ...(after ? { health: { ...after } } : {}),
         });
-      }
+      });
     }
 
     history.push({

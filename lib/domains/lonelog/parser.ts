@@ -52,6 +52,16 @@ export function parseLonelog(body: string): LonelogEntry[] {
     }
 
     openParagraph = entry.type === "narrative";
+    if (entry.type === "action") {
+      // State tags written on the action line (`@(Jacqui) Sanctuary → Jacqui
+      // [Jacqui/1st-Circle Slot-1] [PC:Jacqui|+sanctuary]`) are what it did, as
+      // they would be on an `=>` line after it: they follow it as a tags-only
+      // consequence, so every fold (HP, conditions, resources, foes) reads them.
+      const { action, consequence } = liftStateTags(entry);
+      entries.push(action);
+      if (consequence) entries.push(consequence);
+      continue;
+    }
     entries.push(entry);
   }
 
@@ -280,6 +290,27 @@ function parseLine(line: string): LonelogEntry | null {
 
   // Fallback: narrative prose
   return { type: "narrative", text: line };
+}
+
+/** The state tags of an action line (all but its map tags), off its text. */
+function liftStateTags(entry: Extract<LonelogEntry, { type: "action" }>): {
+  action: LonelogEntry;
+  consequence?: LonelogEntry;
+} {
+  const isMap = (t: PersistentTag) => t.kind === "move" || t.kind === "position";
+  // Only bracketed tags, not the action's own `[[links]]`.
+  const bare = entry.text.replace(/\[\[[^\]\n]*\]\]/g, (m) => " ".repeat(m.length));
+  if (!/\[[^[\]]+\]/.test(bare)) return { action: entry };
+  const tags = extractTags(entry.text).filter((t) => !isMap(t));
+  if (tags.length === 0) return { action: entry };
+  const text = stripTags(entry.text).trim();
+  const written = [...bare.matchAll(/\[[^[\]]+\]/g)]
+    .map((m) => entry.text.slice(m.index, m.index + m[0].length))
+    .join(" ");
+  return {
+    action: { ...entry, text },
+    consequence: { type: "consequence", text: written, tags, conclusion: "" },
+  };
 }
 
 /** Lift map tags (`[Mv: E3]`, `[Pos: …]`) off an action line's text. */
