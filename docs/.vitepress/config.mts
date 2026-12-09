@@ -47,7 +47,10 @@ export default withMermaid(
         },
         {
           text: "Dungeon Master",
-          items: [{ text: "Initiative Tracker", link: "/dungeon-master/initiative-tracker" }],
+          items: [
+            { text: "Initiative Tracker", link: "/dungeon-master/initiative-tracker" },
+            { text: "Single Combat", link: "/dungeon-master/single-combat" },
+          ],
         },
         {
           text: "Concepts",

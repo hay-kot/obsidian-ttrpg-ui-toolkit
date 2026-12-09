@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, useContext } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useContext } from "react";
 import { createPortal } from "react-dom";
 import { CardStack as CardStackData, SessionFeatureCard } from "../../domains/session-log/card-types";
 import { SessionConsumableState } from "../../domains/session-log/consumable-state";
@@ -31,6 +31,13 @@ import type { HeaderMap } from "../../domains/session-log";
 import type { CombatClock } from "../../domains/session-log/turns";
 import type { ConditionEffects } from "../../domains/session-log/roll-advice";
 import type { Health } from "../../domains/session-log/health";
+import {
+  contestNextTurn,
+  contestResultLine,
+  contestTally,
+  sameContestant,
+  type ContestFight,
+} from "../../domains/session-log/single-combat";
 
 /** A move about to be made, read against the movement rules. */
 export interface MovePreview {
@@ -91,6 +98,12 @@ interface SessionActionsPanelProps {
     crowding?: (actor: string, routes?: string[]) => string[];
     /** The fight's XP: its foes and what each is worth, and the party members who fought it. */
     xp?: { foes: Array<{ name: string; xp?: number }>; party: string[] };
+    /** A single combat (`[COMBAT: duel]`): its tally, whose answer is due, how it ended. */
+    contest?: ContestFight;
+    /** A contestant's Initiative modifier, for the round's re-roll. */
+    initiativeOf?: (name: string) => number | undefined;
+    /** Whether a name is a party member's — the result line tags them `[PC:…]`. */
+    isPc?: (name: string) => boolean;
   };
   /** The fight as it stands (who's marked, who's a foe) — for an attack's riders. */
   fight?: {
@@ -479,6 +492,24 @@ export function SessionActionsPanel({
   // the next one (`T3`). Each creature's slot in it is their ROUND: Next Round
   // names whose it is (`R(Talon)`), the next in initiative picked already,
   // anyone else a choice.
+  // A single combat rolls everyone's initiative again each round: rolled once as Next Turn
+  // opens, so its preview and what it writes agree (and the GM can still edit it after).
+  const contest = combat?.contest;
+  const contestTurn = useMemo(
+    () =>
+      contest && activeCard?.kind === "next-turn"
+        ? contestNextTurn(contest, (n) => combat?.initiativeOf?.(n))
+        : undefined,
+    // Rolled again only for a new card or a new round.
+    [activeCard, contest?.start, contest?.round]
+  );
+  /** A card of the defender's that answers the bad miss just made: one of their attacks. */
+  const answers = (card: SessionFeatureCard) =>
+    !!contest?.answer && card.bucket === "attack" && sameContestant(card.actor, contest.answer.by);
+  /** What the contest calls for from a card now: the defender's answer, or the end once it's won. */
+  const callOf = (card: SessionFeatureCard): string | undefined =>
+    contest?.outcome && card.kind === "end-combat" ? "End" : answers(card) ? "Answer" : undefined;
+
   const fightCard = (card: SessionFeatureCard): { card: SessionFeatureCard; initial?: Record<string, string> } => {
     // The fight's end: its marker, then how it ended — the aftermath.
     // The fight's XP, every foe's worth added up and shared out evenly among
@@ -499,13 +530,21 @@ export function SessionActionsPanel({
       return {
         card: {
           ...card,
-          logTemplate: `[/COMBAT]\n=> {{how_it_ended?}}${award}`,
+          // A contest that's been won says how, the loser's 0 HP tagged; the GM saves it.
+          logTemplate:
+            contest?.outcome != null
+              ? `[/COMBAT]\n${contestResultLine(contest, combat?.isPc)}${award}`
+              : `[/COMBAT]\n=> {{how_it_ended?}}${award}`,
           ...(summary ? { summary } : {}),
           ...(total > 0 ? { xpWorth: total } : {}),
         },
       };
     }
     if (card.kind === "next-turn") {
+      if (contest && contestTurn) {
+        const summary = `Start the next round of the ${contest.rules.noun}: everyone's initiative is rolled again (edit the rolls after, if they were rolled at the table).`;
+        return { card: { ...card, logTemplate: contestTurn, summary } };
+      }
       return { card: { ...card, logTemplate: `T${(combat?.clock.round ?? 0) + 1}` } };
     }
     if (card.kind === "next-round") {
@@ -519,6 +558,8 @@ export function SessionActionsPanel({
         ...(options[0] ? { initial: { round: options[0] } } : {}),
       };
     }
+    // The defender's answer to a bad miss: aimed back at who missed.
+    if (answers(card) && contest?.answer) return { card, initial: { target: contest.answer.against } };
     // An opportunity attack is one melee attack — the creature's own (a
     // weapon, a statblock's `reach` attack) — answering the move just made:
     // aimed at the mover when the log's last entry provoked it.
@@ -649,6 +690,38 @@ export function SessionActionsPanel({
     setSaid(`${name === GM ? "GM" : name} acts`);
     stepDir.current = 0;
   };
+  // A single combat turns the drawer to whoever it calls on: the defender when a bad miss gives
+  // them their answer, the GM (who holds End Combat) once it's won. Once each, so the GM can
+  // still pick someone else.
+  const contestCall = contest?.outcome
+    ? `end:${contest.start}`
+    : contest?.answer
+      ? `answer:${contest.start}:${contest.notes.size}:${contest.answer.by}`
+      : undefined;
+  const calledFor = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!contestCall || calledFor.current === contestCall) return;
+    calledFor.current = contestCall;
+    if (contest?.outcome) {
+      pickActor(GM);
+      return;
+    }
+    const by = contest?.answer?.by;
+    if (!by) return;
+    for (const s of sides) {
+      const name = s.actors.find(
+        (n) => n !== GM && n !== PARTY && sameContestant(s.stacksFor(n)[0]?.cards[0]?.actor ?? n, by)
+      );
+      if (!name) continue;
+      drawer?.expand();
+      setSideId(s.id);
+      setPicked((p) => ({ ...p, [s.id]: name }));
+      setReadCard(null);
+      setActiveCard(null);
+      setSaid(`${name} may answer`);
+      return;
+    }
+  }, [contestCall]);
   // The previous or next actor on this side, the GM first where the side holds it: a step never
   // crosses to the other side.
   const stepOrder = [
@@ -698,6 +771,7 @@ export function SessionActionsPanel({
       onPick={pickActor}
       hudOf={(n) => hudOf?.(n)}
       hpOf={(log) => defense?.health(log)}
+      {...(contest ? { tallyOf: (log: string) => contestTally(contest, log) } : {})}
       order={combat?.clock.next ?? []}
       radioName={radioName}
       {...(onMakePortrait ? { onStudio: onMakePortrait } : {})}
@@ -804,6 +878,7 @@ export function SessionActionsPanel({
           {...(turnNode && !inMargin ? { tail: turnNode } : {})}
           {...(drawer?.tools && !inMargin ? { end: drawer.tools } : {})}
           playingId={activeCard?.id ?? readCard?.id}
+          {...(contest ? { callOf } : {})}
           resources={resourcesNow}
           {...(iconFor ? { iconFor } : {})}
           {...(onMakeIcon ? { onMakeIcon } : {})}

@@ -1,5 +1,6 @@
 /** Lonelog/Partylog Parser — tokenizes session notation into structured entries */
 
+import { parseCombatOpening } from "./combat-contest";
 import type { PersistentTag, LonelogEntry, DialOpTag, FoeTag, ListOpTag } from "./types";
 import { extractTags, stripTags } from "./tag-extractor";
 import { parseRollField } from "./dice-expression";
@@ -113,10 +114,10 @@ function parseLine(line: string): LonelogEntry | null {
     return { type: "scene", number: scene.number, context: scene.context };
   }
 
-  // Combat markers: [COMBAT] / [/COMBAT]
-  const combatOpen = line.match(/^\[COMBAT(?::\s*(.+))?\]$/);
-  if (combatOpen)
-    return { type: "combat_marker", state: "open", ...(combatOpen[1] ? { map: combatOpen[1].trim() } : {}) };
+  // Combat markers: [COMBAT] / [/COMBAT] — with a map (`[COMBAT: Clearing]`),
+  // a single combat (`[COMBAT: duel to 3 hits]`), or both (`[COMBAT: joust | [[Lists]]]`).
+  const combatOpen = line.match(/^\[COMBAT(?::\s*(.*))?\]$/);
+  if (combatOpen) return { type: "combat_marker", state: "open", ...parseCombatOpening(combatOpen[1] ?? "") };
   if (line === "[/COMBAT]") return { type: "combat_marker", state: "close" };
 
   // Travel markers: [TRAVEL: [[Map]] (1,0)] / [/TRAVEL: arrive … | 92 mi | outcome …]

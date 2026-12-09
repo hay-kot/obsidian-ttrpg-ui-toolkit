@@ -154,7 +154,9 @@ function hpChange(
   // Stabilized: `[PC:Jacqui|+stable]`, `[F:Kobold, Elite|+stable]`.
   const marks = tag.kind === "pc" ? tag.changes : tag.kind === "foe" ? tag.tags : [];
   if ((tag.kind === "pc" || tag.kind === "foe") && marks.some((c) => /^\+\s*stable$/i.test(c.trim()))) {
-    return { name: tag.name, stable: true };
+    // Set down and stable at once — a single combat's loser: `[F:Sir Brannoc|HP 0|+stable]`.
+    const zero = tag.kind === "foe" ? tag.hp?.set === 0 : tag.changes.some((c) => /^HP\s*0$/i.test(c.trim()));
+    return { name: tag.name, stable: true, ...(zero ? { set: 0 } : {}) };
   }
   if (tag.kind === "foe" && tag.hp) return { name: tag.name, ...tag.hp };
   if (tag.kind !== "pc") return null;
@@ -304,6 +306,9 @@ export function foldHealth(
         const was = state.get(key) ?? healthOf(ch.name);
         if (was?.life?.state === "dying")
           state.set(key, { ...was, life: { state: "stable", successes: 0, failures: 0 } });
+        // Dropped to 0 and stable together: unconscious, not dying (nor a monster's death).
+        else if (was && ch.set === 0 && was.life?.state !== "dead")
+          state.set(key, { current: 0, max: was.max, life: { state: "stable", successes: 0, failures: 0 } });
         continue;
       }
       const base: Health =

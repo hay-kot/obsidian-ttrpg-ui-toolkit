@@ -254,6 +254,25 @@ describe("a critical hit, and being stabilized", () => {
     expect(fold([...down, ...crit("d20+5=24")]).now("Talon")?.life?.failures).toBe(1);
   });
 
+  it("drops a single combat's loser to 0 HP, stable — not dying, nor dead", () => {
+    const fold = (lines: string[]) =>
+      foldHealth(
+        segments(lines),
+        start,
+        () => undefined,
+        (n) => n === "Talon"
+      );
+    expect(fold(["[/COMBAT]", "=> Brannoc wins the duel. [PC:Talon|HP 0|+stable]"]).now("Talon")).toEqual({
+      current: 0,
+      max: 10,
+      life: { state: "stable", successes: 0, failures: 0 },
+    });
+    expect(
+      fold(["[/COMBAT]", "=> Talon wins the duel. [F:[[Kobold, Elite]]|HP 0|+stable]"]).now("Kobold, Elite")?.life
+        ?.state
+    ).toBe("stable");
+  });
+
   it("stops a dying PC's death saves once stabilized", () => {
     const h = fold([...down, "@(Kowyn) Stabilizes Talon", "d: Medicine | d20+2=14 vs DC 10", "=> [PC:Talon|+stable]"]);
     expect(h.now("Talon")).toEqual({ current: 0, max: 10, life: { state: "stable", successes: 0, failures: 0 } });

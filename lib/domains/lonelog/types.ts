@@ -162,6 +162,27 @@ export interface CombatMarkerEntry {
   state: "open" | "close";
   /** The battle map the fight is on — `[COMBAT: [[Kobold Ambush]]]`. */
   map?: string;
+  /** A single combat it is played as — `[COMBAT: duel to 3 hits]` (see combat-contest.ts). */
+  contest?: CombatContest;
+}
+
+/** The kinds of single combat Book of Blades plays (`[COMBAT: joust]`). */
+export type ContestKind = "single" | "duel" | "ranged-duel" | "wrestling" | "joust" | "trial";
+
+/**
+ * A single combat as its `[COMBAT: …]` marker writes it: the contest and the
+ * terms written after it. What isn't written is left to the contest's rules.
+ */
+export interface CombatContest {
+  kind: ContestKind;
+  /** The marker's words for it, as written (`duel to 3 hits`). */
+  text: string;
+  /** `to N hits` — the hits that win (`to first blood`: 1). */
+  hits?: number;
+  /** `N rounds` / `N passes` — the set number of rounds; null for `no limit`. */
+  rounds?: number | null;
+  /** `lethal` — the loser isn't set to 0 HP, stable. */
+  lethal?: boolean;
 }
 
 /**

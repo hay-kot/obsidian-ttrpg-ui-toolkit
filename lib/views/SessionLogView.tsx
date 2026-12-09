@@ -33,6 +33,7 @@ import { statusCard } from "lib/domains/session-log/spellcasting";
 import { foldHealth, withTargetAc, withTargetHealth, type Health } from "lib/domains/session-log/health";
 import type { MapChoice, MapTools } from "lib/domains/battlemap/map-tools";
 import { combatOpen, squareNow } from "lib/domains/battlemap/movement";
+import { currentContest, foldContests } from "lib/domains/session-log/single-combat";
 import { measureMapImage, resolveMapImage } from "lib/domains/battlemap/render-map-block";
 import { drawHexMap } from "lib/components/hexmap/draw-hex-map";
 import { TravelFullscreen, TravelMinimap } from "lib/components/hexmap/travel-pane";
@@ -3280,15 +3281,29 @@ function SessionLogRoot({
       seen.add(k);
       return true;
     });
+    // A single combat (`[COMBAT: duel]`): its tally, the defender's answer, how it ended.
+    const contest = currentContest(segments, {
+      acOf: (n) => defenseOf(n).ac,
+      conOf: (n) => saveModifier(n, "CON"),
+    });
+    // A contest fought off the map still awards its XP, lethal or not: its contestants are who fought.
+    const fought = fighters.length > 0 ? fighters : (contest?.contestants.map((c) => c.name) ?? []);
     const xp = {
-      foes: fighters.filter((n) => !partyName(n)).map((n) => ({ name: shown(n), xp: xpOf(n) })),
-      party: fighters.flatMap((n) => {
+      foes: fought.filter((n) => !partyName(n)).map((n) => ({ name: shown(n), xp: xpOf(n) })),
+      party: fought.flatMap((n) => {
         const pc = partyName(n);
         return pc && health.now(pc)?.life?.state !== "dead" ? [pc] : [];
       }),
     };
-    return { ...combat, moveAhead, provokedFor, distanceTo, crowding, xp };
-  }, [combat, battles, battleMaps, segments, moveRules, moveChecks, partyName, xpOf, health]);
+    const contestBits = contest
+      ? {
+          contest,
+          initiativeOf: (n: string) => saveModifier(n, "Initiative"),
+          isPc: (n: string) => !!partyName(n),
+        }
+      : {};
+    return { ...combat, moveAhead, provokedFor, distanceTo, crowding, xp, ...contestBits };
+  }, [combat, battles, battleMaps, segments, moveRules, moveChecks, partyName, xpOf, health, defenseOf, saveModifier]);
   // What each ended fight was worth — for the XP its ending line hands out.
   const fightWorth = React.useCallback(
     (id: number) => {
@@ -3306,6 +3321,14 @@ function SessionLogRoot({
           seen.add(k);
           total += xpOf(p.name) ?? 0;
         }
+        return total > 0 ? total : undefined;
+      }
+      // A contest fought off the map: its contestants' worth (a nonlethal one awards it too).
+      for (const c of foldContests(segments)) {
+        if (c.end == null) continue;
+        const at = segments.findIndex((s) => s.sourceIndex === c.end);
+        if (segments[at + 1]?.sourceIndex !== id && c.end !== id) continue;
+        const total = c.contestants.reduce((n, x) => n + (partyName(x.name) ? 0 : (xpOf(x.name) ?? 0)), 0);
         return total > 0 ? total : undefined;
       }
       return undefined;

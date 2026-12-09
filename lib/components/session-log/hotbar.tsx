@@ -50,6 +50,8 @@ interface HotbarProps {
   end?: React.ReactNode;
   /** The card being played (its form open): its tile stays lit. */
   playingId?: string | undefined;
+  /** What the fight calls for from a card now, by its id (`Answer`, `End`). */
+  callOf?: (card: SessionFeatureCard) => string | undefined;
 }
 
 /** A card's tab, by where it comes from — BG3's Common · class · Items · Passives. */
@@ -175,6 +177,7 @@ function Tile({
   depleted,
   group,
   playing,
+  call,
   onPlay,
   onMenu,
 }: {
@@ -188,6 +191,8 @@ function Tile({
   depleted: boolean;
   /** Its card's form is open. */
   playing?: boolean;
+  /** What the fight calls for from it now (`Answer`, `End`): it glows, the word on it. */
+  call?: string | undefined;
   onPlay: () => void;
   onMenu?: (e: React.MouseEvent) => void;
 }) {
@@ -197,9 +202,9 @@ function Tile({
   return (
     <button
       type="button"
-      className={`rpg-hotbar-tile is-${kind} from-${source}${image ? " has-art" : ""}${depleted ? " is-depleted" : ""}${card.toggle ? ` is-toggle${card.on ? " is-on" : ""}` : ""}${changed ? " is-changed" : ""}${playing ? " is-playing" : ""}`}
+      className={`rpg-hotbar-tile is-${kind} from-${source}${image ? " has-art" : ""}${depleted ? " is-depleted" : ""}${card.toggle ? ` is-toggle${card.on ? " is-on" : ""}` : ""}${changed ? " is-changed" : ""}${playing ? " is-playing" : ""}${call ? " is-called" : ""}`}
       aria-pressed={playing || undefined}
-      aria-label={`${card.name} — ${KIND_LABEL[kind]}${from ? ` · ${from}` : ""}${card.toggle ? ` · ${card.on ? "on" : "off"}` : ""}${what ? `\n${what}` : ""}${changed ? `\nChanged by ${changed}` : ""}`}
+      aria-label={`${call ? `${call}: ` : ""}${card.name} — ${KIND_LABEL[kind]}${from ? ` · ${from}` : ""}${card.toggle ? ` · ${card.on ? "on" : "off"}` : ""}${what ? `\n${what}` : ""}${changed ? `\nChanged by ${changed}` : ""}`}
       data-tooltip-position="top"
       disabled={depleted}
       onClick={onPlay}
@@ -225,6 +230,11 @@ function Tile({
         );
       })()}
       {changed && <span className="rpg-hotbar-tile-changed" aria-hidden="true" />}
+      {call && (
+        <span className="rpg-hotbar-tile-call" aria-hidden="true">
+          {call}
+        </span>
+      )}
       {card.cast && <span className="rpg-hotbar-tile-circle">{ROMAN[card.cast.circle] ?? card.cast.circle}</span>}
       {card.maxUses != null && <span className="rpg-hotbar-tile-uses">{card.maxUses}</span>}
     </button>
@@ -244,6 +254,7 @@ export function Hotbar({
   tail,
   end,
   playingId,
+  callOf,
 }: HotbarProps) {
   const [tab, setTab] = useState("All");
   // A tile's menu: make its icon in the image studio.
@@ -432,6 +443,7 @@ export function Hotbar({
                     depleted={!isAvailable(consumableState, card)}
                     group={stack.label}
                     playing={card.id === playingId}
+                    call={callOf?.(card)}
                     onPlay={() => onPlay(card)}
                   />
                 ))}

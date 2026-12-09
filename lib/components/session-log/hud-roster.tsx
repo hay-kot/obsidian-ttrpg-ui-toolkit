@@ -8,6 +8,7 @@
 import * as React from "react";
 import type { Health } from "../../domains/session-log/health";
 import type { HudInfo } from "../../domains/session-log/hud";
+import type { ContestTally } from "../../domains/session-log/single-combat";
 import { CardFrame } from "../card-frame/CardFrame";
 import { LucideIcon } from "./lucide-icon";
 
@@ -37,6 +38,8 @@ interface HudRosterProps {
   onPick: (name: string) => void;
   hudOf: (name: string) => HudInfo | undefined;
   hpOf: (log: string) => Health | undefined;
+  /** In a single combat: a contestant's tally, shown where the hit points would be. */
+  tallyOf?: (log: string) => ContestTally | undefined;
   /** In a fight: the order from whoever is up next, as the log writes the names. */
   order: string[];
   radioName: string;
@@ -82,6 +85,7 @@ export function HudRoster({
   onPick,
   hudOf,
   hpOf,
+  tallyOf,
   order,
   radioName,
   onStudio,
@@ -166,7 +170,8 @@ export function HudRoster({
         ))}
         {shown.map((a, i) => {
           const info = hudOf(a.name);
-          const hp = hpOf(a.log ?? a.name);
+          const tally = tallyOf?.(a.log ?? a.name);
+          const hp = tally ? undefined : hpOf(a.log ?? a.name);
           const next = a.name === nextName;
           const down = !!hp && hp.max > 0 && hp.current <= 0;
           const pct = hp && hp.max > 0 ? Math.max(0, Math.min(100, (hp.current / hp.max) * 100)) : undefined;
@@ -182,8 +187,14 @@ export function HudRoster({
                 aria-pressed={a.name === active}
                 tabIndex={a.name === focusName ? 0 : -1}
                 {...(a.name === focusName ? { "data-autofocus": "" } : {})}
-                title={hp ? `${a.name}: ${hp.current}/${hp.max} hit points` : a.name}
-                aria-label={`${a.name}${hp ? `, ${hp.current} of ${hp.max} hit points` : ""}${next ? ", up next" : ""}`}
+                title={
+                  tally
+                    ? `${a.name}: ${tallySaid(tally)}`
+                    : hp
+                      ? `${a.name}: ${hp.current}/${hp.max} hit points`
+                      : a.name
+                }
+                aria-label={`${a.name}${tally ? `, ${tallySaid(tally)}` : hp ? `, ${hp.current} of ${hp.max} hit points` : ""}${next ? ", up next" : ""}`}
                 onClick={() => onPick(a.name)}
               >
                 <span className="hud-face-frame">
@@ -197,6 +208,7 @@ export function HudRoster({
                 <span className="hud-face-name" title={a.name}>
                   {foe ? a.name : shortName(a.name, shown)}
                 </span>
+                {tally && <TallyBadge tally={tally} />}
                 {hp && (
                   <span className="hud-face-hp">
                     <span className="hud-hpbar" aria-hidden="true">
@@ -225,6 +237,34 @@ export function HudRoster({
         </button>
       )}
     </aside>
+  );
+}
+
+/** A tally as said: `2 of 3 hits`, `4 points`, and `pinned`. */
+function tallySaid(t: ContestTally): string {
+  const n = t.target != null ? `${t.points} of ${t.target} hits` : `${t.points} point${t.points === 1 ? "" : "s"}`;
+  return t.pinned ? `${n}, pinned` : n;
+}
+
+/** Where the hit points would be: pips toward the hits that win, else the points; a chip when pinned. */
+function TallyBadge({ tally }: { tally: ContestTally }) {
+  return (
+    <span className={`hud-face-hp hud-face-tally${tally.pinned ? " is-pinned" : ""}`}>
+      {tally.target != null && tally.target <= 7 ? (
+        <span className="hud-tally-pips" aria-hidden="true">
+          {Array.from({ length: tally.target }, (_, i) => (
+            <span key={i} className={i < tally.points ? "is-on" : ""} />
+          ))}
+        </span>
+      ) : (
+        <small className="hud-tally-points">
+          {tally.target != null
+            ? `${tally.points}/${tally.target}`
+            : `${tally.points} pt${tally.points === 1 ? "" : "s"}`}
+        </small>
+      )}
+      {tally.pinned && <small className="hud-tally-pinned">pinned</small>}
+    </span>
   );
 }
 
