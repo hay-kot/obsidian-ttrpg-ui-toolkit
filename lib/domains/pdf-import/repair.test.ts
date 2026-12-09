@@ -133,4 +133,53 @@ describe("repair", () => {
       expect.objectContaining({ kind: "widened", from: "5-8", to: "5-9", text: expect.stringContaining("no row 9") }),
     ]);
   });
+  it("folds a short table whose wrapped lines outnumber its rows, when the numbers run 1..N", () => {
+    const t = table([
+      ["d4", "Rumor"],
+      ["1", "The miller's daughter"],
+      ["", "has been seen walking"],
+      ["", "the old road at night."],
+      ["2", "A merchant sells"],
+      ["", "maps that lead nowhere."],
+      ["3", "The well water"],
+      ["", "tastes of copper"],
+      ["", "since the storm."],
+      ["4", "Wolves were heard"],
+      ["", "inside the walls."],
+    ]);
+    const report = repairTables([t]);
+    expect(t.rows.slice(1)).toEqual([
+      ["1", "The miller's daughter has been seen walking the old road at night."],
+      ["2", "A merchant sells maps that lead nowhere."],
+      ["3", "The well water tastes of copper since the storm."],
+      ["4", "Wolves were heard inside the walls."],
+    ]);
+    expect(report.folded).toBe(6);
+  });
+
+  it("leaves a short table with more lines than rows as it is when a line opens it or a number is missing", () => {
+    const opens = table([
+      ["d4", "Rumor"],
+      ["", "Before any row"],
+      ["1", "a"],
+      ["", "a, on"],
+      ["", "a, still on"],
+      ["2", "b"],
+      ["", "b, on"],
+      ["", "b, still on"],
+    ]);
+    const gap = table([
+      ["d4", "Rumor"],
+      ["1", "a"],
+      ["", "a, on"],
+      ["", "a, still on"],
+      ["3", "c"],
+      ["", "c, on"],
+      ["", "c, still on"],
+    ]);
+    const before = [opens.rows.map((r) => [...r]), gap.rows.map((r) => [...r])];
+    expect(repairTables([opens]).folded).toBe(0);
+    expect(repairTables([gap]).folded).toBe(0);
+    expect([opens.rows, gap.rows]).toEqual(before);
+  });
 });

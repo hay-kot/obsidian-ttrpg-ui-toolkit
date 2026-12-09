@@ -114,9 +114,30 @@ function oneRowPiece(table: TableBlock): boolean {
   return true;
 }
 
+/**
+ * A short table with long cells: its wrapped lines may outnumber its rows, so it is not `numbered`,
+ * yet every line without a number follows a numbered row and the numbers run 1..N with no gap.
+ */
+function wrappedRuns(table: TableBlock): boolean {
+  const body = bodyOf(table);
+  let expect = 1;
+  let rows = 0;
+  for (const row of body) {
+    if (!row[0]?.trim()) {
+      if (!rows) return false;
+      continue;
+    }
+    const r = rollRange(row[0]);
+    if (!r || r[0] !== expect) return false;
+    expect = r[1] + 1;
+    rows++;
+  }
+  return rows >= 2;
+}
+
 /** Lines of a wrapped cell read as rows of their own (no number) go back into the row above. */
 function foldBlankRows(table: TableBlock): number {
-  if (!numbered(table)) return 0;
+  if (!numbered(table) && !wrappedRuns(table)) return 0;
   let folded = 0;
   const out: string[][] = [table.rows[0]];
   for (const row of table.rows.slice(1)) {
