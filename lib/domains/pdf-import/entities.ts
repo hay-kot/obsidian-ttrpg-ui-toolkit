@@ -171,12 +171,12 @@ const SPELL_HEAD: Array<[RegExp, (m: RegExpMatchArray) => SpellHead]> = [
     (m) => ({ circle: m[1], source: m[2], school: m[3], ritual: !!m[4] }),
   ],
   [/^(.+?)\s+cantrip\s*\(([A-Za-z]+)\)$/i, (m) => ({ source: m[1], school: m[2] })],
-  // 5e: "3rd-level evocation (ritual)", "Evocation cantrip"
+  // 5e: "3rd-level evocation (ritual)", "1st-level evocation (Druid, Sorcerer, Wizard)", "Evocation cantrip (Sorcerer, Wizard)"
   [
-    /^(\d+(?:st|nd|rd|th))[- ]level\s+([A-Za-z]+)\s*(\(ritual\))?$/i,
-    (m) => ({ circle: m[1], school: m[2], ritual: !!m[3] }),
+    /^(\d+(?:st|nd|rd|th))[- ]level\s+([A-Za-z]+)\s*(?:\((ritual)\))?\s*(?:\([^)]+\))?\s*(?:\((ritual)\))?$/i,
+    (m) => ({ circle: m[1], school: m[2], ritual: !!(m[3] || m[4]) }),
   ],
-  [/^([A-Za-z]+)\s+cantrip$/i, (m) => ({ school: m[1] })],
+  [/^([A-Za-z]+)\s+cantrip(?:\s*\([^)]+\))?$/i, (m) => ({ school: m[1] })],
 ];
 const SPELL_FACT = /^(Casting Time|Range|Components?|Duration)\s*:\s*(.+)$/i;
 
@@ -238,7 +238,7 @@ function spell(section: Section, env: EntityEnv): EntityOut | null {
 // ── Magic items ───────────────────────────────────────────────────────────
 
 const MAGIC_HEAD =
-  /^((?:Armor|Weapon|Wondrous Item|Potion|Ring|Rod|Staff|Wand|Scroll|Ammunition|Shield)s?\b(?:\s*\([^)]*\))?[^,]*),\s*(.*(?:Common|Uncommon|Rare|Legendary|Fabled|Artifact|Varies).*)$/i;
+  /^((?:Armor|Weapon|Wondrous Item|Potion|Ring|Rod|Staff|Wand|Scroll|Ammunition|Shield|Rune)s?\b(?:\s*\([^)]*\))?[^,]*),\s*(.*(?:Common|Uncommon|Rare|Legendary|Fabled|Artifact|Varies).*)$/i;
 const MAGIC_KIND: Array<[RegExp, string]> = [
   [/^armor/i, "armor"],
   [/^weapon/i, "weapon"],
@@ -249,19 +249,33 @@ const MAGIC_KIND: Array<[RegExp, string]> = [
   [/^scroll/i, "scroll"],
 ];
 
+function runeKind(transfers: string): string {
+  const t = transfers.toLowerCase();
+  if (/\bshields?\b/.test(t) && !/\bweapons?\b|\barmor\b/.test(t)) return "shield";
+  if (/\bweapons?\b/.test(t) && !/\barmor\b/.test(t)) return "weapon";
+  if (/\barmor\b/.test(t) && !/\bweapons?\b/.test(t)) return "armor";
+  if (/\bammunition\b/.test(t)) return "ammunition";
+  return "wondrous";
+}
+
 function magicItem(section: Section, env: EntityEnv): EntityOut | null {
-  const match = plain(section.blocks[0]).match(MAGIC_HEAD);
-  if (!match || plain(section.blocks[0]).length > 160) return null;
+  const headText = plain(section.blocks[0]);
+  const match = headText.match(MAGIC_HEAD);
+  if (!match || headText.length > 220) return null;
   const [, type, rest] = match;
-  const rarity = rest.match(/Very Rare|Uncommon|Common|Rare|Legendary|Fabled|Artifact|Rarity Varies/i)?.[0];
+  const isRune = /^runes?\b/i.test(type);
+  const rarity = rest.match(/Very Rare|Uncommon|Common|Rare|Legendary|Fabled|Artifact|Rarity Varies|Varies/i)?.[0];
   const cost = rest.match(/[\d,]+\s*(?:cp|sp|ep|gp|pp)(?:\s*\+[^()]*)?/i)?.[0].trim();
-  const attune = rest.match(/requires attunement([^)]*)/i);
-  const kind = MAGIC_KIND.find(([re]) => re.test(type))?.[1] ?? "wondrous";
-  const yaml = [`name: ${q(section.title)}`, `type: ${q(type)}`];
+  const attune = rest.match(/requires attunement([^;)]*)/i);
+  const transfers = rest.match(/transfers to\s+([^)]+)/i)?.[1]?.trim();
+  const kind = isRune ? runeKind(transfers ?? "") : (MAGIC_KIND.find(([re]) => re.test(type))?.[1] ?? "wondrous");
+  const displayName = isRune && !/\brune$/i.test(section.title) ? `${section.title} Rune` : section.title;
+  const yaml = [`name: ${q(displayName)}`, `type: ${q(type)}`];
   if (rarity) yaml.push(`rarity: ${rarity.replace(/\b\w/g, (c) => c.toUpperCase())}`);
   if (cost) yaml.push(`cost: ${q(cost)}`);
   yaml.push(`attunement: ${attune ? "true" : "false"}`);
   if (attune?.[1]?.trim()) yaml.push(`attunement_by: ${q(attune[1])}`);
+  if (transfers) yaml.push(`transfers_to: ${q(transfers)}`);
   yaml.push("applies_to:", `  kinds: [${kind}]`);
   const out = blank("magic item");
   const text = section.blocks.slice(1);
@@ -270,13 +284,20 @@ function magicItem(section: Section, env: EntityEnv): EntityOut | null {
     yaml.push(`image: ${q(`![[${picture}|384]]`)}`);
     out.portrait = picture;
   }
-  out.lines = fenced("item.magic", yaml, env.render(text, section.title));
+  const body = env.render(text, section.title);
+  if (transfers) body.unshift(`*${type}, ${rest.trim()}*`, "");
+  out.lines = fenced("item.magic", yaml, body);
   out.info = { type };
   out.fields = [cssclass("note-item")];
   if (section.children.length) {
-    // Variants and the like set under headings of their own stay with the item.
-    for (const child of section.children) out.lines.push(...env.inline(child, env.depth + 1));
-    out.consumed = true;
+    // Only non-entity subsections (variants, tables) belong to the item; sibling items or headings never do.
+    const ownChildren = section.children.every(
+      (c) => !MAGIC_HEAD.test(plain(c.blocks[0])) && !c.children.some((g) => MAGIC_HEAD.test(plain(g.blocks[0])))
+    );
+    if (ownChildren) {
+      for (const child of section.children) out.lines.push(...env.inline(child, env.depth + 1));
+      out.consumed = true;
+    }
   }
   return out;
 }
@@ -304,7 +325,7 @@ const STAT_KEYS: Array<[RegExp, string]> = [
 const FEATURE_GROUP: Array<[RegExp, string]> = [
   [/^bonus actions?$/i, "bonus"],
   [/^reactions?$/i, "reaction"],
-  [/^legendary actions?$/i, "legendary"],
+  [/^legendary actions?(?:\s*\(\d+\))?$/i, "legendary"],
   [/^actions?$/i, "action"],
   [/^traits?$/i, "trait"],
 ];
@@ -399,14 +420,22 @@ function creature(section: Section, env: EntityEnv): EntityOut | null {
         seenStats = true;
         continue;
       }
-      const challenge = text.match(/^Challenge\s+(\d+(?:\/\d+)?)/i);
+      const challenge = text.match(/^(?:Challenge|CR)\s+(\d+(?:\/\d+)?)/i);
       if (challenge) {
         cr = challenge[1];
         continue;
       }
+      if (/^PB\s+[+−–-]\d+$/i.test(text.trim())) continue;
       const stat = STAT_KEYS.map(([re, key]) => [text.match(re), key] as const).find(([m]) => m);
       if (stat?.[0]) {
-        stats.push([stat[1], stat[0][1]]);
+        let val = stat[0][1];
+        const sideCr = val.match(/\s+CR\s+(\d+(?:\/\d+)?)$/i);
+        if (sideCr) {
+          if (!cr) cr = sideCr[1];
+          val = val.slice(0, sideCr.index).trim();
+        }
+        val = val.replace(/\s+PB\s+[+−–-]\d+$/i, "").trim();
+        stats.push([stat[1], val]);
         seenStats = true;
         continue;
       }
@@ -573,7 +602,7 @@ const bareName = (text: string) =>
 function levelInText(section: Section): number | undefined {
   const text = section.blocks.slice(0, 2).map(plain).join(" ");
   const hit = text.match(
-    /\b(?:at|starting at|beginning at|when you reach|once you reach|upon reaching|by|starting when you choose this \w+ at)\s+(\d+)(?:st|nd|rd|th)[- ]level\b/i
+    /\b(?:at|starting at|beginning at|also at|when you reach|once you reach|upon reaching|by(?: the time you reach)?|when you (?:choose|join|adopt|take|swear)[^.,;]{0,45}\bat)\s+(\d+)(?:st|nd|rd|th)[- ]level\b/i
   );
   return hit ? Number(hit[1]) : undefined;
 }
@@ -746,24 +775,45 @@ function featuresFromLines(given: Section): Section {
   return { ...section, blocks: section.blocks.slice(0, first), children: [...children, ...section.children] };
 }
 
+const CLASS_NAMES =
+  /^(barbarian|bard|cleric|druid|fighter|mechanist|monk|paladin|ranger|rogue|sorcerer|theurge|vanguard|warlock|witch|wizard)$/i;
+const SUBCLASS_GROUP_TO_CLASS: Array<[RegExp, string]> = [
+  [/^primal paths?$/i, "Barbarian"],
+  [/^bard colleges?$/i, "Bard"],
+  [/^divine domains?$/i, "Cleric"],
+  [/^druid circles?$/i, "Druid"],
+  [/^martial archetypes?$/i, "Fighter"],
+  [/^monastic traditions?$/i, "Monk"],
+  [/^sacred oaths?$/i, "Paladin"],
+  [/^ranger archetypes?$/i, "Ranger"],
+  [/^roguish archetypes?$/i, "Rogue"],
+  [/^sorcerous origins?$/i, "Sorcerer"],
+  [/^otherworldly patrons?$/i, "Warlock"],
+  [/^arcane traditions?$/i, "Wizard"],
+];
+
 function subclass(given: Section, env: EntityEnv): EntityOut | null {
   const parent = env.trail[env.trail.length - 1] ?? "";
   const named = given.title.match(NAMED_SUBCLASS);
   const section = named ? featuresFromLines(given) : given;
-  // Under a "Subclasses" heading, a part none of whose features come at a level is something else the
-  // book set at the same size (Book of Blades puts its heritages, backgrounds and talents there).
+  // Under a "Subclasses" heading (directly, or under a class / 5e subclass-group heading like "Primal Path"),
+  // a part whose features come at stated levels is a subclass.
   const strict = section.children.filter((c) => LEVEL_NOTE.test(plain(c.blocks[0]))).length;
-  const underClass = /subclass(es)?$/i.test(parent) && (strict > 0 || leveledParts(section) >= 2);
+  const inSubclasses = env.trail.some((t) => /^subclass(es)?$/i.test(t.trim()));
+  const groupClass = SUBCLASS_GROUP_TO_CLASS.find(([re]) => re.test(parent.trim()))?.[1];
+  const underGroup = !!groupClass || (inSubclasses && CLASS_NAMES.test(parent.trim()));
+  const underClass = (/subclass(es)?$/i.test(parent) || underGroup) && (strict > 0 || leveledParts(section) >= 2);
   const leveled = section.children.filter((c) => LEVEL_NOTE.test(plain(c.blocks[0]))).length;
   const byName = !!named && (leveledParts(section) > 0 || section.children.some((c) => leveledParts(c) > 0));
   if (env.hint !== "subclass" && !byName && !underClass && !(leveled >= 2 && leveled >= section.children.length / 2))
     return null;
   if (!section.children.length) return null;
   const out = blank("subclass");
-  // Its class, for the note's name: "Barbarian Subclasses" above it, or its own "Sorcerer Subclass: Umbral".
+  // Its class, for the note's name: "Barbarian Subclasses" above it, a class or subclass-group heading in the trail, or "Sorcerer Subclass: Umbral".
   const own = named?.[1] ?? section.title.match(/^(.+?)\s+subclass\s*:/i)?.[1];
   const above = [...env.trail].reverse().find((t) => /^.+\s+subclass(es)?$/i.test(t.trim()));
-  const klassName = own ?? above?.trim().replace(/\s+subclass(es)?$/i, "");
+  const classInTrail = [...env.trail].reverse().find((t) => CLASS_NAMES.test(t.trim()));
+  const klassName = own ?? above?.trim().replace(/\s+subclass(es)?$/i, "") ?? classInTrail?.trim() ?? groupClass;
   if (klassName) out.info = { parent: klassName };
   out.lines = env.render(section.blocks, section.title);
   // A table's caption set as a heading ("Warlock Level Features") holds the features after it:

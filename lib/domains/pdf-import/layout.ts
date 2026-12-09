@@ -69,6 +69,17 @@ export function buildSegs(runs: TextRun[]): Seg[] {
         if (inside) row.splice(i, 1);
       }
     row.sort((a, b) => a.x - b.x);
+    // InDesign small-caps fonts (`*-SC800`) draw capitals at full size and small caps at ~80% size
+    // with mixed-case ToUnicode maps (`a` + `L` + `dricor`): recover real case from the two sizes.
+    const scMax = new Map<string, { min: number; max: number }>();
+    for (const r of row) {
+      if (!/-SC\d+$/i.test(r.font) || !/[A-Za-zÀ-ÿ]/.test(r.str)) continue;
+      const hit = scMax.get(r.font);
+      if (hit) {
+        hit.min = Math.min(hit.min, r.size);
+        hit.max = Math.max(hit.max, r.size);
+      } else scMax.set(r.font, { min: r.size, max: r.size });
+    }
     let cur: { seg: Seg; end: number; chars: Map<string, number>; sizes: Map<number, number> } | null = null;
     let space = false;
     let last: TextRun | null = null;
@@ -80,6 +91,14 @@ export function buildSegs(runs: TextRun[]): Seg[] {
       seg.size = [...cur.sizes.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? seg.size;
       seg.h = seg.size;
       seg.y = seg.base - seg.size;
+      // Single-size small-caps fonts whose ToUnicode map produces bogus mid-word capitals (`AbyssaL`, `CLeric`).
+      if (/-SC\d+$/i.test(seg.font)) {
+        for (const sp of seg.spans) {
+          sp.text = sp.text.replace(/\b[A-Za-zÀ-ÿ]{3,}\b/g, (w) =>
+            /[a-zà-ÿ][A-ZÀ-Ý]|^[A-ZÀ-Ý]{2}[a-zà-ÿ]/.test(w) ? w.charAt(0).toUpperCase() + w.slice(1).toLowerCase() : w
+          );
+        }
+      }
       // Trim the spaces a run may end or start with.
       const first = seg.spans[0];
       const lastSpan = seg.spans[seg.spans.length - 1];
@@ -91,7 +110,7 @@ export function buildSegs(runs: TextRun[]): Seg[] {
     };
     for (const run of row) {
       if (!run.str.trim()) {
-        space = true;
+        if (run.w > 0.05) space = true;
         continue;
       }
       // A word drawn twice in the same place is a faked bold.
@@ -112,7 +131,18 @@ export function buildSegs(runs: TextRun[]): Seg[] {
       const spans = cur.seg.spans;
       const prev = spans[spans.length - 1];
       let text = run.str;
-      const needsSpace = prev && !/\s$/.test(prev.text) && !/^\s/.test(text) && (space || gap > 0.18 * run.size);
+      const sc = scMax.get(run.font);
+      if (sc && sc.max > sc.min * 1.1) {
+        if (run.size >= sc.max * 0.92) {
+          if (text.trim().length <= 1) text = text.toUpperCase();
+        } else {
+          text = text.toLowerCase();
+        }
+      }
+      const scPair =
+        !!last && last.font === run.font && /-SC\d+$/i.test(run.font) && Math.abs(last.size - run.size) > 0.5;
+      const spaceThreshold = scPair && last ? 0.28 * Math.max(last.size, run.size) : 0.18 * run.size;
+      const needsSpace = prev && !/\s$/.test(prev.text) && !/^\s/.test(text) && (space || gap > spaceThreshold);
       if (needsSpace) text = " " + text;
       if (prev && prev.bold === run.bold && prev.italic === run.italic) prev.text += text;
       else spans.push({ text, bold: run.bold, italic: run.italic });
@@ -295,8 +325,25 @@ export function findGutters(segs: Seg[]): Gutter[] {
   return kept;
 }
 
+/** A box that holds a creature stat block (or its Actions continuation): never a table, even in two columns. */
+function isStatBox(lines: Line[]): boolean {
+  const texts = lines.map((l) => lineText(l).trim());
+  if (texts.some((t) => /\bArmor Class\s+\d/i.test(t)) && texts.some((t) => /\bHit Points\s+\d/i.test(t))) return true;
+  if (
+    /^(?:ACTIONS|BONUS ACTIONS|REACTIONS|LEGENDARY ACTIONS(?:\s*\(\d+\))?|LAIR ACTIONS)$/i.test(texts[0] ?? "") &&
+    texts.some((t) =>
+      /\b(?:Melee|Ranged)\s+(?:or\s+Ranged\s+)?(?:Weapon|Spell)\s+Attack:|Hit:\s*\d|saving throw|legendary actions?\b/i.test(
+        t
+      )
+    )
+  )
+    return true;
+  return false;
+}
+
 /** True when the lines read as a table's rows, not as prose set in two columns. */
 export function looksTabular(lines: Line[], width: number, hasHead: boolean): boolean {
+  if (isStatBox(lines)) return false;
   // A column of numbers counting up down the box's left edge: a table rolled on a die, however
   // long the text beside each number runs.
   // (Measured from the leftmost numbered line: a header may be set a little further out.)

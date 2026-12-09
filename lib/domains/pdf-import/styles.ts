@@ -45,6 +45,7 @@ function candidate(line: Line, bodySize: number, bodyFamily: string): boolean {
   const text = lineText(line);
   if (text.length > 90 || text.length < 2) return false;
   if (!/[A-Za-zÀ-ÿ]/.test(text)) return false;
+  if (/^(?:CR\s+\d+(?:\/\d+)?|PB\s+[+-]\d+)$/i.test(text.trim())) return false;
   if (line.barred) return true;
   if (line.font.startsWith("ocr")) {
     // A scan's sizes waver by a fifth from line to line: only a clearly bigger line, or a bold

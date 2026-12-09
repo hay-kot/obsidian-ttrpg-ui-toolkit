@@ -4,10 +4,67 @@
  */
 
 import { lineSpans, lineText, segText } from "./layout";
-import { FACT_LINE, opensEntity } from "./patterns";
+import { CREATURE_TYPE, FACT_LINE, opensEntity } from "./patterns";
 import { captionParts, titleCase } from "./structure";
 import { family, styleKey, type StyleBook } from "./styles";
 import type { Block, Box, Element, Line, Seg, Span } from "./types";
+
+const STAT_SECTION_HEAD = /^(?:ACTIONS|BONUS ACTIONS|REACTIONS|LEGENDARY ACTIONS(?:\s*\(\d+\))?|LAIR ACTIONS)$/i;
+const SCRIPT_FONT = /(?:FT(?:-|$)|(?:Elvish|Dwarvish|Celestial)SC(?:-|$))/i;
+
+/** A shaded box holding a creature stat block (full, or a continuation starting at Actions/Legendary Actions). */
+function statBlockKind(lines: Line[]): "full" | "cont" | null {
+  const texts = lines.map((l) => lineText(l).trim());
+  if (texts.some((t) => /^Armor Class\s+\d/i.test(t)) && texts.some((t) => /^Hit Points\s+\d/i.test(t))) return "full";
+  if (
+    STAT_SECTION_HEAD.test(texts[0] ?? "") &&
+    texts.some((t) =>
+      /\b(?:Melee|Ranged)\s+(?:or\s+Ranged\s+)?(?:Weapon|Spell)\s+Attack:|Hit:\s*\d|saving throw|legendary actions?\b/i.test(
+        t
+      )
+    )
+  )
+    return "cont";
+  return null;
+}
+
+/** Unpack a shaded stat-block box into normal heading/paragraph blocks so `creature()` recognises it. */
+function statBoxBlocks(box: Box, baseLevel: number, cont: boolean): Block[] {
+  const lines = box.lines;
+  if (!lines.length) return [];
+  const chars = new Map<string, number>();
+  for (const l of lines) {
+    const key = `${family(l.font)}|${Math.round(l.size * 2) / 2}`;
+    chars.set(key, (chars.get(key) ?? 0) + lineText(l).length);
+  }
+  const [fam, sizeText] = ([...chars.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "|9.5").split("|");
+  const size = Number(sizeText);
+  const gaps = new Map<number, number>();
+  for (let i = 1; i < lines.length; i++) {
+    const dy = Math.round((lines[i].base - lines[i - 1].base) * 2) / 2;
+    if (dy > 0.8 * size && dy < 2.2 * size) gaps.set(dy, (gaps.get(dy) ?? 0) + 1);
+  }
+  const leading = [...gaps.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? size * 1.25;
+  const inner: StyleBook = {
+    bodySize: size,
+    bodyFamily: fam,
+    leading,
+    ranks: [],
+    headingLevel: (l) => {
+      const text = lineText(l).trim();
+      if (STAT_SECTION_HEAD.test(text)) return Math.min(6, baseLevel + 1);
+      if (cont) return 0;
+      if (/^(?:CR\s+\d+(?:\/\d+)?|PB\s+[+-]\d+)$/i.test(text)) return 0;
+      if (FACT_LINE.test(text) || CREATURE_TYPE.test(text)) return 0;
+      if (l.cells.length <= 2 && text.length <= 70 && !/[.,;]$/.test(text) && l.size >= size * 1.15) return baseLevel;
+      return 0;
+    },
+  };
+  return toBlocks(
+    lines.map((line) => ({ kind: "line", line }) as Element),
+    { styles: inner }
+  );
+}
 
 const BULLET = /^\s*([•●▪■◦‣○❖✦♦◆➤▶·∙]|\d{1,2}[.)](?=\s))\s*/;
 const ENDS = /[.!?:;"”’)\]]$/;
@@ -692,6 +749,9 @@ export function toBlocks(elements: Element[], opts: BlockOptions): Block[] {
   let pendingImages: Block[] = [];
   let lastHeading: { line: Line; block: Extract<Block, { type: "heading" }> } | null = null;
   let lastParaLine: Line | null = null;
+  let afterDiamondHeading = false;
+  let lastProseHeadingLevel = 1;
+  let lastStatBlock: { startIdx: number; level: number; page: number } | null = null;
 
   const flushPara = () => {
     if (para) {
@@ -761,20 +821,49 @@ export function toBlocks(elements: Element[], opts: BlockOptions): Block[] {
         }
       } else {
         flush();
-        const inner = sideBlocks(box, styles);
-        const letters = inner.blocks.reduce(
-          (n, b) => n + (b.type === "para" ? plain(b.spans).length : b.type === "list" ? 40 : 40),
-          0
-        );
-        // A box with next to nothing in it is a form's field or a label on a diagram.
-        if (letters >= 40) out.push({ type: "side", title: inner.title, blocks: inner.blocks, page: box.page });
+        const statKind = statBlockKind(box.lines);
+        if (statKind === "full") {
+          const baseLevel = Math.min(5, lastProseHeadingLevel + 1);
+          const startIdx = out.length;
+          out.push(...statBoxBlocks(box, baseLevel, false));
+          lastStatBlock = { startIdx, level: baseLevel, page: box.page };
+        } else if (statKind === "cont") {
+          const baseLevel = lastStatBlock?.level ?? 2;
+          const contBlocks = statBoxBlocks(box, baseLevel, true);
+          if (lastStatBlock && box.page - lastStatBlock.page <= 2) {
+            let at = out.length;
+            for (let k = lastStatBlock.startIdx + 1; k < out.length; k++) {
+              const b = out[k];
+              if (b.type === "heading" && !STAT_SECTION_HEAD.test(b.text.trim())) {
+                at = k;
+                break;
+              }
+            }
+            out.splice(at, 0, ...contBlocks);
+          } else {
+            out.push(...contBlocks);
+          }
+        } else {
+          const inner = sideBlocks(box, styles);
+          const letters = inner.blocks.reduce(
+            (n, b) => n + (b.type === "para" ? plain(b.spans).length : b.type === "list" ? 40 : 40),
+            0
+          );
+          // A box with next to nothing in it is a form's field or a label on a diagram.
+          if (letters >= 40) out.push({ type: "side", title: inner.title, blocks: inner.blocks, page: box.page });
+        }
       }
       lastHeading = null;
       lastParaLine = null;
+      afterDiamondHeading = false;
       continue;
     }
 
     const line = el.line;
+    if (afterDiamondHeading) {
+      afterDiamondHeading = false;
+      if (SCRIPT_FONT.test(line.font)) continue;
+    }
     const prevLine = lines[i - 1];
     const nextLine = lines[i + 1];
     let level = opts.headings === false ? 0 : styles.headingLevel(line, prevLine, nextLine);
@@ -790,7 +879,12 @@ export function toBlocks(elements: Element[], opts: BlockOptions): Block[] {
     if (captioned && !level) level = 9;
     if (level) {
       flush();
-      const text = lineText(line);
+      const rawText = lineText(line);
+      // Decorative script glyph echoes set after `⟡` on headings (`Barricade ⟡ Barricade`, `Barbarian ⟡ r 0 < ll`).
+      const hasDiamond = rawText.includes("⟡");
+      const text = hasDiamond ? rawText.replace(/\s*⟡.*$/, "").trim() : rawText;
+      if (hasDiamond) afterDiamondHeading = /⟡\s*$/.test(rawText);
+      if (!text) continue;
       const key = styleKey(line);
       if (
         lastHeading &&
@@ -813,6 +907,7 @@ export function toBlocks(elements: Element[], opts: BlockOptions): Block[] {
         if (captioned) block.caption = true;
         out.push(block);
         lastHeading = { line, block };
+        if (!captioned) lastProseHeadingLevel = level;
       }
       continue;
     }

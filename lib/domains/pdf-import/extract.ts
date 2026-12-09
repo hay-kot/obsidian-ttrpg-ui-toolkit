@@ -402,13 +402,14 @@ export async function readPage(pdfjs: PdfJs, doc: PdfDoc, num: number, opts: Rea
     const size = Math.hypot(t[2], t[3]) || it.height || 0;
     if (size < 2) continue;
     const font = nameOf(it.fontName);
-    // Soft hyphens are dropped and the many hyphen characters made one, so `1st‑level` reads as it looks.
+    // Soft hyphens are dropped, broken period glyphs (U+FFFD) restored, and hyphen characters unified.
     const { fixes, guesses } = fixOf(it.fontName);
     const raw = guesses.size
       ? fixGlyphs(it.str as string, fixes, guesses, near(idx, -1), near(idx, 1))
       : fixGlyphs(it.str as string, fixes);
     const str = raw
       .replace(/\u00AD/g, "")
+      .replace(/\uFFFD/g, ".")
       .replace(/[\u2010\u2011]/g, "-")
       .replace(/-{2,}/g, "-");
     if (!str) continue;

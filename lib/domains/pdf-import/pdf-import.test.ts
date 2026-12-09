@@ -4,7 +4,7 @@ import { dieOf, emitBook, familyName, mender, spansToMd, wordsOf, yamlScalar, ty
 import { itemsFromTable } from "./entities";
 import { placer } from "./organise";
 import { fixGlyphs, fontName, glyphFixes, glyphText, isBold, isDecoration, isItalic, ligatureGuesses } from "./extract";
-import { layoutPage, findFurniture } from "./layout";
+import { buildSegs, layoutPage, findFurniture, segText } from "./layout";
 import { parseLooks } from "./llm";
 import { lookFor } from "./looks";
 import { inkMeter, invertDarkBars, ocrToRuns } from "./ocr";
@@ -1566,5 +1566,118 @@ describe("ligatures a font prints as another character", () => {
     const guesses = ligatureGuesses(font);
     expect(fixGlyphs("&", new Map(), guesses, "Skeletons are ", "eshless undead")).toBe("fl");
     expect(fixGlyphs("&", new Map(), guesses, "Tome of Beasts 1 ", " Creature")).toBe("&");
+  });
+});
+
+describe("runes, 5e class-list spells, subclasses, small-caps and shaded stat blocks", () => {
+  const span = (text: string, bold = false, italic = false) => ({ text, bold, italic });
+  const para = (...spans: Array<{ text: string; bold: boolean; italic: boolean }>): Block => ({
+    type: "para",
+    spans,
+    page: 1,
+  });
+  const section = (title: string, level: number, blocks: Block[], children: Section[] = []): Section => ({
+    title,
+    level,
+    style: "",
+    page: 1,
+    blocks,
+    children,
+  });
+  const write = (root: Section, extra: Partial<EmitContext> = {}) => {
+    const ctx: EmitContext = {
+      book: "Chronicle",
+      source: 'From **D&D 5e** "Chronicle".',
+      options: { ...DEFAULT_OPTIONS, title: "Chronicle", entities: true },
+      look: lookFor,
+      mend: (t) => t,
+      files: [],
+      tableIds: new Set(),
+      names: new Set(),
+      kinds: new Map(),
+      ...extra,
+    };
+    const chapter: Chapter = { title: root.title, number: "01", firstPage: 1, lastPage: 9, root };
+    const files = emitBook([chapter], ctx, []);
+    return { files, kinds: Object.fromEntries(ctx.kinds ?? []) };
+  };
+
+  it("recognises runes as magic items and files them under enchantments/rune/", () => {
+    const rune = section("Barricade", 2, [
+      para(span("Rune (Abyssal), rare (transfers to any shield)", false, true)),
+      para(span("While wielding the shield that bears this rune, you can activate it.")),
+    ]);
+    const place = placer("tov", "Chronicle", "º");
+    expect(place("magic item", "Barricade", { type: "Rune (Abyssal)" }, [])).toBe(
+      "tov/worldbuilding/enchantments/rune/Barricade Rune º"
+    );
+    const { files, kinds } = write(section("Abyssal Runes", 0, [], [rune]), { place });
+    expect(kinds).toEqual({ "magic item": 1 });
+    const note = files.find((f) => f.path === "tov/worldbuilding/enchantments/rune/Barricade Rune º.md")?.text ?? "";
+    expect(note).toContain('name: "Barricade Rune"');
+    expect(note).toContain('type: "Rune (Abyssal)"');
+    expect(note).toContain("rarity: Rare");
+    expect(note).toContain('transfers_to: "any shield"');
+    expect(note).toContain("  kinds: [shield]");
+  });
+
+  it("recognises 5e spells with trailing class lists and cantrips with class lists", () => {
+    const spellA = section("Aldricor’s Elemental Rebuke", 2, [
+      para(span("1st-level evocation (Druid, Sorcerer, Wizard)", false, true)),
+      para(span("Casting Time:", true), span(" 1 reaction")),
+      para(span("Range:", true), span(" Self")),
+      para(span("Components:", true), span(" S")),
+      para(span("Duration:", true), span(" Instantaneous")),
+      para(span("You manipulate incoming elemental energy.")),
+    ]);
+    const cantrip = section("Bolting Blitz", 2, [
+      para(span("Evocation cantrip (Sorcerer, Warlock, Wizard)", false, true)),
+      para(span("Casting Time:", true), span(" 1 action")),
+      para(span("Range:", true), span(" Self (30-foot line)")),
+      para(span("Components:", true), span(" S")),
+      para(span("Duration:", true), span(" Instantaneous")),
+      para(span("You expel a surge of electrical energy.")),
+    ]);
+    const { kinds } = write(section("Spell Descriptions", 0, [], [spellA, cantrip]), {
+      place: placer("tov", "Chronicle"),
+    });
+    expect(kinds).toEqual({ spell: 2 });
+  });
+
+  it("recognises 5e subclasses under subclass-group headings like Primal Path", () => {
+    const sub = section(
+      "Path of Shamanic Wrath",
+      3,
+      [para(span("Barbarians of primal fury."))],
+      [
+        section("Druidic Guardian", 4, [para(span("At 3rd level, you learn Druidic."))]),
+        section("Primal Lash", 4, [para(span("At 6th level, you gain a special attack."))]),
+        section("Wrath Casting", 4, [para(span("By the time you reach 14th level, your magic surges."))]),
+      ]
+    );
+    const group = section("Primal Path", 2, [], [sub]);
+    const { files, kinds } = write(section("Subclasses", 0, [], [group]), { place: placer("tov", "Chronicle", "º") });
+    expect(kinds).toEqual({ subclass: 1 });
+    const note =
+      files.find((f) => f.path === "tov/worldbuilding/traits/subclasses/Path of Shamanic Wrath (Barbarian) º.md")
+        ?.text ?? "";
+    expect(note).toContain("parent_class: Barbarian");
+    expect(note).toContain("level: 3");
+    expect(note).toContain("level: 6");
+    expect(note).toContain("level: 14");
+  });
+
+  it("normalises small-caps -SC800 mixed casing and ignores zero-width space runs", () => {
+    const runs: TextRun[] = [
+      { str: "a", x: 10, y: 100, w: 10, size: 12, font: "Aviano-Bla-SC800", bold: false, italic: false },
+      { str: "L", x: 20, y: 100, w: 8, size: 9.6, font: "Aviano-Bla-SC800", bold: false, italic: false },
+      { str: "dricor", x: 28, y: 100, w: 30, size: 9.6, font: "Aviano-Bla-SC800", bold: false, italic: false },
+      { str: " ", x: 58, y: 100, w: 4, size: 9.6, font: "Aviano-Bla-SC800", bold: false, italic: false },
+      { str: "M", x: 64, y: 100, w: 12, size: 12, font: "Aviano-Bla-SC800", bold: false, italic: false },
+      { str: " ", x: 76, y: 100, w: 0, size: 12, font: "Aviano-Bla-SC800", bold: false, italic: false },
+      { str: "ight", x: 76, y: 100, w: 20, size: 9.6, font: "Aviano-Bla-SC800", bold: false, italic: false },
+    ];
+    const segs = buildSegs(runs);
+    expect(segs.map(segText)).toEqual(["Aldricor Might"]);
   });
 });

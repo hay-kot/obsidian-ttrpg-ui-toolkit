@@ -142,9 +142,10 @@ const creatureFolder = (info: PlaceInfo, title: string): string => {
   return `bestiary/families/${typePlural(type)}`;
 };
 
-/** A magic item's folder, by the kind its line names (`Wondrous Item`, `Armor (Plate)`, `Ring`). */
+/** A magic item's folder, by the kind its line names (`Wondrous Item`, `Armor (Plate)`, `Ring`, `Rune (Abyssal)`). */
 const magicFolder = (type: string): string => {
   const t = type.toLowerCase();
+  if (/\brunes?\b/.test(t)) return "rune";
   if (/armor|shield/.test(t)) return "armor";
   if (/weapon|ammunition/.test(t)) return "weapon";
   if (/potion|oil|philter|elixir/.test(t)) return "potion";
@@ -178,8 +179,12 @@ export function placer(system: string, book: string, marker = ""): Placer {
       case "creature traits":
         // One note a creature type, named for the book so it never meets one written by hand.
         return `${world}/traits/features/${fileName(`${book} ${title} Traits`)}${mark}`;
-      case "magic item":
-        return `${world}/enchantments/${magicFolder(info.type ?? "")}/${name}`;
+      case "magic item": {
+        const folder = magicFolder(info.type ?? "");
+        const itemName =
+          folder === "rune" && !/\brune$/i.test(title.trim()) ? `${fileName(`${title} Rune`)}${mark}` : name;
+        return `${world}/enchantments/${folder}/${itemName}`;
+      }
       case "item":
         return `${world}/${itemFolder(info.type ?? "")}/${name}`;
       case "class":
