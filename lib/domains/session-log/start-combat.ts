@@ -69,6 +69,9 @@ export function startCombatText(opts: {
   /** The battle map the fight is on, as the marker names it: a note's link
    *  (`[[Kobold Ambush]]`) or a map in the log's header (`Clearing`). */
   map?: string;
+  /** A single combat (`duel to 3 hits`): the marker names it before any map
+   *  (`[COMBAT: duel | Clearing]`). */
+  contest?: string;
   /** The prepared encounter the fight is started from, as a fought tag (`[Enc:…|fought S02]`). */
   encounter?: string;
 }): string {
@@ -94,7 +97,10 @@ export function startCombatText(opts: {
   if (ordered.length > 0) lines.push(`[Init: ${ordered.map((c) => initEntry(c, !!map)).join("; ")}]`);
   // The fight, on its map if it has one: a map note by its link, a map the
   // log keeps in its header by its plain name.
-  lines.push(map ? `[COMBAT: ${map}]` : "[COMBAT]");
+  const contest = opts.contest?.trim();
+  lines.push(
+    contest && map ? `[COMBAT: ${contest} | ${map}]` : contest || map ? `[COMBAT: ${contest || map}]` : "[COMBAT]"
+  );
   lines.push("T1");
   return lines.join("\n");
 }

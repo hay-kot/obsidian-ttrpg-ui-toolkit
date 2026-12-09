@@ -731,6 +731,10 @@ export interface GMCardDef {
    *  `next-round` marks whose round it is in it (`R(Talon)`), the next in
    *  initiative by default. */
   kind?: "start-combat" | "next-round" | "next-turn" | "end-combat";
+  /** On a `start-combat` card: the fight is a single combat (`duel`, `duel to 3 hits`,
+   *  `wrestling`) — its popup asks which, starting from this, and the marker says it
+   *  (`[COMBAT: duel]`). */
+  contest?: string;
   /** Limited uses (reuses the consumable mechanics). */
   uses?: number;
   recovery?: string;

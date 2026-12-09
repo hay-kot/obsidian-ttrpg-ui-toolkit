@@ -178,6 +178,7 @@ export function buildGMStacksFromFeatures(features: GMFeature[]): CardStack[] {
     icon?: string;
     group?: string;
     kind?: "start-combat" | "next-round" | "next-turn" | "end-combat";
+    contest?: string;
     rank?: number;
     uses?: number;
     recovery?: string;
@@ -204,6 +205,7 @@ export function buildGMStacksFromFeatures(features: GMFeature[]): CardStack[] {
           icon: card.icon,
           ...(card.group ? { group: card.group } : {}),
           kind: card.kind,
+          ...(card.kind === "start-combat" && card.contest ? { contest: card.contest } : {}),
           rank: card.rank,
           uses: card.uses,
           recovery: card.recovery,
@@ -259,6 +261,7 @@ function gmStack(
     summary?: string;
     icon?: string;
     kind?: "start-combat" | "next-round" | "next-turn" | "end-combat";
+    contest?: string;
     uses?: number;
     recovery?: string;
   }>
@@ -277,6 +280,7 @@ function gmStack(
       summary: e.summary,
       icon: e.icon,
       ...(e.kind ? { kind: e.kind } : {}),
+      ...(e.contest ? { contest: e.contest } : {}),
       source: "gm",
       actor: GM_ACTOR,
       maxUses: e.uses,

@@ -25,6 +25,8 @@ export interface SessionFeatureCard {
   /** A card whose lines come from the fight, not its template: `start-combat`
    *  (its own popup), `next-turn` (`T2`), `next-round` (`R(Talon)`). */
   kind?: "start-combat" | "next-round" | "next-turn" | "end-combat" | "move" | "party";
+  /** A Start Combat card's single combat (`duel to 3 hits`): what its popup starts from. */
+  contest?: string;
   /** A Party card's form (`short-rest`, `loot`, `travel`…). */
   partyKind?: string;
   resourceRef?: string;

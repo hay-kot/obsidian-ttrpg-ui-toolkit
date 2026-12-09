@@ -168,6 +168,15 @@ describe("GM Cards", () => {
       const table = buildGMStacksFromFeatures([screen]).find((s) => s.bucket === "table")!;
       expect(table.cards[0]).toMatchObject({ name: "Weather", maxUses: 2, recovery: "1/day" });
     });
+
+    it("carries a Start Combat card's single combat to its popup", () => {
+      const screen: GMFeature = {
+        name: "Single Combat Contest",
+        cards: [{ name: "Single Combat", kind: "start-combat", stack: "combat", contest: "duel", emits: [] }],
+      };
+      const [stack] = buildGMStacksFromFeatures([screen]);
+      expect(stack.cards[0]).toMatchObject({ kind: "start-combat", contest: "duel" });
+    });
   });
 });
 

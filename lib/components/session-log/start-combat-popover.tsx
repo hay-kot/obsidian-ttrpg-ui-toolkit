@@ -16,6 +16,7 @@
 
 import { useEffect, useId, useMemo, useState } from "react";
 import { parseLonelog } from "../../domains/lonelog/parser";
+import { parseContest } from "../../domains/lonelog/combat-contest";
 import { groupIntoProse } from "../../domains/session-log/prose-grouper";
 import { buildSidebarItems, withActorRefs } from "../../domains/session-log/prose-model";
 import { cardSummary } from "../../domains/session-log/card-summary";
@@ -64,6 +65,18 @@ interface StartCombatPopoverProps {
 
 const signed = (n: number) => (n < 0 ? `−${-n}` : `+${n}`);
 
+/** The single combats a card can start, as the marker writes them. */
+const CONTESTS = [
+  "single combat",
+  "duel",
+  "duel to 3 hits",
+  "duel to first blood",
+  "ranged duel",
+  "wrestling",
+  "joust",
+  "trial",
+];
+
 /** The map choice that opens the picture search. */
 const PICTURE = "\u0000picture";
 
@@ -95,6 +108,9 @@ export function StartCombatPopover({
   const [questionEdited, setQuestionEdited] = useState(false);
   const surpriseName = useId();
   const [narration, setNarration] = useState("");
+  // A single combat card (`contest: duel`): which contest, and its terms (`duel to 3 hits`).
+  const [contest, setContest] = useState(card.contest ?? "");
+  const contestOk = card.contest == null || parseContest(contest) != null;
   const [inFight, setInFight] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(party.map((p) => [p, true]))
   );
@@ -240,6 +256,7 @@ export function StartCombatPopover({
     combatants,
     surprise,
     map: mapName.trim() || undefined,
+    ...(card.contest != null && contestOk ? { contest } : {}),
     ...(encounter
       ? { encounter: formatEncounterTag({ link: encounter.link, foes: encounter.foes, state: "fought", scene }) }
       : {}),
@@ -253,7 +270,8 @@ export function StartCombatPopover({
   const rerollAll = () => setFaces((f) => Object.fromEntries(Object.keys(f).map((n) => [n, rollD20()])));
   const summary = cardSummary(card);
   // A cleared d20 (0) still needs a roll before the fight can start.
-  const ready = question.trim() !== "" && combatants.length > 0 && combatants.every((c) => !!c.face) && mapReady;
+  const ready =
+    question.trim() !== "" && combatants.length > 0 && combatants.every((c) => !!c.face) && mapReady && contestOk;
 
   return (
     <div className="lonelog-placeholder-popover lonelog-combat-popover" role="dialog" aria-label={`Play ${card.name}`}>
@@ -299,6 +317,28 @@ export function StartCombatPopover({
           </p>
         )}
 
+        {card.contest != null && (
+          <label className="placeholder-field">
+            <span className="placeholder-label">Contest</span>
+            <input
+              className="placeholder-input"
+              value={contest}
+              list={`${surpriseName}-contests`}
+              aria-invalid={!contestOk || undefined}
+              onChange={(e) => setContest(e.target.value)}
+            />
+            <datalist id={`${surpriseName}-contests`}>
+              {CONTESTS.map((c) => (
+                <option key={c} value={c} />
+              ))}
+            </datalist>
+            <small className={`placeholder-hint${contestOk ? "" : " is-invalid"}`}>
+              {contestOk
+                ? "A kind, then any terms: to 5 hits, 3 rounds, no limit, lethal."
+                : "Not a contest: duel, ranged duel, wrestling, joust, trial or single combat, then terms like to 3 hits."}
+            </small>
+          </label>
+        )}
         <label className="placeholder-field">
           <span className="placeholder-label">How it begins</span>
           <input

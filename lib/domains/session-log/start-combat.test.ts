@@ -120,6 +120,15 @@ describe("a fight on a battle map", () => {
     ]);
   });
 
+  it("opens a single combat with its contest, before any map", () => {
+    const duel = startCombatText({ question: "The duel begins.", contest: "duel to 3 hits", combatants: [] });
+    expect(duel.split("\n").slice(-2)).toEqual(["[COMBAT: duel to 3 hits]", "T1"]);
+    const onMap = startCombatText({ question: "The joust begins.", contest: "joust", map: "Lists", combatants: [] });
+    expect(onMap.split("\n").slice(-2)).toEqual(["[COMBAT: joust | Lists]", "T1"]);
+    const marker = groupIntoProse(parseLonelog(onMap)).find((s) => s.type === "combat-start");
+    expect(marker?.type === "combat-start" && marker.entry).toMatchObject({ map: "Lists", contest: { kind: "joust" } });
+  });
+
   it("names a map the log keeps in its header plainly", () => {
     const text = startCombatText({ question: "Combat begins.", map: "Clearing", combatants: [] });
     expect(text.split("\n").slice(-2)).toEqual(["[COMBAT: Clearing]", "T1"]);

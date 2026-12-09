@@ -160,6 +160,23 @@ The `[/COMBAT]` is followed by its result line:
 
 A draw: `=> The joust is a draw, 4–4.`
 
+## Starting one
+
+A GM card of `kind: start-combat` with a `contest:` opens a single combat. Its
+popup is Start Combat's, with a **Contest** field to choose the kind and write
+its terms (`duel to 3 hits`, `joust`, `wrestling, no limit`):
+
+```yaml
+cards:
+  - name: Start Single Combat
+    kind: start-combat
+    contest: duel
+    stack: combat
+    emits: []
+```
+
+The vault's `Single Combat Contest` GM tool has one.
+
 ## In the drawer
 
 While a contest is open, the session log's drawer plays it:
