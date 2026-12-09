@@ -116,21 +116,31 @@ function oneRowPiece(table: TableBlock): boolean {
 
 /**
  * A short table with long cells: its wrapped lines may outnumber its rows, so it is not `numbered`,
- * yet every line without a number follows a numbered row and the numbers run 1..N with no gap.
+ * yet every line without a number follows a numbered row and the numbers run 1..N with no gap. Its
+ * cells must also hang from their number: in each row, a column's lines start on the number's line
+ * and run on without a break. A cell set against its middle, its number halfway down, leaves lines
+ * above the number that would be folded into the row before; a column that stops and starts again
+ * within a row, or starts below the number, gives it away.
  */
 function wrappedRuns(table: TableBlock): boolean {
   const body = bodyOf(table);
   let expect = 1;
   let rows = 0;
+  let ended: boolean[] = [];
   for (const row of body) {
     if (!row[0]?.trim()) {
       if (!rows) return false;
+      for (let i = 1; i < row.length; i++) {
+        if (!row[i]?.trim()) ended[i] = true;
+        else if (ended[i]) return false;
+      }
       continue;
     }
     const r = rollRange(row[0]);
     if (!r || r[0] !== expect) return false;
     expect = r[1] + 1;
     rows++;
+    ended = row.map((c) => !c?.trim());
   }
   return rows >= 2;
 }

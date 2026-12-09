@@ -182,4 +182,22 @@ describe("repair", () => {
     expect(repairTables([gap]).folded).toBe(0);
     expect([opens.rows, gap.rows]).toEqual(before);
   });
+  it("leaves a short table as it is when its cells are set against their middle, lines above the number", () => {
+    // Tome of Adventure Design, Table 2-3: the 81-00 row's lines start above its number.
+    const t = table([
+      ["Die Roll", "Animal Characteristics", "Human Modification"],
+      ["01-60", "Roll once on Table 2-2", "Give it a human-like head"],
+      ["", "", "Roll again on Table 2-2, using this second roll to"],
+      [
+        "",
+        "Roll twice on Table 2-2, mix up the attributes of those",
+        "determine a bunch of weird modifications to the",
+      ],
+      ["61-00", "two animals, and make the result bipedal", "basic biped you created from the first roll."],
+      ["", "", "Go for it."],
+    ]);
+    const before = t.rows.map((r) => [...r]);
+    expect(repairTables([t]).folded).toBe(0);
+    expect(t.rows).toEqual(before);
+  });
 });
