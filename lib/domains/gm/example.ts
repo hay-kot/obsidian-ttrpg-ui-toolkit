@@ -29,6 +29,7 @@ import {
 } from "./steps";
 import { NESTED_SEP, applyChoicePick, keepPicked } from "../session-log/choice";
 import { parseFormula, rolledValue, setDiceValue } from "../session-log/formula";
+import { splitRowLabel } from "../session-log/row-label";
 
 const RESERVED = new Set(["rolls", "result", "narration"]);
 
@@ -524,7 +525,7 @@ function stepByLabel(stepCtx?: GMStepContext, own?: GMFeature[]): Record<string,
 
 /** A `+ label: @[[file]]#id d20=…` row's own table, as a step to resolve it by. */
 function selfDescribedTable(line: string, stepCtx?: GMStepContext): GMStep | undefined {
-  const ref = line.replace(/^\s*\+\s*[^:]+:\s*/, "").match(/^(@?\[\[[^\]\n]+\]\](?:#[\w./-]+)?)/)?.[1];
+  const ref = splitRowLabel(line.replace(/^\s*\+\s+/, "")).content.match(/^(@?\[\[[^\]\n]+\]\](?:#[\w./-]+)?)/)?.[1];
   return ref && stepCtx?.tables?.[ref] ? { tables: [ref] } : undefined;
 }
 
@@ -542,7 +543,7 @@ function reResolveStepLine(
   const arrow = line.match(/->|→/);
   if (!arrow) return line;
   const head = line.slice(0, line.indexOf(arrow[0])).replace(/\s*$/, "");
-  const content = head.replace(/^\s*[^:]+:\s*/, "").trim();
+  const { content } = splitRowLabel(head);
   const n = rolledValue(content);
   if (n == null) return `${head} -> `;
   let result: string | null = null;
@@ -579,7 +580,7 @@ function reResolveStepLine(
 const rollOf = (line: string): { head: string; content: string } => {
   const arrow = line.match(/->|→/);
   const head = (arrow ? line.slice(0, line.indexOf(arrow[0])) : line).replace(/\s*$/, "");
-  return { head, content: head.replace(/^\s*[^:]+:\s*/, "").trim() };
+  return { head, content: splitRowLabel(head).content };
 };
 
 /**
@@ -689,7 +690,7 @@ export function resolveGmBody(body: string, features: GMFeature[], stepCtx?: GMS
       lines[i] = resolvePickLine(lines, i, stepCtx);
       continue;
     }
-    const label = line.match(/^\s*([^:]+):\s/)?.[1]?.trim();
+    const label = splitRowLabel(line).label;
     // A generator step (or a composed `+ ` child) that rolls a table INLINE →
     // auto-fill the `->` from the matched row. Checked before the child-skip
     // below, so a `+ ` child resolves via its OWN step's table (not the parent
@@ -809,7 +810,7 @@ export function expandStepBlockGens(body: string, features: GMFeature[], stepCtx
 
 /** The `label:` at the head of an indented working/step line (`""` if none). */
 function lineLabel(line: string): string {
-  return line.match(/^\s*([^:]+):\s/)?.[1]?.trim() ?? "";
+  return splitRowLabel(line).label ?? "";
 }
 
 /** A `+ ` child line — a composed sub-step laid one flat level below its parent. */
@@ -892,7 +893,7 @@ function reResolveBranchLine(
   const arrow = line.match(/->|→/);
   if (!arrow) return { line, insert: null };
   const head = line.slice(0, line.indexOf(arrow[0])).replace(/\s*$/, "");
-  const content = head.replace(/^\s*[^:]+:\s*/, "").trim();
+  const { content } = splitRowLabel(head);
   const rolled = rolledValue(content);
   if (rolled == null) return { line: `${head} -> `, insert: null };
   const vsCf = content.match(/vs\s+CF\s+(\d+)/i);

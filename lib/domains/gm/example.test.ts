@@ -228,6 +228,42 @@ describe("resolveGmBody — word-pair steps", () => {
     expect(out).toContain("+ & Ending syllable: @[[Actions Meaning]]#action-02 d100=8 -> Weapon");
   });
 
+  it("fills a row whose label holds `?`, `·` or `: `", () => {
+    const body = [
+      "gen: Test Gen",
+      "  + In stock?: @[[Actions Meaning]]#action-01 d100=13 ->",
+      "  + Adjective · Noun: @[[Actions Meaning]]#action-02 d100=8 ->",
+      "  + Shopping: bargain: @[[Actions Meaning]]#action-01 d100=13 ->",
+    ].join("\n");
+    const out = resolveGmBody(body, [feature], stepCtx).split("\n");
+    expect(out[1]).toBe("  + In stock?: @[[Actions Meaning]]#action-01 d100=13 -> Betray");
+    expect(out[2]).toBe("  + Adjective · Noun: @[[Actions Meaning]]#action-02 d100=8 -> Weapon");
+    expect(out[3]).toBe("  + Shopping: bargain: @[[Actions Meaning]]#action-01 d100=13 -> Betray");
+  });
+
+  it("fills a row rolled on a pool (`2d6`) by the dice's total", () => {
+    const scale: TableDef = {
+      ...wordTable([]),
+      columnLabels: ["2d6*", "Scale"],
+      rows: [
+        ["2–3", "Peddling from their pack"],
+        ["4–5", "Small market stall"],
+        ["6–7", "Market wagon / large stall"],
+        ["8–10", "Small permanent shop"],
+        ["11", "Large shop"],
+        ["12", "Multiple shops in different towns"],
+      ].map(([k, v]) => ({ cells: [{ value: k }, { value: v }] })),
+    };
+    const ctx = { ...stepCtx, tables: { ...stepCtx.tables, "@[[Shopkeeper]]#business-scale": scale } };
+    const line = (dice: string) => `  + Scale: @[[Shopkeeper]]#business-scale 2d6=${dice} ->`;
+    const fill = (dice: string) =>
+      resolveGmBody(["gen: Test Gen", line(dice)].join("\n"), [feature], ctx).split("\n")[1];
+    expect(fill("[5,4]")).toBe(`${line("[5,4]")} Small permanent shop`);
+    expect(fill("[6,6]")).toBe(`${line("[6,6]")} Multiple shops in different towns`);
+    expect(fill("7")).toBe(`${line("7")} Market wagon / large stall`);
+    expect(fill("")).toBe(`${line("")} `);
+  });
+
   it("fills only the rolled word of a partially-rolled pair", () => {
     const body = [
       "gen: Test Gen",

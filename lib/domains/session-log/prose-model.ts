@@ -18,6 +18,7 @@ import { parseSceneMarker } from "lib/domains/lonelog/parser";
 import { answerFateCheck, answerFateQuestion, fateCheckModifier, fateThreshold } from "lib/domains/gm/fate-chart";
 import { parsePickSpec } from "lib/domains/gm/steps";
 import { parseFormula, refStem, rolledDice, rolledValue, type FormulaContext, type FormulaVars } from "./formula";
+import { labelBeforeRoll } from "./row-label";
 import { combatantKey, foldInitiative } from "./initiative";
 import { matchActor } from "./actors";
 import { conditionChange, type ConditionChange } from "./conditions";
@@ -722,6 +723,21 @@ function withPickSources(rows: SidebarRow[]): SidebarRow[] {
   return rows;
 }
 
+/**
+ * A working line's `& `, label and content. A line that rolls takes any text as its label,
+ * up to the last `: ` before the roll (`In stock?:`, `Shopping: bargain:`). One that rolls
+ * nothing keeps the narrow reading: Unicode letters, hyphens and a parenthetical, so a table
+ * named for its style (`Nörslik 1:`, `Brittonian (Welsh) 1:`, `Dharc-Metallik 1:`) keeps its
+ * label while prose with a colon in it stays prose.
+ */
+function rowLabelMatch(text: string): [string, string | undefined, string, string] | null {
+  const joined = text.match(/^&\s+/)?.[0];
+  const rolled = labelBeforeRoll(joined ? text.slice(joined.length) : text);
+  if (rolled) return [text, joined ? "&" : undefined, rolled.label, rolled.content];
+  const m = text.match(/^(?:(&)\s+)?(\p{L}(?:[\p{L}\p{N}_ ,'’/-]|\([\p{L}\p{N}_ ,'’/-]*\))*?):\s+(.+)$/u);
+  return m ? [m[0], m[1], m[2], m[3]] : null;
+}
+
 const continuationRow = (raw: string): SidebarRow => {
   const child = /^\+\s/.test(raw);
   const spawns = /\s\.\.\.$/.test(raw);
@@ -732,10 +748,9 @@ const continuationRow = (raw: string): SidebarRow => {
   // roll knows what to fill from. That ref is plumbing, not content — hide it
   // and show just the die + result. `source` keeps the raw line, so editing
   // and re-resolution still find the table.
-  text = text.replace(/(:\s+)(?:@?\[\[[^\]\n]+\]\](?:#[\w./-]+)?|@pick\([^)\n]*\))\s+(?=d\d)/i, "$1");
-  // Unicode letters, hyphens and a parenthetical, so a table named for its style
-  // (`Nörslik 1:`, `Brittonian (Welsh) 1:`, `Dharc-Metallik 1:`) keeps its label.
-  const m = text.match(/^(?:(&)\s+)?(\p{L}(?:[\p{L}\p{N}_ ,'’/-]|\([\p{L}\p{N}_ ,'’/-]*\))*?):\s+(.+)$/u);
+  // A pool (`2d6=`) is a roll as much as a single die is.
+  text = text.replace(/(:\s+)(?:@?\[\[[^\]\n]+\]\](?:#[\w./-]+)?|@pick\([^)\n]*\))\s+(?=\d*d\d)/i, "$1");
+  const m = rowLabelMatch(text);
   const row: SidebarRow = m
     ? { icon: null, content: m[3], label: m[2], detail: true, pills: [], source: raw }
     : { icon: null, content: text, detail: true, pills: [], source: raw };

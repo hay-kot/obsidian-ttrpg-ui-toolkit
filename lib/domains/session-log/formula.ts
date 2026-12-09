@@ -834,6 +834,17 @@ export function combineTermValue(term: EditableTerm, slots: string[]): string {
   return term.kind === "dice" ? combineDiceSlots(term, slots) : (slots[0] ?? "");
 }
 
+/**
+ * The number a term's slots read as, for looking a row up: one die's face, a pool's
+ * dice summed (`2d6` at `[4,5]` → 9, as `rolledValue` reads a saved line). Undefined
+ * while unrolled.
+ */
+export function termRolledValue(term: EditableTerm, slots: string[]): number | undefined {
+  const text = combineTermValue(term, slots);
+  const n = term.kind === "dice" ? readDiceValue(term, text).value : Number(text);
+  return n != null && Number.isFinite(n) && n > 0 ? n : undefined;
+}
+
 /** The term's new `raw` carrying an edited value (a threshold keeps its label). */
 export function setTermRaw(term: EditableTerm, value: string): string {
   if (term.kind === "dice") return setDiceValue(term.raw, resultText(term, value));

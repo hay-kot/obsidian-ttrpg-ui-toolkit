@@ -17,13 +17,13 @@ import { ActorPill } from "./action-call";
 import { InlineMarkdown } from "./inline-markdown";
 import { ChoiceOnlyView, ChoiceSelect, DieChip, FormulaView, WordPicker, type DieEditContext } from "./formula";
 import {
-  combineTermValue,
   editableTerms,
   formatDiceValue,
   parseFormulaLine,
   rollDiceFaces,
   rollDie,
   termSlotInitial,
+  termRolledValue,
   termSlots,
 } from "lib/domains/session-log/formula";
 import { buildResultPicker, splitResultChoice, splitResultPicker } from "lib/domains/session-log/choice";
@@ -334,8 +334,8 @@ function RowContent({
         { length: termSlots(term) },
         (_, i) => edit.dieEdits[dieEditKey(src, term.raw, i, nth)] ?? termSlotInitial(term, i)
       );
-      const n = Number(combineTermValue(term, slots));
-      return Number.isFinite(n) && n > 0 ? n : undefined;
+      // A pool's slots hold its dice (`[4,5]`): the row is found by their sum.
+      return termRolledValue(term, slots);
     };
     const REF = /@?\[\[[^\]\n]+\]\](?:#[\w./-]+)?/;
     // A name's second roll: the rows of its parts, what their dice show, and its own die.

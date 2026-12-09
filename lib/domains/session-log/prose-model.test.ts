@@ -366,6 +366,43 @@ describe("continuation rows — word-pair table refs are hidden", () => {
     expect(row.content).toBe("d100= ->");
   });
 
+  it.each([
+    ["In stock?", "In stock?: @[[note]]#stock-check d8= ->", "d8= ->"],
+    ["Adjective · Attribute · Noun", "Adjective · Attribute · Noun: @[[note]]#name-components d20= ->", "d20= ->"],
+    ["Shopping: bargain", "Shopping: bargain: d20= ->", "d20= ->"],
+    ["Who? (1st): pick", "Who? (1st): pick: @[[note]]#who d6=4 -> Bo", "d6=4 -> Bo"],
+  ])("takes any text up to the last `: ` before the roll as the label (%s)", (label, line, content) => {
+    const [row] = rowsFor(["gen: Shop Generator", `  + ${line}`].join("\n"));
+    expect(row.label).toBe(label);
+    expect(row.content).toBe(content);
+    expect(row.source).toBe(`+ ${line}`);
+  });
+
+  it("reads the roll after the label, not one in the result (`Alterations: d10=8 -> x: d6`)", () => {
+    const [row] = rowsFor(["gen: G", "  + Alterations: d10=8 -> Swap: roll d6 later"].join("\n"));
+    expect(row.label).toBe("Alterations");
+    expect(row.content).toBe("d10=8 -> Swap: roll d6 later");
+  });
+
+  it("joins a `& ` row whose label holds a colon", () => {
+    const rows = rowsFor(["gen: G", "  + Start: @[[x]]#a d100= ->", "  + & Ending: last: @[[y]]#b d20= ->"].join("\n"));
+    expect(rows[1]).toMatchObject({ label: "Ending: last", joined: true, content: "d20= ->" });
+  });
+
+  it("keeps prose with a colon as prose when it rolls nothing", () => {
+    const [row] = rowsFor(["gen: G", "  + Note (see p. 3): the shop is shut"].join("\n"));
+    expect(row.label).toBeUndefined();
+    expect(row.content).toBe("Note (see p. 3): the shop is shut");
+  });
+
+  it("hides the ref of a table rolled on a pool (`2d6=`) and rolls it", () => {
+    const [row] = rowsFor(["gen: Shop Generator", "  + Scale: @[[note]]#business-scale 2d6= ->"].join("\n"));
+    expect(row.label).toBe("Scale");
+    expect(row.content).toBe("2d6= ->");
+    expect(row.source).toContain("@[[note]]#business-scale");
+    expect(parseFormula(row.content)).not.toBeNull();
+  });
+
   it("leaves a line that merely links (no die after the ref) untouched", () => {
     const body = ["gen: G", "  + Generate a Random Event: @[[Random Event]]#random-event (roll it)"].join("\n");
     expect(rowsFor(body)[0].content).toBe("@[[Random Event]]#random-event (roll it)");

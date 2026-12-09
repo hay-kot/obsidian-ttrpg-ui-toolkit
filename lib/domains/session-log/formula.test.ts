@@ -11,6 +11,7 @@ import {
   diceSlotInitial,
   combineDiceSlots,
   termSlots,
+  termRolledValue,
   termSlotInitial,
   combineTermValue,
   resultReplacement,
@@ -847,5 +848,18 @@ describe("a dice breakdown after the line", () => {
   it("reads the total of a line that carries one", () => {
     const f = parseFormula("Bludgeoning damage | 2d4+2=10 (2d4: 4,4)");
     expect(f?.check.kind === "single" && f.check.term.kind === "dice" ? f.check.term.total : null).toBe(10);
+  });
+});
+
+describe("termRolledValue", () => {
+  const term = (line: string) => editableTerms(parseFormula(line)!)[0];
+  it("reads one die's face and a pool's dice summed", () => {
+    expect(termRolledValue(term("d8= ->"), ["6"])).toBe(6);
+    expect(termRolledValue(term("2d6= ->"), ["[5,4]"])).toBe(9);
+    expect(termRolledValue(term("2d6= ->"), ["7"])).toBe(7);
+  });
+  it("is undefined while unrolled", () => {
+    expect(termRolledValue(term("2d6= ->"), [""])).toBeUndefined();
+    expect(termRolledValue(term("d8= ->"), [""])).toBeUndefined();
   });
 });
