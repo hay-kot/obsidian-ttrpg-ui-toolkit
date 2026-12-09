@@ -136,4 +136,23 @@ describe("review", () => {
     ];
     expect(reviewBlocks(blocks, "Monsters").map((i) => i.kind)).toEqual(["text-like-table", "row-as-heading"]);
   });
+
+  it("finds no missing numbers in a table looked up by a check's result, 26+ last", () => {
+    const rows = [
+      ["Check Result", "Resolution"],
+      ["1–5", "a"],
+      ["6–10", "b"],
+      ["11–25", "c"],
+      ["26+", "d"],
+    ];
+    expect(tableReviews(rows, 3).filter((r) => r.kind === "table-numbers")).toEqual([]);
+    // An open-ended row before the last is no lookup: the gap after it is still found.
+    const odd = [
+      ["d10", "Result"],
+      ["1–5", "a"],
+      ["6+", "b"],
+      ["8–10", "c"],
+    ];
+    expect(tableReviews(odd, 3).some((r) => r.kind === "table-numbers")).toBe(true);
+  });
 });

@@ -7,7 +7,7 @@
  * itself skips is covered by the row before it, so that every roll lands on a row.
  */
 
-import { rollRange, unfoldSideBySide } from "./blocks";
+import { openEnd, rollRange, unfoldSideBySide } from "./blocks";
 import { captionParts } from "./structure";
 import type { Block, Span } from "./types";
 
@@ -152,12 +152,6 @@ function wrappedRuns(table: TableBlock): boolean {
     rolled = row.map((c) => !!rollRange(c));
   }
   return rows >= 2;
-}
-
-/** The number an open-ended last row starts from (`26+`), else null. */
-function openEnd(cell: string | undefined): number | null {
-  const hit = (cell ?? "").trim().match(/^(\d{1,4})\s*\+$/);
-  return hit ? Number(hit[1]) : null;
 }
 
 /**

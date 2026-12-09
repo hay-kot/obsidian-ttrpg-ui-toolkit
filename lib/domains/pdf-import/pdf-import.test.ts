@@ -490,6 +490,27 @@ describe("emit", () => {
     expect(dieOf(rows("d8", ["1", "2", "4", "5", "6", "7", "8"]))).toBe(0);
   });
 
+  it("writes a table looked up by a check's result (26+ last) as a lookup: no die, no gap, no roller", () => {
+    const table: Block = {
+      type: "table",
+      caption: "Brewing Resolution",
+      rows: [
+        ["Check Result", "Resolution"],
+        ["1–5", "Disaster."],
+        ["6–10", "Bad."],
+        ["11–20", "Good."],
+        ["21–25", "Excellent."],
+        ["26+", "Amazing."],
+      ],
+      page: 1,
+    };
+    const files = emitBook([chapter(section("Brewing", 0, [table]))], ctxFor(300), []);
+    const note = files.find((f) => f.path === "01. Brewing.md")?.text ?? "";
+    expect(note).toContain(
+      "```rpg table.brewing-resolution\n|Check Result|Resolution|\n|---|---|\n|1–5|Disaster.|\n|6–10|Bad.|\n|11–20|Good.|\n|21–25|Excellent.|\n|26+|Amazing.|\n[Brewing Resolution]\n```"
+    );
+  });
+
   it("writes emphasis and mends words broken across lines", () => {
     const words = new Set<string>();
     wordsOf("A character is note-taking here", words);

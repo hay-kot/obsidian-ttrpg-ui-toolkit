@@ -470,6 +470,28 @@ export function rollRange(cell: string | undefined): [number, number] | null {
   return [lo, hit[2] ? num(hit[2]) : lo];
 }
 
+/** The number an open-ended row starts from (`26+`), else null. */
+export function openEnd(cell: string | undefined): number | null {
+  const hit = (cell ?? "").trim().match(/^(\d{1,4})\s*\+$/);
+  return hit ? Number(hit[1]) : null;
+}
+
+/**
+ * True when a table is looked up, not rolled: its numbers run from 1 with no gap to a last row that
+ * is open-ended (`1–5` … `21–25`, `26+`), as a table of an ability check's results is. No die fits it.
+ */
+export function isLookup(rows: string[][]): boolean {
+  const body = (rollRange(rows[0]?.[0]) ? rows : rows.slice(1)).filter((r) => r[0]?.trim());
+  if (body.length < 2) return false;
+  let next = 1;
+  for (const row of body.slice(0, -1)) {
+    const r = rollRange(row[0]);
+    if (!r || r[0] !== next) return false;
+    next = r[1] + 1;
+  }
+  return openEnd(body[body.length - 1][0]) === next;
+}
+
 /** True when `rows` carry on where `prev` stopped: its numbers go on counting from the last row's. */
 function carriesOn(prev: TableBlock, rows: string[][]): boolean {
   const first = rollRange(rows[0]?.[0]) ?? rollRange(rows[1]?.[0]);
