@@ -126,6 +126,8 @@ export interface CardStack {
   bucket: string;
   label: string;
   cards: SessionFeatureCard[];
+  /** GM cards played for the party (`party: true`): shown with the Party's stacks. */
+  party?: boolean;
 }
 
 export const DEFAULT_LOG_TEMPLATE = "@({{actor}}) uses {{name}}";

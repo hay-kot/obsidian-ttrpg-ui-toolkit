@@ -234,5 +234,21 @@ describe("card icons", () => {
       ]);
       expect(stacks.map((s) => s.label)).toEqual(["Hazards"]);
     });
+
+    it("puts a card played for the party in a stack of its own, marked party", () => {
+      const stacks = buildGMStacksFromFeatures([
+        {
+          name: "Downtime",
+          cards: [
+            { name: "Spend Downtime", group: "Downtime", party: true, emits: [{ generator: { name: "Downtime" } }] },
+            { name: "Shop Generator", group: "Downtime", emits: [{ generator: { name: "Shop" } }] },
+          ],
+        },
+      ]);
+      expect(stacks.map((s) => [s.label, !!s.party, s.cards.map((c) => c.name)])).toEqual([
+        ["Downtime", false, ["Shop Generator"]],
+        ["Downtime", true, ["Spend Downtime"]],
+      ]);
+    });
   });
 });

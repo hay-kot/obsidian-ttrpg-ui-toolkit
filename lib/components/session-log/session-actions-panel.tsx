@@ -356,8 +356,10 @@ export function SessionActionsPanel({
       stacksFor: (a: string) =>
         a === GM
           ? [
-              ...gmCards,
-              ...(party && party.members.length > 0 ? [...partyStacks, ...(partyGround ? [partyGround] : [])] : []),
+              ...gmCards.filter((s) => !s.party),
+              ...(party && party.members.length > 0
+                ? [...partyStacks, ...gmCards.filter((s) => s.party), ...(partyGround ? [partyGround] : [])]
+                : []),
             ]
           : (foeStacks.get(a) ?? []),
       foe: true,

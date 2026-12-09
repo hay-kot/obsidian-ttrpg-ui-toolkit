@@ -719,6 +719,12 @@ export interface GMCardDef {
    * group of a stack its own row of tiles, labelled with the group's name.
    */
   group?: string;
+  /**
+   * Played for the party rather than by the world (downtime between adventures):
+   * the card sits among the Party's stacks, under its group, instead of in the
+   * GM's drawer. It plays as any GM card.
+   */
+  party?: boolean;
   /** A card whose lines come from the fight rather than a template:
    *  `start-combat` sets up a fight (foes, party, initiative) in its own popup;
    *  `next-turn` starts the next pass through the initiative order (`T2`);

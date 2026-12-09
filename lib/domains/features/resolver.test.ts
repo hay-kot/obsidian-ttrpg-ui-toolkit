@@ -1076,3 +1076,72 @@ describe("resolveFeatures: [[WikiLink]] / @folder expansion in choose.options", 
     expect(names).toEqual(["[[Martial]]", "[[Shield]]"]);
   });
 });
+
+describe("resolveFeatures — a picked talent's own choose", () => {
+  const talentDoc = (name: string, details: SourceDoc["details"]): SourceDoc => ({
+    name,
+    kind: "talent",
+    meta: {},
+    details,
+    options: [],
+    unlocks: [],
+    tables: [],
+  });
+  const tactician = talentDoc("Battle Tactician", [
+    {
+      name: "Battle Tactician",
+      choose: {
+        type: "talent",
+        category: "Battle Tactics",
+        number: 3,
+        options: ["[[Combat Medicine]]", "[[Endure Pain]]", "[[Draw Nigh]]", "[[Into the Breach]]"],
+      },
+    },
+  ]);
+  const medicine = talentDoc("Combat Medicine", [{ name: "Combat Medicine", action: { text: "Patch an ally." } }]);
+  const endure = talentDoc("Endure Pain", [{ name: "Endure Pain", reaction: { text: "Halve it." } }]);
+  const background: SourceDoc = {
+    name: "Soldier",
+    kind: "background",
+    meta: {},
+    details: [{ name: "Talent", choose: { type: "talent", number: 1, options: ["[[Battle Tactician]]"] } }],
+    options: [],
+    unlocks: [],
+    tables: [],
+  };
+  const lib: CompendiumLib = {
+    classes: {},
+    subclasses: {},
+    lineages: {},
+    heritages: {},
+    backgrounds: { Soldier: background },
+    talents: { "Battle Tactician": tactician, "Combat Medicine": medicine, "Endure Pain": endure },
+  };
+
+  it("asks for the talent's picks under its name", () => {
+    const view = resolveFeatures(
+      { classes: [], background: "Soldier", choices: { Soldier: { Talent: ["[[Battle Tactician]]"] } } },
+      lib
+    );
+    const pending = view.pendingChoices.find((p) => p.feature.name === "Battle Tactician");
+    expect(pending?.remaining).toBe(3);
+    expect(pending?.options.map((o) => o.name)).toContain("[[Combat Medicine]]");
+  });
+
+  it("spreads the picked talents and lists them as the category's traits", () => {
+    const view = resolveFeatures(
+      {
+        classes: [],
+        background: "Soldier",
+        choices: {
+          Soldier: { Talent: ["[[Battle Tactician]]"], "Battle Tactician": ["[[Combat Medicine]]", "[[Endure Pain]]"] },
+        },
+      },
+      lib
+    );
+    expect(view.traits["Battle Tactics"]).toEqual(["[[Combat Medicine]]", "[[Endure Pain]]"]);
+    const names = view.sources.flatMap((s) => s.features.map((f) => f.name));
+    expect(names).toEqual(expect.arrayContaining(["Battle Tactician", "Combat Medicine", "Endure Pain"]));
+    expect(view.pendingChoices.find((p) => p.feature.name === "Battle Tactician")?.remaining).toBe(1);
+  });
+});

@@ -181,6 +181,7 @@ export function buildGMStacksFromFeatures(features: GMFeature[]): CardStack[] {
     rank?: number;
     uses?: number;
     recovery?: string;
+    party?: boolean;
   }
   const byStack = new Map<GMStack, Entry[]>();
   const add = (e: Entry) => {
@@ -206,6 +207,7 @@ export function buildGMStacksFromFeatures(features: GMFeature[]): CardStack[] {
           rank: card.rank,
           uses: card.uses,
           recovery: card.recovery,
+          ...(card.party ? { party: true } : {}),
         });
       }
       continue; // a `cards:` feature is a container — its own aspects aren't a card
@@ -230,11 +232,16 @@ export function buildGMStacksFromFeatures(features: GMFeature[]): CardStack[] {
     const all = byStack.get(stack) ?? [];
     if (all.length === 0) continue;
     // The stack's ungrouped cards first, under the stack's name; then each group, in the
-    // order its first card was declared, under the group's name.
-    const groups = [...new Set(all.map((e) => e.group ?? ""))].sort((a, b) => Number(a !== "") - Number(b !== ""));
-    for (const group of groups) {
-      const entries = byUtility(all.filter((e) => (e.group ?? "") === group));
-      stacks.push(gmStack(stack, group || GM_STACK_LABELS[stack], entries));
+    // order its first card was declared, under the group's name. Cards played for the
+    // party make stacks of their own (`party`), which the panel shows with the Party's.
+    for (const party of [false, true]) {
+      const mine = all.filter((e) => !!e.party === party);
+      const groups = [...new Set(mine.map((e) => e.group ?? ""))].sort((a, b) => Number(a !== "") - Number(b !== ""));
+      for (const group of groups) {
+        const entries = byUtility(mine.filter((e) => (e.group ?? "") === group));
+        const built = gmStack(stack, group || GM_STACK_LABELS[stack], entries);
+        stacks.push(party ? { ...built, party: true } : built);
+      }
     }
   }
 

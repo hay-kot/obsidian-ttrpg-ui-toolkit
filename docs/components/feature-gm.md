@@ -118,15 +118,16 @@ event:
 
 ## Configuration
 
-| Property   | Type   | Description                                                                                                                                                                              |
-| ---------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`     | String | **Required** — feature name; the card label                                                                                                                                              |
-| `text`     | String | Card description (markdown). Body after a `---` separator folds in here                                                                                                                  |
-| `stack`    | String | Override the card stack (`oracle` / `roll` / `table` / `generator` / `event` / `scene`)                                                                                                  |
-| `uses`     | Number | Optional limited uses (reuses the consumable mechanics)                                                                                                                                  |
-| `recovery` | String | Recovery cadence for `uses` (e.g. `1/session`)                                                                                                                                           |
-| `source`   | String | Homebrew attribution badge                                                                                                                                                               |
-| `group`    | String | A group within the stack (`Names`, `Worldbuilding`): the drawer shows each group of a stack as its own labelled row of tiles, after the stack's ungrouped cards. On a `cards:` entry too |
+| Property   | Type    | Description                                                                                                                                                                              |
+| ---------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`     | String  | **Required** — feature name; the card label                                                                                                                                              |
+| `text`     | String  | Card description (markdown). Body after a `---` separator folds in here                                                                                                                  |
+| `stack`    | String  | Override the card stack (`oracle` / `roll` / `table` / `generator` / `event` / `scene`)                                                                                                  |
+| `uses`     | Number  | Optional limited uses (reuses the consumable mechanics)                                                                                                                                  |
+| `recovery` | String  | Recovery cadence for `uses` (e.g. `1/session`)                                                                                                                                           |
+| `source`   | String  | Homebrew attribution badge                                                                                                                                                               |
+| `group`    | String  | A group within the stack (`Names`, `Worldbuilding`): the drawer shows each group of a stack as its own labelled row of tiles, after the stack's ungrouped cards. On a `cards:` entry too |
+| `party`    | Boolean | On a `cards:` entry: a card played for the party (downtime between adventures). It sits with the Party's stacks, under its `group`, instead of in the GM's drawer                        |
 
 ### `oracle`
 

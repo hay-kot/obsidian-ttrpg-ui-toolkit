@@ -53,7 +53,12 @@ interface HotbarProps {
 }
 
 /** A card's tab, by where it comes from — BG3's Common · class · Items · Passives. */
-export function tabOf(card: SessionFeatureCard, stack: { actorType?: string; bucket?: string }): string | undefined {
+export function tabOf(
+  card: SessionFeatureCard,
+  stack: { actorType?: string; bucket?: string; party?: boolean }
+): string | undefined {
+  // GM cards played for the party (`party: true`, Downtime) sit with the party's own.
+  if (stack.party) return "Party";
   // The table's cards (the GM's and the party's together): story, combat, the party's own.
   if (stack.actorType === "gm" || card.kind === "party") return tableAreaOf(card, stack.bucket);
   if (card.bucket === "passive" && !card.toggle) return "Passives";

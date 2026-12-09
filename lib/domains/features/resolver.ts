@@ -220,7 +220,7 @@ function resolveSource(
    * but its content "flows" into whichever source granted the talent
    * pick (class level, background, lineage, …).
    */
-  const applyTalentPick = (pickedName: string, hostDetail: FeatureDetails) => {
+  const applyTalentPick = (pickedName: string, hostDetail: FeatureDetails, depth = 0) => {
     const talentLib = opts.talents ?? {};
     const bareName = pickedName.replace(/^\[\[|\]\]$/g, "").split("|")[0];
     const talentDoc = talentLib[bareName];
@@ -242,6 +242,7 @@ function resolveSource(
       collectTraits(perHost, talentDetail.traits);
       collectTraits(traitsAgg, talentDetail.traits);
       collectAtLevel(hostLevel, talentDetail.traits);
+      applyTalentChoose(synthetic, perHost, hostLevel, depth);
       // Per-level augmentations on the talent use their own level keys.
       if (talentDetail.levels && talentDetail.levels.length > 0) {
         const cap = opts.maxLevel ?? 0;
@@ -252,6 +253,51 @@ function resolveSource(
             collectAtLevel(add.level, add.traits);
           }
         }
+      }
+    }
+  };
+
+  /**
+   * A picked talent's own `choose` (Battle Tactician: "learn three battle
+   * tactics"): its `traits` and `talent` specs become picks of this source,
+   * kept under the talent's name (`name:category` when it has several), the
+   * same keys a class feature's choose uses. A talent picked this way is
+   * spread in turn (to a few levels, against loops). Other spec types stay
+   * with the talent's own handling.
+   */
+  const applyTalentChoose = (
+    talentDetail: FeatureDetails,
+    perHost: Record<string, string[]>,
+    hostLevel: number | undefined,
+    depth: number
+  ) => {
+    const raw = talentDetail.choose;
+    const specs: ChooseSpec[] = Array.isArray(raw) ? raw : raw ? [raw] : [];
+    const multi = specs.length > 1;
+    for (const spec of specs) {
+      if (spec.type !== "traits" && spec.type !== "talent") continue;
+      const cat = resolveCategory(spec);
+      const key = multi ? `${talentDetail.name}:${cat}` : talentDetail.name;
+      const picked = pickedNames(picksForSource?.[key]);
+      if (picked.length > 0) {
+        const values = picked.map((p) => formatPickValue(spec, p));
+        (perHost[cat] ??= []).push(...values);
+        (traitsAgg[cat] ??= []).push(...values);
+        collectAtLevel(hostLevel, { [cat]: values });
+        if (spec.type === "talent" && depth < 3) {
+          for (const p of picked) applyTalentPick(p, talentDetail, depth + 1);
+        }
+      }
+      const remaining = Math.max(0, spec.number - picked.length);
+      if (remaining > 0) {
+        const feature: FeatureDetails = { ...talentDetail, name: key, choose: { ...spec, category: cat } };
+        pendingChoices.push({
+          source: doc.name,
+          feature,
+          options: inlineChooseOptions(feature, spec, opts.tagIndex, opts.folderIndex),
+          picked,
+          remaining,
+        });
       }
     }
   };
