@@ -6,10 +6,11 @@
  */
 
 import { parseYaml, TFile, type App } from "obsidian";
+import { normalizeFeatures } from "lib/domains/statblocks/monster-fields";
 import { parseMonsterTemplate } from "lib/domains/statblocks/monster-template";
 import { resolveStatFeatures } from "lib/domains/statblocks/resolve-features";
 import { parseTemplateBlock, templateBlockOf, type TemplateBlock } from "lib/domains/statblocks/template-block";
-import type { ResolvedStatFeature, StatFeatureRef } from "lib/domains/statblocks/types";
+import type { ResolvedStatFeature } from "lib/domains/statblocks/types";
 import { SystemRegistry } from "lib/systems/registry";
 import { splitFenceBody } from "lib/utils/fence-split";
 import { buildEntityContext, entityTypeOf } from "./entity-context";
@@ -84,7 +85,7 @@ export async function loadCreature(path: string): Promise<LoadedCreature | null>
   const { yaml, text: rest } = splitFenceBody(m[2]);
   const data = (parseYaml(yaml) ?? {}) as Record<string, unknown>;
   const name = typeof data.name === "string" && data.name ? data.name : file.basename;
-  const refs = Array.isArray(data.features) ? (data.features as StatFeatureRef[]) : [];
+  const refs = normalizeFeatures(data.features);
   const features = await resolveStatFeatures(refs, path, {
     name: name.toLowerCase(),
     cr: data.cr,

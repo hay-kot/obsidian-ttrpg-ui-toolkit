@@ -7,7 +7,7 @@ export interface StatVehicleData {
   abilities: AbilityScores;
   /** Scores written as unknown (`"—"`, `"?"`): shown as "—"; they count as 0 in sums. */
   unknownAbilities?: Array<keyof AbilityScores>;
-  features: StatFeatureRef[];
+  features: StatFeatureEntry[];
   text?: string;
   image?: string;
   view?: string;
@@ -36,7 +36,7 @@ export interface StatMonsterData {
   abilities: AbilityScores;
   /** Scores written as unknown (`"—"`, `"?"`): shown as "—"; they count as 0 in sums. */
   unknownAbilities?: Array<keyof AbilityScores>;
-  features: StatFeatureRef[];
+  features: StatFeatureEntry[];
   text?: string;
   /** Markdown image ref (`![[creature.webp|384]]`). */
   image?: string;
@@ -83,6 +83,13 @@ export interface ResolvedStatFeature {
   source?: string;
   /** Added by a template (a sheet's Try on marks it). */
   added?: boolean;
+}
+
+/** A statblock feature as authored: a reference to a feature note, or an inline feature. */
+export type StatFeatureEntry = StatFeatureRef | ResolvedStatFeature;
+
+export function isStatFeatureRef(entry: StatFeatureEntry): entry is StatFeatureRef {
+  return "ref" in entry && typeof entry.ref === "string";
 }
 
 export type StatFeatureCategory = "action" | "bonus" | "reaction" | "legendary";

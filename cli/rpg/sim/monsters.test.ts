@@ -111,6 +111,40 @@ function fixtureVault(): Ctx {
   put(`${BESTIARY}/Warlord.md`, monsterNote("Warlord", "cr: 4", [ref("Stalwart")]));
   put(`${BESTIARY}/Friar.md`, monsterNote("Friar", 'cr: "1/2"', [ref("Bite (Recharge 5-6)"), ref("Mending Faith")]));
   put(
+    `${BESTIARY}/RavenAmalgam.md`,
+    [
+      "# Many-Handed Raven",
+      "```rpg stat.monster",
+      'name: "Many-Handed Raven"',
+      'type: "Tiny Beast"',
+      'cr: "1/4"',
+      "stats:",
+      '  ac: "12"',
+      '  hp: "10"',
+      '  speed: "10 ft., fly 50 ft."',
+      "abilities:",
+      "  str: -4",
+      "  dex: 2",
+      "  con: 0",
+      "  int: 0",
+      "  wis: 1",
+      "  cha: 0",
+      "features:",
+      `  - ref: "${ref("Keen Smell")}"`,
+      '  - name: "Skilled"',
+      "    type: trait",
+      '    text: "The raven has proficiency in Stealth and Sleight of Hand."',
+      '  - name: "Beak"',
+      "    type: action",
+      '    text: "*Melee Weapon Attack:* +4 to hit, reach 5 ft., one target. *Hit:* 5 (1d6 + 2) piercing damage."',
+      '  - name: "Quick Dart"',
+      "    type: bonus",
+      '    text: "The raven takes the Disengage or Hide action."',
+      "```",
+      "",
+    ].join("\n")
+  );
+  put(
     "tales-of-the-valiant/worldbuilding/spells/Cure Wounds.md",
     [
       "# Cure Wounds",
@@ -275,6 +309,33 @@ describe("loadMonster", () => {
     await expect(loadMonster(ctx, `${BESTIARY}/Nothing.md`)).rejects.toThrow(/Nothing\.md/);
   });
 
+  it("loads inline features alongside referenced ones and models inline actions", async () => {
+    const owner = `${BESTIARY}/RavenAmalgam.md`;
+    const m = await loadMonster(ctx, owner);
+    expect(m.features.map((f) => ({ name: f.name, type: f.type }))).toEqual([
+      { name: "Keen Smell", type: "trait" },
+      { name: "Skilled", type: "trait" },
+      { name: "Beak", type: "action" },
+      { name: "Quick Dart", type: "bonus" },
+    ]);
+    expect(m.actor.actions).toEqual([
+      {
+        kind: "weapon",
+        name: "Beak",
+        hitBonus: 4,
+        damage: { expr: "1d6+2", type: "piercing" },
+        reach: { melee: 5 },
+      },
+    ]);
+    expect(m.actor.bonusMoves).toEqual(["disengage", "hide"]);
+    expect(m.fidelity).toEqual([
+      { name: "Keen Smell", owner, status: "skipped", reason: "unsupported-feature" },
+      { name: "Skilled", owner, status: "skipped", reason: "unsupported-feature" },
+      { name: "Beak", owner, status: "modelled" },
+      { name: "Quick Dart", owner, status: "modelled" },
+    ]);
+  });
+
   it("throws naming a note that is not a monster or cannot be read as one", async () => {
     await expect(loadMonster(ctx, `${BESTIARY}/Lore.md`)).rejects.toThrow(/Lore\.md.*not a monster/);
     await expect(loadMonster(ctx, `${BESTIARY}/NoCr.md`)).rejects.toThrow(/NoCr\.md.*cr/);
@@ -331,4 +392,16 @@ describe.skipIf(!existsSync(join(VAULT, HOBGOBLIN)))("the vault's bestiary", () 
     expect(m.fidelity.find((r) => r.name === "Spellcasting")).toBeUndefined();
     expect(m.fidelity.filter((r) => r.reason === "utility-spell").length).toBeGreaterThan(0);
   });
+
+  const NYXBORN_TIGER = `${BESTIARY}/homebrew/Nyxborn Tiger.md`;
+  it.skipIf(!existsSync(join(VAULT, NYXBORN_TIGER)))(
+    "loads Nyxborn Tiger with its inline Bound Guardian trait",
+    async () => {
+      const m = await loadMonster(ctx, NYXBORN_TIGER);
+      expect(m.features.map((f) => f.name)).toContain("Bound Guardian");
+      const bound = m.features.find((f) => f.name === "Bound Guardian");
+      expect(bound).toMatchObject({ type: "trait" });
+      expect(bound?.text).toContain("Nyx");
+    }
+  );
 });

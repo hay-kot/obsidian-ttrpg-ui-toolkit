@@ -1768,7 +1768,7 @@ export interface StatVehicleData {
   dimensions?: string;
   stats: Record<string, string>;
   abilities: AbilityScores;
-  features: StatFeatureRef[];
+  features: StatFeatureEntry[];
   text?: string;
   view?: string;
   [key: string]: unknown;
@@ -1793,6 +1793,8 @@ export interface ResolvedStatFeature {
   type?: string;
   text: string;
 }
+
+export type StatFeatureEntry = StatFeatureRef | ResolvedStatFeature;
 
 export interface StatblockVehicleProps {
   name: string;
@@ -1828,7 +1830,7 @@ export interface StatMonsterData {
   abilities: AbilityScores;
   /** Scores not known (an import could not read them; written as "—"): shown as "—". */
   unknownAbilities?: Array<keyof AbilityScores>;
-  features: StatFeatureRef[];
+  features: StatFeatureEntry[];
   text?: string;
   [key: string]: unknown;
 }
@@ -1975,7 +1977,7 @@ export declare function mapCategory(self: Record<string, unknown>): StatCategory
 export declare function mapGroup(self: Record<string, unknown>): StatCategoryData;
 
 export declare function resolveStatFeatures(
-  refs: StatFeatureRef[],
+  refs: StatFeatureEntry[],
   sourcePath: string,
   selfProps: Record<string, unknown>
 ): Promise<ResolvedStatFeature[]>;

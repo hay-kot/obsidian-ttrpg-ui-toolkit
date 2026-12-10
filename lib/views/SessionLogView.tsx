@@ -62,8 +62,8 @@ import {
 } from "lib/domains/battlemap/square-map";
 import { riderNames, sessionActionCards, type SessionAction } from "lib/domains/session-log/session-actions";
 import { statActions } from "lib/domains/statblocks/session-actions";
+import { normalizeFeatures } from "lib/domains/statblocks/monster-fields";
 import { resolveStatFeatures } from "lib/domains/statblocks/resolve-features";
-import type { StatFeatureRef } from "lib/domains/statblocks/types";
 import { splitFenceBody } from "lib/utils/fence-split";
 import { parse as parseYaml } from "yaml";
 import { LazyMount } from "lib/components/session-log/lazy-mount";
@@ -601,7 +601,7 @@ class SessionLogMarkdown extends ReactMarkdown {
         const raw = entity.codeBlocks.get("stat.monster")?.[0];
         if (raw) {
           const monster = (parseYaml(splitFenceBody(raw).yaml) ?? {}) as Record<string, unknown>;
-          const refs = Array.isArray(monster.features) ? (monster.features as StatFeatureRef[]) : [];
+          const refs = normalizeFeatures(monster.features);
           const features = await resolveStatFeatures(refs, file.path, monster);
           statCards = sessionActionCards(statActions(features), actor, `foe:${actor}`, {
             page: this.pageOf(entity),

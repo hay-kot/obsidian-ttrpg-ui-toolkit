@@ -69,7 +69,7 @@ import { GMFeatureCard } from "lib/components/session-log/gm-feature-card";
 import { StatblockVehicle } from "lib/components/statblock-vehicle";
 import { StatblockMonster } from "lib/components/statblock-monster";
 import { StatblockCategory } from "lib/components/statblock-group";
-import { mapMonster, mapCategory } from "lib/domains/statblocks/monster-fields";
+import { mapMonster, mapCategory, normalizeFeatures } from "lib/domains/statblocks/monster-fields";
 import { isUnknownScore } from "lib/domains/statblocks/types";
 import { resolveStatFeatures } from "lib/domains/statblocks/resolve-features";
 import type { ResolvedStatFeature } from "lib/domains/statblocks/types";
@@ -1053,19 +1053,6 @@ function normalizeAbilitiesInline(raw: unknown) {
   return defaults;
 }
 
-function normalizeFeaturesInline(raw: unknown): Array<{ ref: string; [key: string]: unknown }> {
-  if (!Array.isArray(raw)) return [];
-  return raw
-    .map((entry: unknown) => {
-      if (typeof entry === "string") return { ref: entry };
-      if (entry && typeof entry === "object" && "ref" in (entry as Record<string, unknown>))
-        return entry as { ref: string; [key: string]: unknown };
-      if (Array.isArray(entry) && entry.length === 1 && Array.isArray(entry[0])) return { ref: `[[${entry[0][0]}]]` };
-      return null;
-    })
-    .filter((x): x is { ref: string; [key: string]: unknown } => x !== null);
-}
-
 function StatblockCallInline({
   parsed,
   body,
@@ -1078,7 +1065,7 @@ function StatblockCallInline({
   hideTitle?: boolean;
 }) {
   const [resolved, setResolved] = React.useState<ResolvedStatFeature[]>([]);
-  const features = React.useMemo(() => normalizeFeaturesInline(parsed.features), [parsed.features]);
+  const features = React.useMemo(() => normalizeFeatures(parsed.features), [parsed.features]);
   const name = typeof parsed.name === "string" ? parsed.name : "";
 
   React.useEffect(() => {

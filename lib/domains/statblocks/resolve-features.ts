@@ -1,5 +1,6 @@
 import { parse as parseYAML } from "yaml";
-import type { ResolvedStatFeature, StatFeatureRef } from "./types";
+import { normalizeFeatureEntry } from "./monster-fields";
+import { isStatFeatureRef, type ResolvedStatFeature, type StatFeatureEntry } from "./types";
 
 interface FeatureDetailsBody {
   id?: string;
@@ -305,7 +306,7 @@ function isTruthy(val: unknown): boolean {
 }
 
 export async function resolveStatFeatures(
-  refs: StatFeatureRef[],
+  refs: StatFeatureEntry[],
   sourcePath: string,
   selfPropsOrName?: Record<string, unknown> | string
 ): Promise<ResolvedStatFeature[]> {
@@ -315,6 +316,7 @@ export async function resolveStatFeatures(
       : selfPropsOrName && typeof selfPropsOrName === "object"
         ? selfPropsOrName
         : {};
+  const entries = refs.map((raw) => normalizeFeatureEntry(raw));
   const app = (
     globalThis as unknown as {
       app?: {
@@ -323,14 +325,34 @@ export async function resolveStatFeatures(
       };
     }
   ).app;
-  if (!app?.metadataCache?.getFirstLinkpathDest || !app?.vault?.cachedRead) return [];
+  const hasApp = Boolean(app?.metadataCache?.getFirstLinkpathDest && app?.vault?.cachedRead);
+  const needsApp = entries.some((entry) => entry !== null && isStatFeatureRef(entry));
+  if (needsApp && !hasApp) return [];
 
   const contentCache = new Map<string, string>();
 
   const results: ResolvedStatFeature[] = [];
-  for (const ref of refs) {
+  for (const entry of entries) {
+    if (!entry) {
+      results.push({ text: "" });
+      continue;
+    }
+    if (!isStatFeatureRef(entry)) {
+      const inlineParams = entry as unknown as Record<string, unknown>;
+      const name =
+        entry.name && entry.name.includes("{{") ? substituteText(entry.name, inlineParams, selfProps) : entry.name;
+      const text = entry.text.includes("{{") ? substituteText(entry.text, inlineParams, selfProps) : entry.text;
+      results.push({
+        ...(name !== undefined ? { name } : {}),
+        ...(entry.type !== undefined ? { type: entry.type } : {}),
+        text,
+      });
+      continue;
+    }
+
+    const ref = entry;
     const { file: fileStem, blockName } = parseRef(ref.ref);
-    const vaultFile = app.metadataCache.getFirstLinkpathDest(fileStem, sourcePath);
+    const vaultFile = app!.metadataCache!.getFirstLinkpathDest!(fileStem, sourcePath);
     if (!vaultFile) {
       results.push({ name: blockName ?? fileStem, text: "" });
       continue;
@@ -338,7 +360,7 @@ export async function resolveStatFeatures(
 
     let content = contentCache.get(fileStem);
     if (content === undefined) {
-      content = await app.vault.cachedRead(vaultFile);
+      content = await app!.vault!.cachedRead!(vaultFile);
       contentCache.set(fileStem, content);
     }
 

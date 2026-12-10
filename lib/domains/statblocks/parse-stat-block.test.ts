@@ -118,4 +118,31 @@ features: []`;
 
     expect(result.text).toBeUndefined();
   });
+
+  it("keeps inline features alongside refs in order", () => {
+    const source = `name: Skiff
+size: Large
+type: Water Vehicle
+stats:
+  hp: 40
+abilities:
+  str: 1
+  dex: 2
+  con: 1
+  int: 0
+  wis: 0
+  cha: 0
+features:
+  - ref: "[[Sails]]"
+  - name: "Oars"
+    type: action
+    text: "Moves up to **20 feet**."`;
+
+    const result = parseStatVehicleBlock(source);
+
+    expect(result.features).toEqual([
+      { ref: "[[Sails]]" },
+      { name: "Oars", type: "action", text: "Moves up to **20 feet**." },
+    ]);
+  });
 });

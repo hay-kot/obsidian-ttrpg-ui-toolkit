@@ -7,6 +7,7 @@
 
 import * as React from "react";
 import { Markdown } from "./markdown";
+import { normalizeFeatureType } from "../domains/statblocks/monster-fields";
 import type { AbilityScores, ResolvedStatFeature, StatFeatureCategory } from "../domains/statblocks/types";
 import { STAT_SECTION_LABELS, STAT_SECTION_ORDER } from "../domains/statblocks/types";
 
@@ -24,10 +25,11 @@ export function groupFeatures(features: ResolvedStatFeature[]): {
   const sections: Record<string, ResolvedStatFeature[]> = {};
 
   for (const f of features) {
-    if (!f.type || !STAT_SECTION_ORDER.includes(f.type as StatFeatureCategory)) {
+    const cat = normalizeFeatureType(f.type);
+    if (!cat || !STAT_SECTION_ORDER.includes(cat as StatFeatureCategory)) {
       traits.push(f);
     } else {
-      (sections[f.type] ??= []).push(f);
+      (sections[cat] ??= []).push(f);
     }
   }
 

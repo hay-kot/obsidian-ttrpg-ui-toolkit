@@ -41,7 +41,7 @@ import {
 import { parseRole, parseSubrole, type MonsterRole, type Subrole } from "lib/domains/encounter-sim/monster-role";
 import { mapCategory, mapMonster } from "lib/domains/statblocks/monster-fields";
 import { resolveStatFeatures } from "lib/domains/statblocks/resolve-features";
-import type { ResolvedStatFeature, StatMonsterData } from "lib/domains/statblocks/types";
+import { isStatFeatureRef, type ResolvedStatFeature, type StatMonsterData } from "lib/domains/statblocks/types";
 import type { Ctx } from "../app";
 import { fencesOf } from "../fences";
 import { bestiaryNoteNamed } from "./aliases";
@@ -523,27 +523,31 @@ async function monsterOf(
   options: { templated?: boolean } = {}
 ): Promise<LoadedMonster> {
   const data = mapMonster(yaml);
-  const refs = data.features.map((f) => f.ref);
+  const labels = data.features.map((f) => (isStatFeatureRef(f) ? f.ref : (f.name ?? "")));
   // resolveStatFeatures reads the global `app`, which the last boot() set: point it at this vault.
   (globalThis as Record<string, unknown>).app = ctx.app;
   const resolved = await resolveStatFeatures(data.features, file.path, yaml);
-  if (resolved.length !== refs.length) {
+  if (resolved.length !== labels.length) {
     throw new Error(`Monster "${file.path}": its feature refs could not be resolved (no app to resolve them with)`);
   }
   // A template's feature the vault's features note lacks is left out (and reported), not a broken creature.
   const missing: string[] = [];
+  const missingIdx = new Set<number>();
   resolved.forEach((feature, i) => {
-    if (!feature.text.trim() && !feature.type) {
-      if (options.templated && /Monster Template Traits/.test(refs[i])) missing.push(refs[i]);
-      else
-        throw new Error(`Monster "${file.path}": feature ref "${refs[i]}" did not resolve (note or block not found)`);
+    const input = data.features[i];
+    if (isStatFeatureRef(input) && !feature.text.trim() && !feature.type) {
+      if (options.templated && /Monster Template Traits/.test(input.ref)) {
+        missing.push(input.ref);
+        missingIdx.add(i);
+      } else
+        throw new Error(`Monster "${file.path}": feature ref "${input.ref}" did not resolve (note or block not found)`);
     }
   });
-  if (missing.length) {
+  if (missingIdx.size) {
     for (let i = resolved.length - 1; i >= 0; i--) {
-      if (missing.includes(refs[i])) {
+      if (missingIdx.has(i)) {
         resolved.splice(i, 1);
-        refs.splice(i, 1);
+        labels.splice(i, 1);
       }
     }
   }
@@ -559,7 +563,7 @@ async function monsterOf(
     reactions,
     charges,
     magicResistance,
-  } = actionsAndFidelity(resolved, refs, file.path);
+  } = actionsAndFidelity(resolved, labels, file.path);
   for (const ref of missing) {
     fidelity.push({
       name: ref.split("#").pop() ?? ref,
@@ -649,7 +653,7 @@ async function monsterOf(
     habitat: linkNames(data.habitat ?? categoryHabitat(ctx, data.category, file.path)),
     monsterType: plainType(data.type),
     fidelity,
-    features: resolved.map((f, i) => ({ name: f.name?.trim() || refs[i], type: f.type, text: f.text })),
+    features: resolved.map((f, i) => ({ name: f.name?.trim() || labels[i], type: f.type, text: f.text })),
     speedText: data.stats.speed ?? "",
     ...(parseRole(yaml.role) ? { role: parseRole(yaml.role) } : {}),
     ...(parseSubrole(yaml.subrole) ? { subrole: parseSubrole(yaml.subrole) } : {}),

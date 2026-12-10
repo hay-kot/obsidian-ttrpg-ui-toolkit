@@ -18,8 +18,8 @@ import {
   type TemplateBlock,
   type TemplateChange,
 } from "../domains/statblocks/template-block";
-import type { ResolvedStatFeature, StatFeatureRef } from "../domains/statblocks/types";
-import { mapMonster } from "../domains/statblocks/monster-fields";
+import type { ResolvedStatFeature, StatFeatureEntry } from "../domains/statblocks/types";
+import { mapMonster, normalizeFeatures } from "../domains/statblocks/monster-fields";
 import {
   bestiaryOf,
   createNote,
@@ -57,7 +57,13 @@ export function StatblockTemplate({ block, sourcePath = "" }: StatblockTemplateP
   const [features, setFeatures] = React.useState<ResolvedStatFeature[]>([]);
   React.useEffect(() => {
     let cancelled = false;
-    const refs: StatFeatureRef[] = block.features.map((f) => ({ ref: `@[[${block.featureNote}]]#${f.id}` }));
+    const refs: StatFeatureEntry[] = block.features.map((f) =>
+      f.ref
+        ? { ref: f.ref }
+        : f.text && !block.featureNote
+          ? { name: f.name, type: f.type, text: f.text }
+          : { ref: `@[[${block.featureNote}]]#${f.id}` }
+    );
     void resolveStatFeatures(refs, sourcePath, { name: noun }).then((r) => {
       if (!cancelled) setFeatures(r);
     });
@@ -315,8 +321,8 @@ function TryOn({
     });
     setResult(r);
     let cancelled = false;
-    const refs = (r.data.features as StatFeatureRef[]) ?? [];
-    const baseCount = Array.isArray(base.data.features) ? base.data.features.length : 0;
+    const refs = normalizeFeatures(r.data.features);
+    const baseCount = normalizeFeatures(base.data.features).length;
     void resolveStatFeatures(refs, base.path, {
       name: String(r.data.name ?? base.name).toLowerCase(),
       cr: r.data.cr,

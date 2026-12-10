@@ -18,9 +18,10 @@ import {
   npcFeatureRows,
   type NoteLineage,
 } from "lib/domains/statblocks/lineage-template";
+import { normalizeFeatures } from "lib/domains/statblocks/monster-fields";
 import { resolveStatFeatures } from "lib/domains/statblocks/resolve-features";
 import type { TemplateBlock } from "lib/domains/statblocks/template-block";
-import type { StatFeatureRef } from "lib/domains/statblocks/types";
+import { isStatFeatureRef } from "lib/domains/statblocks/types";
 import type { Ctx } from "../app";
 import { fencesOf } from "../fences";
 import { readNote, writeNote } from "../write";
@@ -110,9 +111,11 @@ async function loadLineages(ctx: Ctx): Promise<LineageEntry[]> {
     let dc: number | undefined;
     if (path) {
       const { data } = readStatblock(ctx, path);
-      const refs = Array.isArray(data.features) ? (data.features as StatFeatureRef[]) : [];
-      const resolved = await resolveStatFeatures(refs, path, { name: String(data.name ?? "").toLowerCase() });
-      features = refs.map((r, i) => ({ name: resolved[i]?.name ?? "", ref: r.ref, type: resolved[i]?.type }));
+      const entries = normalizeFeatures(data.features);
+      const resolved = await resolveStatFeatures(entries, path, { name: String(data.name ?? "").toLowerCase() });
+      features = entries.flatMap((r, i) =>
+        isStatFeatureRef(r) ? [{ name: resolved[i]?.name ?? "", ref: r.ref, type: resolved[i]?.type }] : []
+      );
       const dcs = resolved.flatMap((f) => [...(f.text ?? "").matchAll(/\bDC (\d+)/g)].map((m) => Number(m[1])));
       if (dcs.length) dc = Math.max(...dcs);
       cr = data.cr !== undefined ? crNumber(String(data.cr)) : undefined;

@@ -95,10 +95,12 @@ export const simHomebrew: SimHandler = async (ctx: Ctx, options: SimOptions) => 
     stats.hp = withNumber(stats.hp, hp);
     stats.ac = withNumber(stats.ac, ac);
     // An explicit numeric tier would pin a CR-keyed feature to the old CR.
-    next.features = ((data.features as Array<Record<string, unknown>>) ?? []).map((f) => {
-      const t = f.tier;
+    next.features = ((data.features as unknown[]) ?? []).map((f) => {
+      if (!f || typeof f !== "object" || Array.isArray(f)) return f;
+      const obj = f as Record<string, unknown>;
+      const t = obj.tier;
       if (t === undefined || !/^\d+(\/\d+)?$/.test(String(t))) return f;
-      const restOf = { ...f };
+      const restOf = { ...obj };
       delete restOf.tier;
       return restOf;
     });

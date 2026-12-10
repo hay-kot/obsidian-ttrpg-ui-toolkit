@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mapCategory, mapMonster } from "./monster-fields";
+import { mapCategory, mapMonster, normalizeFeatures } from "./monster-fields";
 
 describe("mapCategory", () => {
   it("maps the core fields and collapses blank placeholders", () => {
@@ -57,5 +57,62 @@ describe("unknown ability scores", () => {
     expect(data.unknownAbilities).toEqual(["str", "dex", "int"]);
     expect(data.abilities).toMatchObject({ str: 0, con: 2, int: 0 });
     expect(mapMonster({ name: "Orc", abilities: { str: 3 } }).unknownAbilities).toBeUndefined();
+  });
+});
+
+describe("normalizeFeatures — inline and referenced features", () => {
+  it("keeps inline features alongside refs in the order written", () => {
+    const data = mapMonster({
+      name: "Nyxborn Tiger",
+      features: [
+        { ref: "@[[Traits]]#Pounce" },
+        { name: "Bound Guardian", type: "trait", text: "Called down from **Nyx**." },
+        "[[Heightened Smell]]",
+        [["Mimicry"]],
+        {
+          name: "Beak",
+          type: "action",
+          text: "*Melee Weapon Attack:* +3 to hit, reach 5 ft., one target. *Hit:* 1 piercing damage.",
+        },
+      ],
+    });
+    expect(data.features).toEqual([
+      { ref: "@[[Traits]]#Pounce" },
+      { name: "Bound Guardian", type: "trait", text: "Called down from **Nyx**." },
+      { ref: "[[Heightened Smell]]" },
+      { ref: "[[Mimicry]]" },
+      {
+        name: "Beak",
+        type: "action",
+        text: "*Melee Weapon Attack:* +3 to hit, reach 5 ft., one target. *Hit:* 1 piercing damage.",
+      },
+    ]);
+  });
+
+  it("canonicalizes feature type variants and omits blank entries", () => {
+    expect(
+      normalizeFeatures([
+        { name: "Skilled", type: "Trait", text: "Proficiency in Stealth." },
+        { name: "Beak", type: "Actions", text: "Pecks." },
+        { name: "Quick Step", type: "Bonus Action", text: "Moves 10 ft." },
+        { name: "Parry", type: "Reactions", text: "+2 AC." },
+        { name: "Tail", type: "Legendary Action", text: "Makes a Tail attack." },
+        { name: "Untyped", text: "Defaults to a trait." },
+        { text: "Nameless *markdown* note." },
+        {},
+        "__",
+        { ref: "" },
+        { ref: [["Bare Ref"]] },
+      ])
+    ).toEqual([
+      { name: "Skilled", type: "trait", text: "Proficiency in Stealth." },
+      { name: "Beak", type: "action", text: "Pecks." },
+      { name: "Quick Step", type: "bonus", text: "Moves 10 ft." },
+      { name: "Parry", type: "reaction", text: "+2 AC." },
+      { name: "Tail", type: "legendary", text: "Makes a Tail attack." },
+      { name: "Untyped", text: "Defaults to a trait." },
+      { text: "Nameless *markdown* note." },
+      { ref: "[[Bare Ref]]" },
+    ]);
   });
 });

@@ -234,3 +234,77 @@ tiers:
     expect(out[0].text).toContain("+7 to hit");
   });
 });
+
+describe("resolveStatFeatures — inline features", () => {
+  const files: Record<string, string> = {};
+
+  beforeEach(() => {
+    (globalThis as unknown as { app: unknown }).app = {
+      metadataCache: {
+        getFirstLinkpathDest: (stem: string) => (files[stem] ? { path: `${stem}.md` } : null),
+      },
+      vault: {
+        cachedRead: async (f: { path: string }) => files[f.path.replace(/\.md$/, "")] ?? "",
+      },
+    };
+  });
+
+  afterEach(() => {
+    delete (globalThis as unknown as { app?: unknown }).app;
+    for (const k of Object.keys(files)) delete files[k];
+  });
+
+  it("resolves inline features alongside refs in the order written", async () => {
+    files["Traits"] = [
+      featureDoc(`name: Keen Smell\ntype: trait\n---\nAdvantage on Perception.`),
+      featureDoc(`name: Claws\ntype: action\n---\n*Melee Weapon Attack:* +5 to hit.`),
+    ].join("\n");
+
+    const out = await resolveStatFeatures(
+      [
+        { ref: "@[[Traits]]#Keen Smell" },
+        { name: "Bound Guardian", type: "trait", text: "Called down from **Nyx**." },
+        { ref: "@[[Traits]]#Claws" },
+        { name: "Beak", type: "action", text: "*Melee Weapon Attack:* +3 to hit, *Hit:* 1 piercing damage." },
+        { name: "Flutter", type: "Bonus Action", text: "Moves 10 ft." },
+        { name: "Snap", type: "reaction", text: "Pecks an attacker." },
+      ],
+      "src.md",
+      { name: "nyxborn tiger" }
+    );
+
+    expect(out.map((f) => ({ name: f.name, type: f.type, text: f.text }))).toEqual([
+      { name: "Keen Smell", type: "trait", text: "Advantage on Perception." },
+      { name: "Bound Guardian", type: "trait", text: "Called down from **Nyx**." },
+      { name: "Claws", type: "action", text: "*Melee Weapon Attack:* +5 to hit." },
+      { name: "Beak", type: "action", text: "*Melee Weapon Attack:* +3 to hit, *Hit:* 1 piercing damage." },
+      { name: "Flutter", type: "bonus", text: "Moves 10 ft." },
+      { name: "Snap", type: "reaction", text: "Pecks an attacker." },
+    ]);
+  });
+
+  it("evaluates {{ }} expressions in inline features when present", async () => {
+    const out = await resolveStatFeatures(
+      [{ name: "Call", type: "trait", text: "The {{self.name}} answers the seals." }],
+      "src.md",
+      { name: "tiger" }
+    );
+    expect(out).toEqual([{ name: "Call", type: "trait", text: "The tiger answers the seals." }]);
+  });
+
+  it("resolves inline-only features even when app is not present", async () => {
+    delete (globalThis as unknown as { app?: unknown }).app;
+    const out = await resolveStatFeatures(
+      [
+        { name: "Skilled", type: "trait", text: "Proficient in *Stealth*." },
+        { name: "Beak", type: "action", text: "*Melee Weapon Attack:* +3 to hit." },
+      ],
+      "src.md",
+      {}
+    );
+    expect(out).toEqual([
+      { name: "Skilled", type: "trait", text: "Proficient in *Stealth*." },
+      { name: "Beak", type: "action", text: "*Melee Weapon Attack:* +3 to hit." },
+    ]);
+  });
+});

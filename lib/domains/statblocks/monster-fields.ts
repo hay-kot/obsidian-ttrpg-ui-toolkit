@@ -10,6 +10,7 @@
 import {
   isUnknownScore,
   type AbilityScores,
+  type StatFeatureEntry,
   type StatFeatureRef,
   type StatCategoryData,
   type StatMonsterData,
@@ -59,22 +60,69 @@ function crDisplay(value: unknown): string | undefined {
   return cleaned || undefined;
 }
 
-function normalizeFeatures(raw: unknown): StatFeatureRef[] {
-  if (!Array.isArray(raw)) return [];
-  const out: StatFeatureRef[] = [];
-  for (const entry of raw) {
-    if (typeof entry === "string") {
-      if (!isBlank(entry)) out.push({ ref: entry.trim() });
-    } else if (entry && typeof entry === "object" && "ref" in (entry as Record<string, unknown>)) {
-      out.push(entry as StatFeatureRef);
-    } else if (
-      Array.isArray(entry) &&
-      entry.length === 1 &&
-      Array.isArray(entry[0]) &&
-      typeof entry[0][0] === "string"
-    ) {
-      out.push({ ref: `[[${entry[0][0]}]]` });
+/** Canonicalize a feature `type` so section grouping and consumers agree. */
+export function normalizeFeatureType(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const t = raw.trim().toLowerCase();
+  if (!t) return undefined;
+  if (t === "action" || t === "actions") return "action";
+  if (t === "bonus" || t === "bonus action" || t === "bonus actions" || t === "bonus_action" || t === "bonus-action") {
+    return "bonus";
+  }
+  if (t === "reaction" || t === "reactions") return "reaction";
+  if (
+    t === "legendary" ||
+    t === "legendary action" ||
+    t === "legendary actions" ||
+    t === "legendary_action" ||
+    t === "legendary-action"
+  ) {
+    return "legendary";
+  }
+  if (t === "trait" || t === "traits") return "trait";
+  return t;
+}
+
+/** Normalize one raw YAML `features:` entry into a ref or an inline feature. */
+export function normalizeFeatureEntry(entry: unknown): StatFeatureEntry | null {
+  if (typeof entry === "string") {
+    return isBlank(entry) ? null : { ref: entry.trim() };
+  }
+  if (Array.isArray(entry) && entry.length === 1 && Array.isArray(entry[0]) && typeof entry[0][0] === "string") {
+    return { ref: `[[${entry[0][0]}]]` };
+  }
+  if (entry && typeof entry === "object" && !Array.isArray(entry)) {
+    const obj = entry as Record<string, unknown>;
+    if ("ref" in obj) {
+      if (typeof obj.ref === "string") {
+        return isBlank(obj.ref) ? null : (obj as StatFeatureRef);
+      }
+      if (Array.isArray(obj.ref)) {
+        const ref = stringifyValue(obj.ref);
+        return isBlank(ref) ? null : ({ ...obj, ref } as StatFeatureRef);
+      }
+      return null;
     }
+    const name = typeof obj.name === "string" ? obj.name.trim() : "";
+    const text = typeof obj.text === "string" ? obj.text.replace(/^\n+|\n+$/g, "") : "";
+    const type = normalizeFeatureType(obj.type);
+    if (name || text.trim()) {
+      return {
+        ...(name ? { name } : {}),
+        ...(type ? { type } : {}),
+        text,
+      };
+    }
+  }
+  return null;
+}
+
+export function normalizeFeatures(raw: unknown): StatFeatureEntry[] {
+  if (!Array.isArray(raw)) return [];
+  const out: StatFeatureEntry[] = [];
+  for (const entry of raw) {
+    const normalized = normalizeFeatureEntry(entry);
+    if (normalized) out.push(normalized);
   }
   return out;
 }

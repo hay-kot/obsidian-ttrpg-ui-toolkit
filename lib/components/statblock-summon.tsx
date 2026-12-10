@@ -9,12 +9,12 @@
 
 import * as React from "react";
 import { evaluate, type FormulaVars } from "../domains/statblocks/formula";
-import { mapMonster } from "../domains/statblocks/monster-fields";
+import { mapMonster, normalizeFeatures } from "../domains/statblocks/monster-fields";
 import { templateFits } from "../domains/statblocks/monster-template";
 import { resolveStatFeatures } from "../domains/statblocks/resolve-features";
 import { crValue, fillSummon, ordinal, summonVars, type SummonBlock } from "../domains/statblocks/summon";
 import { applyTemplateBlock, type TemplateBlock } from "../domains/statblocks/template-block";
-import type { ResolvedStatFeature, StatFeatureRef } from "../domains/statblocks/types";
+import type { ResolvedStatFeature } from "../domains/statblocks/types";
 import {
   activePath,
   bestiaryOf,
@@ -259,7 +259,7 @@ function Thrall({
   React.useEffect(() => {
     if (!result || !base) return;
     let cancelled = false;
-    void resolveStatFeatures((result.data.features as StatFeatureRef[]) ?? [], base.path, {
+    void resolveStatFeatures(normalizeFeatures(result.data.features), base.path, {
       name: base.name.toLowerCase(),
       cr: result.data.cr,
       abilities: result.data.abilities,

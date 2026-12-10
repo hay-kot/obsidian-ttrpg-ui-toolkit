@@ -158,4 +158,48 @@ describe("a chosen Humanoid", () => {
     ]);
     expect(r.manual.join(" ")).not.toMatch(/Senses:|Abilities:|Choose a Humanoid/);
   });
+
+  it("preserves inline features on a base creature when applying a template", () => {
+    const block = templateBlockOf(
+      parseMonsterTemplate(
+        "Zombie",
+        [
+          "# Zombie",
+          "This template can be applied to any Beast.",
+          "## Statistics",
+          "**Type.** The creature’s type changes to Undead.",
+          "## Traits",
+          "***Groan.*** Each creature within 5 feet must succeed on a DC # [10 + the creature’s CON modifier or matches the save DC of the creature’s other features, whichever is higher] WIS save.",
+        ].join("\n")
+      ),
+      "Monster Template Traits"
+    );
+    const inlineFeature = {
+      name: "Bound Guardian",
+      type: "trait",
+      text: "Called down from Nyx; DC 15 WIS save.",
+    };
+    const r = applyTemplateBlock(
+      {
+        name: "Nyxborn Tiger",
+        type: "Large Beast",
+        stats: { hp: "57" },
+        abilities: { con: 2 },
+        features: [{ ref: "@[[Traits]]#Pounce" }, inlineFeature],
+      },
+      block,
+      {
+        cr: 2,
+        baseFeatures: [
+          { name: "Pounce", text: "Moves 20 ft." },
+          { name: inlineFeature.name, text: inlineFeature.text },
+        ],
+      }
+    );
+    expect(r.data.features).toEqual([
+      { ref: "@[[Traits]]#Pounce" },
+      inlineFeature,
+      { ref: "@[[Monster Template Traits]]#Zombie: Groan", f1: 15 },
+    ]);
+  });
 });

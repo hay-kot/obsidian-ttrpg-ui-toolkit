@@ -1,5 +1,6 @@
 import { parse as parseYAML } from "yaml";
-import { isUnknownScore, type AbilityScores, type StatFeatureRef, type StatVehicleData } from "./types";
+import { normalizeFeatures } from "./monster-fields";
+import { isUnknownScore, type AbilityScores, type StatVehicleData } from "./types";
 
 function splitOnSeparator(raw: string): [string, string] {
   const lines = raw.split("\n");
@@ -33,21 +34,6 @@ function unknownOf(raw: unknown): { unknownAbilities?: Array<keyof AbilityScores
   const keys = ["str", "dex", "con", "int", "wis", "cha"] as const;
   const unknown = keys.filter((k) => isUnknownScore(obj[k]));
   return unknown.length ? { unknownAbilities: [...unknown] } : {};
-}
-
-function normalizeFeatures(raw: unknown): StatFeatureRef[] {
-  if (!Array.isArray(raw)) return [];
-  return raw
-    .map((entry) => {
-      if (typeof entry === "string") return { ref: entry };
-      if (entry && typeof entry === "object" && "ref" in entry) return entry as StatFeatureRef;
-      // Handle YAML-parsed [[Name]] → nested array
-      if (Array.isArray(entry) && entry.length === 1 && Array.isArray(entry[0])) {
-        return { ref: `[[${entry[0][0]}]]` };
-      }
-      return null;
-    })
-    .filter((x): x is StatFeatureRef => x !== null);
 }
 
 function normalizeStats(raw: unknown): Record<string, string> {

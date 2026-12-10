@@ -12,8 +12,8 @@ import { parseYaml, TFile, type App } from "obsidian";
 import { EntityResolver } from "./entity-resolver";
 import { buildEntityContext, entityTypeOf } from "./entity-context";
 import { SystemRegistry } from "lib/systems/registry";
+import { normalizeFeatures } from "lib/domains/statblocks/monster-fields";
 import { resolveStatFeatures } from "lib/domains/statblocks/resolve-features";
-import type { StatFeatureRef } from "lib/domains/statblocks/types";
 import { splitFenceBody } from "lib/utils/fence-split";
 import type { SessionAction } from "lib/domains/session-log/session-actions";
 import { extractCardsFromEntity } from "./session-feature-loader";
@@ -92,7 +92,7 @@ async function describe(app: App, page: string, name: string, sourcePath: string
   const raw = entity.codeBlocks.get("stat.monster")?.[0];
   if (raw) {
     const monster = (parseYaml(splitFenceBody(raw).yaml) ?? {}) as Record<string, unknown>;
-    const refs = Array.isArray(monster.features) ? (monster.features as StatFeatureRef[]) : [];
+    const refs = normalizeFeatures(monster.features);
     const feature = (await resolveStatFeatures(refs, file.path, monster)).find((f) => f.name && sameName(f.name, name));
     if (feature?.text) return `**${feature.name}.** ${feature.text}`;
   }
