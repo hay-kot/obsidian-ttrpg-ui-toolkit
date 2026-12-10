@@ -112,7 +112,8 @@ describe.skipIf(!existsSync(join(VAULT, SYSTEM_DIR, "config", "index.ts")))("rpg
     expect(doc.roundsPerTrial).toHaveLength(200);
     expect(doc.hpRemainingPerTrial).toHaveLength(200);
     expect(Object.keys(doc.koRate)).toEqual(["Jacqui Ilitul", "Kowyn", "Lilith", "Talon Pallton"]);
-    expect(doc.difficulty).toEqual({ totalCr: "1", benchmark: "1/2", label: "above" });
+    // The vault's party is four level-2 PCs: a CR benchmark of 2.
+    expect(doc.difficulty).toEqual({ totalCr: "1", benchmark: "2", label: "below" });
   }, 120_000);
 
   it("carries each default PC's stats and weapon attacks exactly as the character sheet has them", async () => {
@@ -148,13 +149,13 @@ describe.skipIf(!existsSync(join(VAULT, SYSTEM_DIR, "config", "index.ts")))("rpg
     }
   }, 120_000);
 
-  it("labels a Hobgoblin with a CR-1/8 monster above the benchmark, a lone Hobgoblin at it, a lone mastiff below", async () => {
-    const both = await run("--monster", HOBGOBLIN, "--monster", SMALL_FRY, "--trials", "5");
-    expect(both.doc.difficulty).toEqual({ totalCr: "5/8", benchmark: "1/2", label: "above" });
-    const lone = await run("--monster", HOBGOBLIN, "--trials", "5");
-    expect(lone.doc.difficulty).toEqual({ totalCr: "1/2", benchmark: "1/2", label: "at" });
+  it("labels four Hobgoblins with a CR-1/8 monster above the benchmark, four Hobgoblins at it, a lone mastiff below", async () => {
+    const both = await run("--monster", `${HOBGOBLIN}:4`, "--monster", SMALL_FRY, "--trials", "5");
+    expect(both.doc.difficulty).toEqual({ totalCr: "17/8", benchmark: "2", label: "above" });
+    const four = await run("--monster", `${HOBGOBLIN}:4`, "--trials", "5");
+    expect(four.doc.difficulty).toEqual({ totalCr: "2", benchmark: "2", label: "at" });
     const small = await run("--monster", SMALL_FRY, "--trials", "5");
-    expect(small.doc.difficulty).toEqual({ totalCr: "1/8", benchmark: "1/2", label: "below" });
+    expect(small.doc.difficulty).toEqual({ totalCr: "1/8", benchmark: "2", label: "below" });
   }, 120_000);
 
   it("models Entangle, wards with Sanctuary and reports Tactical Analysis as unsupported", async () => {
@@ -216,7 +217,7 @@ describe.skipIf(!existsSync(join(VAULT, SYSTEM_DIR, "config", "index.ts")))("rpg
     expect(all.code, all.err).toBe(0);
     expect(Date.now() - started).toBeLessThan(5 * 60_000);
     const doc = JSON.parse(all.out);
-    expect(doc.target).toEqual({ difficulty: "challenging", targetTotal: "1/2", benchmark: "1/2", rank: "cr" });
+    expect(doc.target).toEqual({ difficulty: "challenging", targetTotal: "2", benchmark: "2", rank: "cr" });
     expect(doc.candidates.length).toBeGreaterThan(0);
     expect(doc.candidates.length).toBeLessThanOrEqual(5);
     expect(doc.excluded["cr-0"]).toBeGreaterThan(0);
@@ -244,7 +245,7 @@ describe.skipIf(!existsSync(join(VAULT, SYSTEM_DIR, "config", "index.ts")))("rpg
     expect(result.code, result.err).toBe(0);
     expect(Date.now() - started).toBeLessThan(5 * 60_000);
     const doc = JSON.parse(result.out);
-    expect(doc.target).toEqual({ difficulty: "challenging", targetTotal: "1/2", benchmark: "1/2", rank: "outcome" });
+    expect(doc.target).toEqual({ difficulty: "challenging", targetTotal: "2", benchmark: "2", rank: "outcome" });
     expect(doc.candidates.length).toBeGreaterThan(0);
     for (const c of doc.candidates) {
       expect(["fit", "too-easy", "too-hard"]).toContain(c.fit);
@@ -253,14 +254,14 @@ describe.skipIf(!existsSync(join(VAULT, SYSTEM_DIR, "config", "index.ts")))("rpg
       expect(c.base).toBeUndefined();
       expect(c.composition.count).toBeLessThanOrEqual(30);
     }
-    // The wider sweep reaches totals beyond twice the target (1), up to 4 x the benchmark (2).
+    // The wider sweep reaches totals beyond twice the target (4), up to 4 x the benchmark (8).
     const all = JSON.parse((await sim("suggest", "--rank", "outcome", "--trials", "20", "--limit", "5000")).out);
     const totals = all.candidates.map((c: { totalCr: string }) => {
       const [a, b] = c.totalCr.split("/").map(Number);
       return b ? a / b : a;
     });
-    expect(Math.max(...totals)).toBeGreaterThan(1);
-    expect(Math.max(...totals)).toBeLessThanOrEqual(2);
+    expect(Math.max(...totals)).toBeGreaterThan(4);
+    expect(Math.max(...totals)).toBeLessThanOrEqual(8);
   }, 400_000);
 
   it("adds a base group to every suggested fight: Hobgoblin with one small kind", async () => {
@@ -289,12 +290,11 @@ describe.skipIf(!existsSync(join(VAULT, SYSTEM_DIR, "config", "index.ts")))("rpg
       expect(b ? a / b : a).toBeGreaterThanOrEqual(0.5);
       expect(["fit", "too-easy", "too-hard"]).toContain(c.fit);
     }
-    // One CR-1/8 monster on top of the Hobgoblin's 1/2: the total is 5/8.
-    expect(
-      doc.candidates.some(
-        (c: { composition: { count: number }; totalCr: string }) => c.composition.count === 1 && c.totalCr === "5/8"
-      )
-    ).toBe(true);
+    // The total counts the Hobgoblin's 1/2 with each CR-1/8 monster added to it.
+    for (const c of doc.candidates) {
+      const [a, b] = c.totalCr.split("/").map(Number);
+      expect(b ? a / b : a).toBe(0.5 + c.composition.count / 8);
+    }
   }, 400_000);
 
   it("keeps an encounter catalog: init, draft the arctic table (dry run, then accept), check, suggest", async () => {
