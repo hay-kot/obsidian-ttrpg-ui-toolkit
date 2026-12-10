@@ -311,6 +311,37 @@
   margin-block-start: 0;
 }
 
+/* Reading view `.el-pre` wrappers around standalone code fences also carry
+ * zero vertical margin, so the `-1 * var(--p-spacing)` pull-up drags Senses
+ * 16px up under Character Stats (hiding the PASSIVE bar and pushing the
+ * SENSES tag into the Abilities box) and drags Skills up into Senses. Reset
+ * both and merge adjacent Senses + Skills through `.el-pre > .block-language-rpg`. */
+.markdown-rendered section[aria-details="Character Senses"],
+.markdown-rendered section[aria-details="Character Skills"] {
+  margin-block-start: 0;
+}
+
+.markdown-rendered
+  .el-pre:has(> .block-language-rpg > section[aria-details="Character Senses"]):has(
+    + .el-pre > .block-language-rpg > section[aria-details="Character Skills"]
+  )
+  > .block-language-rpg
+  > section[aria-details="Character Senses"] {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  border-bottom: none;
+}
+
+.markdown-rendered
+  .el-pre:has(> .block-language-rpg > section[aria-details="Character Senses"])
+  + .el-pre
+  > .block-language-rpg
+  > section[aria-details="Character Skills"] {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+  margin-block-start: -2px;
+}
+
 /* Features and Spells blocks are typically authored as standalone
  * fences stacked under separate headings; add a small breathing room
  * above each so consecutive `rpg character.features` /
