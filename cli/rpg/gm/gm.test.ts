@@ -102,8 +102,13 @@ describe("a card played", () => {
         template: "? What crosses the road? ({{where:Forest|Hills}})\ntbl: Wandering d20=\n=> {{result?}}",
       },
       { name: "Mark", stack: "Scene", template: "=> Focus: {{thread}}" },
+      { name: "Move", stack: "Scene", template: "? [CF{{cf:+1|-1}}] Next?" },
     ],
   };
+  it("keeps a signed option's sign", () => {
+    expect(playCard(screen, findCard(screen, "Move"), "", { cf: "-1" }, []).lines).toEqual(["? [CF-1] Next?"]);
+    expect(playCard(screen, findCard(screen, "Move"), "", { cf: "+1" }, []).lines).toEqual(["? [CF+1] Next?"]);
+  });
   it("takes a slot's option by its beginning and rolls the dice itself", () => {
     const played = playCard(screen, findCard(screen, "wander"), "", { where: "for" }, [], fixed(0.5));
     expect(played.lines).toEqual(["? What crosses the road? (Forest)", "tbl: Wandering d20=11"]);

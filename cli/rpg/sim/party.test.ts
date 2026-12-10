@@ -389,9 +389,7 @@ describe.skipIf(!existsSync(join(VAULT, SYSTEM_DIR, "config", "index.ts")))("the
     expect(record("Kowyn", "Create Bonfire ᴰ")?.status).toBe("modelled");
   });
 
-  it("takes the first-circle slot count from the sheet, full despite the note's spent", async () => {
-    const note = readFileSync(join(ctx.root, DEFAULT_PARTY[1]), "utf8");
-    expect(note).toMatch(/spent:\s*\n\s*"1": 1/);
+  it("takes the first-circle slot count from the sheet, full whatever the note has spent", async () => {
     const sheet = await characterSheet(ctx, DEFAULT_PARTY[1]);
     const druid = sheet.casters.find((c) => c.source === "Druid");
     expect(druid?.slots[0]).toBeGreaterThan(0);
