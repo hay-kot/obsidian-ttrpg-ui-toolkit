@@ -67,6 +67,9 @@ export function slotsOf(card: ScreenCard): Slot[] {
 
 /** One of `options` by what was typed: exact, else the only one starting with it or holding it. */
 function oneOf(options: string[], typed: string, what: string): string {
+  // Taken as written first: norm() drops signs, so "-1" would otherwise match "+1".
+  const literal = options.find((o) => o.trim() === typed.trim());
+  if (literal) return literal;
   const t = norm(typed);
   const exact = options.find((o) => norm(o) === t);
   if (exact) return exact;
