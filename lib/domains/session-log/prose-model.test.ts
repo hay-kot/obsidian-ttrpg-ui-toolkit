@@ -834,7 +834,7 @@ describe("mergeSidebarItems", () => {
       "=> S02 With Kowyn",
     ].join("\n");
     const entries = parseLonelog(body);
-    const dialDecl = { CF: { name: "Chaos Factor", default: 5, min: 1, max: 9 } };
+    const dialDecl = { CF: { key: "CF", name: "Chaos Factor", default: 5, min: 1, max: 9 } };
     const listDecls = {
       Threads: { name: "Threads", default: "New Thread", entries: [] },
       Characters: { name: "Characters", default: "New Character", entries: [] },
@@ -869,7 +869,7 @@ describe("mergeSidebarItems", () => {
       "=> S05 Egil's Hut",
     ].join("\n");
     const entries = parseLonelog(body);
-    const dialDecl = { CF: { name: "Chaos Factor", default: 5, min: 1, max: 9 } };
+    const dialDecl = { CF: { key: "CF", name: "Chaos Factor", default: 5, min: 1, max: 9 } };
     const listDecls = {
       Characters: { name: "Characters", default: "New Character", entries: [] },
     };
