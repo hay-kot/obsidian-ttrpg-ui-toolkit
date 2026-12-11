@@ -45,7 +45,9 @@ export function singleBlockNote(text: string): SingleBlock {
   return { single: true, ...(open[2] ? { meta: open[2] } : {}), ...(heading ? { heading } : {}) };
 }
 
-/** Blocks that print their own name at their top (statblocks, items, spells, features): a title over them repeats it. */
+/** Blocks that print their own name at their top (statblocks, magic-item templates, features):
+ *  a title over them repeats it. `item.element`, `item.personal`, `item.container`, and standalone
+ *  `spell` cards intentionally omit a title and rely on the host note's heading. */
 export function namesItself(meta: string | undefined): boolean {
-  return !!meta && /^(stat|item|spell|feature)\b/.test(meta);
+  return !!meta && /^(stat\b|item\.magic\b|feature\b)/.test(meta);
 }
