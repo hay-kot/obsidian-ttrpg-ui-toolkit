@@ -59,7 +59,7 @@ export interface ChapterPlan {
   number: string;
   firstPage: number;
   lastPage: number;
-  /** An index or a table of contents: read past, not written. */
+  /** Front matter, cover, credits, or an index / list of tables: read past, not written. */
   skip?: boolean;
 }
 
@@ -227,7 +227,10 @@ export function numberChapters(plans: ChapterPlan[]): ChapterPlan[] {
       plan.number = String(own.n).padStart(2, "0");
       plan.title = own.rest || `Chapter ${own.n}`;
       n = own.n + 1;
-    } else if (/^(index|list of tables|list of figures)$/i.test(plan.title.trim())) plan.skip = true;
+    } else if (
+      /^(index|list of tables|list of figures|front matter|cover|inside cover|credits)$/i.test(plan.title.trim())
+    )
+      plan.skip = true;
     else if (!UNNUMBERED.test(plan.title)) plan.number = String(n++).padStart(2, "0");
     plan.title = titleCase(plan.title);
   }
