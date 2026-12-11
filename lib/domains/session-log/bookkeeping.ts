@@ -14,6 +14,7 @@
  */
 
 import type { Health } from "./health";
+import { itemStem, type CarriedEntry } from "./loot-destinations";
 
 /** What a sheet holds that a session changes. */
 export interface SheetSnapshot {
@@ -274,4 +275,20 @@ export const rowId = (row: BookkeepingRow): string => `${row.who}\u0000${row.kin
 export function appliedValue(row: BookkeepingRow): number {
   const next = row.sheet + (row.target - row.from);
   return Math.max(0, row.max != null ? Math.min(row.max, next) : next);
+}
+
+/** How a note-only (`by hand`) row's net change reads: `+1` for gains, `−1` for spends. */
+export function noteDeltaLabel(target: number): string {
+  const delta = -target;
+  return delta > 0 ? `+${delta}` : `−${-delta}`;
+}
+
+/** Whether a named container (`Kowyn's Bag`) holds an item, at any nesting depth. */
+export function containerHasItem(items: CarriedEntry[], item: string): boolean {
+  const want = itemStem(item).toLowerCase();
+  const walk = (list: CarriedEntry[]): boolean =>
+    list.some(
+      (entry) => itemStem(entry.name).toLowerCase() === want || (entry.contents ? walk(entry.contents) : false)
+    );
+  return walk(items);
 }
