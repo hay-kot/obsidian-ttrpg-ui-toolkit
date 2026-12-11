@@ -27,4 +27,12 @@ describe("action calls", () => {
     expect(leadingActionCall('  @[[Kobold, Elite]].action("Sling") → Talon')?.name).toBe("Sling");
     expect(leadingActionCall('Swings @[[Kobold, Elite]].action("Sling")')).toBeUndefined();
   });
+
+  it("reads .bonus() and .reaction() calls with their slot kind", () => {
+    const bonus = leadingActionCall('@[[Jacqui Ilitul|Jacqui]].bonus("Sanctuary") → Jacqui');
+    expect(bonus).toMatchObject({ page: "Jacqui Ilitul", label: "Jacqui", name: "Sanctuary", kind: "bonus" });
+    const reaction = leadingActionCall('@[[Lilith]].reaction("Disarming Parry ᴷ")');
+    expect(reaction).toMatchObject({ page: "Lilith", label: "Lilith", name: "Disarming Parry ᴷ", kind: "reaction" });
+    expect(findActionCalls('@[[Talon Pallton|Talon]].action("Longbow")')[0]?.kind).toBe("action");
+  });
 });

@@ -164,4 +164,64 @@ describe("a round's economy", () => {
     const line = items.find((i) => i.kind === "turn");
     expect(line?.rows[0].economy?.bonus).toBe(1);
   });
+
+  it("counts explicit .bonus() and .reaction() calls and unequipped .action() attacks", () => {
+    const none: KindOf = () => undefined;
+    const segs = segments([
+      "[COMBAT]",
+      "T1",
+      "R(Lilith)",
+      '@(Lilith) @[[Lilith]].action("Glaive") → Stenar A',
+      "d: Attack | d20+6=16 vs 13 -> Success",
+      '@(Lilith) @[[Lilith]].bonus("Trip") → Stenar A',
+      "R(Stenar A)",
+      '@(Stenar A) @[[Stenar|Stenar A]].action("Smash") → Lilith',
+      "d: Attack | d20+4=24 vs 16 -> Success",
+      '@(Lilith) @[[Lilith]].reaction("Disarming Parry ᴷ")',
+    ]);
+    const [lilith, stenar] = [...roundEconomies(segs, none).values()];
+    expect(lilith).toMatchObject({ action: 1, bonus: 1, reaction: 1, attacks: 1 });
+    expect(lilith.used).toEqual({
+      action: ["Glaive"],
+      bonus: ["Trip"],
+      reaction: ["Disarming Parry ᴷ (in Stenar A's round)"],
+    });
+    expect(stenar).toMatchObject({ action: 1, bonus: 0, reaction: 0, attacks: 1, reacted: ["Lilith"] });
+  });
+
+  it("groups a Multiattack call from an ally NPC even without a loaded statblock", () => {
+    const none: KindOf = () => undefined;
+    const segs = segments([
+      "[COMBAT]",
+      "T1",
+      "R(The huntsman)",
+      '@(The huntsman) @[[Scout|The huntsman]].action("Multiattack") → Stenar B',
+      '@(The huntsman) @[[Scout|The huntsman]].action("Shortsword") → Stenar B',
+      "d: Attack | d20+4=16 vs 13 -> Success",
+      '@(The huntsman) @[[Scout|The huntsman]].action("Shortsword") → Stenar B',
+      "d: Attack | d20+4=23 vs 13 -> Success",
+    ]);
+    const economies = roundEconomies(segs, none);
+    const [huntsman] = [...economies.values()];
+    expect(huntsman).toMatchObject({ action: 1, attacks: 2 });
+    expect(huntsman.multiattack?.strikes.length).toBe(2);
+    const items = withRoundEconomy(buildSidebarItems(segs), economies);
+    expect(items.filter((i) => i.kind === "action").map((i) => i.group)).toEqual(["part", "last"]);
+  });
+
+  it("strips wikilink markup from reacted actor labels", () => {
+    const none: KindOf = () => undefined;
+    const segs = segments([
+      "[COMBAT]",
+      "T1",
+      "R(Stenar B)",
+      "T2",
+      "R(Kowyn)",
+      '@([[Stenar|Stenar B]]) [Mv: I5] @[[Stenar|Stenar B]].reaction("Rock Step")',
+    ]);
+    const [stenarB, kowyn] = [...roundEconomies(segs, none).values()];
+    expect(kowyn.reacted).toEqual(["Stenar B"]);
+    expect(kowyn.reactions).toEqual([{ actor: "Stenar B", name: "Rock Step" }]);
+    expect(stenarB.reaction).toBe(1);
+  });
 });
