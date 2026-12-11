@@ -10,8 +10,11 @@
  * as that creature has it, its own numbers filled in — shows on hover.
  */
 
-/** `@[[Page|Label]].action("Name")` — the page, an optional label, the action. */
-export const ACTION_CALL_RE = /@\[\[([^\]\n]+)\]\]\.action\(\s*(?:"([^"\n]*)"|'([^'\n]*)'|([^)"'\n]*?))\s*\)/g;
+export type CallKind = "action" | "bonus" | "reaction";
+
+/** `@[[Page|Label]].action("Name")` / `.bonus("Name")` / `.reaction("Name")` — the page, an optional label, how it's taken, and the action. */
+export const ACTION_CALL_RE =
+  /@\[\[([^\]\n]+)\]\]\.(action|bonus|reaction)\(\s*(?:"([^"\n]*)"|'([^'\n]*)'|([^)"'\n]*?))\s*\)/g;
 
 export interface ActionCall {
   /** The actor's page, as linked (`Talon Pallton`, `Kobold, Elite`). */
@@ -20,6 +23,8 @@ export interface ActionCall {
   label: string;
   /** The action's name (`Mining Pick`). */
   name: string;
+  /** How the call was written: `.action(…)` (card decides), `.bonus(…)`, or `.reaction(…)`. */
+  kind: CallKind;
   /** Where it sits in the text. */
   start: number;
   end: number;
@@ -34,7 +39,8 @@ export function findActionCalls(text: string): ActionCall[] {
     out.push({
       page,
       label: (alias ?? page).trim(),
-      name: (m[2] ?? m[3] ?? m[4] ?? "").trim(),
+      name: (m[3] ?? m[4] ?? m[5] ?? "").trim(),
+      kind: m[2] as CallKind,
       start: m.index!,
       end: m.index! + m[0].length,
     });

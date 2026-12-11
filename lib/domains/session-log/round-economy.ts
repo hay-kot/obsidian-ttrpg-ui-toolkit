@@ -65,6 +65,13 @@ export type KindOf = (actor: string, name: string | undefined, text: string) => 
 const sameActor = (a: string, b: string) =>
   combatantKey(a) === combatantKey(b) || matchActor(a, [{ name: combatantKey(b) }]) >= 0;
 
+/** An actor's readable name without wikilink markup (`[[Stenar|Stenar B]]` → `Stenar B`). */
+const actorDisplay = (name: string) =>
+  name
+    .replace(/\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]/g, (_m, target: string, alias?: string) => alias ?? target)
+    .replace(/\s+/g, " ")
+    .trim();
+
 /** Each round's tally, by the round marker's segment. */
 export function roundEconomies(
   segments: ProseSegment[],
@@ -104,14 +111,25 @@ export function roundEconomies(
     if (!open || seg.type !== "action-group" || !seg.action.actor) continue;
     const actor = seg.action.actor;
     const text = seg.action.text ?? "";
-    const kind = kindOf(actor, leadingActionCall(text)?.name, text);
-    const name = leadingActionCall(text)?.name;
+    const lead = leadingActionCall(text);
+    const name = lead?.name;
     // What the entry is, to say what spent a slot: its call, else its first words.
     const what = name ?? text.split(/\s*(?:→|->|,|\.|\bwith\b)\s*/)[0].trim();
     const attacks = (seg.rolls ?? []).filter((r) => /\battack\b/i.test(r.label ?? "")).length;
+    // Explicit `.bonus(…)` / `.reaction(…)` calls declare their slot directly;
+    // `.action(…)` lets the actor's card decide (so `.action("Nature's Gift")`
+    // still counts as a bonus action), falling back to `"action"` when the call
+    // makes an attack roll (e.g. a stowed weapon not on the main-hand sheet).
+    const cardKind = kindOf(actor, name, text);
+    const kind =
+      lead?.kind === "bonus" || lead?.kind === "reaction"
+        ? lead.kind
+        : (cardKind ?? (lead && attacks > 0 ? "action" : undefined));
     // A card that holds attacks (Multiattack, Opportunity Attack) opens a group;
-    // an attack its holder still owes joins it.
-    const spec = multiattackOf(actor, name);
+    // an attack its holder still owes joins it. If an ally NPC has no loaded
+    // statblock card, a leading "Multiattack" call still holds two attacks.
+    const spec =
+      multiattackOf(actor, name) ?? (name && /^multiattack$/i.test(name) ? { count: 2, attacks: [] } : undefined);
     const key = combatantKey(actor);
     const held = holding.get(key);
     const allowed = (n?: string) => !n || !held!.attacks.length || held!.attacks.includes(n.toLowerCase());
@@ -129,8 +147,9 @@ export function roundEconomies(
       // Someone else's reaction — noted here; spent from THEIR reaction, the
       // one their own latest round gave them (it lasts until their next).
       if (kind === "reaction") {
-        if (!open.tally.reacted.includes(actor)) open.tally.reacted.push(actor);
-        open.tally.reactions.push({ actor, name: what });
+        const display = actorDisplay(actor);
+        if (!open.tally.reacted.includes(display)) open.tally.reacted.push(display);
+        open.tally.reactions.push({ actor: display, name: what });
         const theirs = [...out.values()].filter((e) => e !== open!.tally && sameActor(actor, e.owner)).pop();
         if (theirs) {
           theirs.reaction += 1;
@@ -142,8 +161,8 @@ export function roundEconomies(
     open.tally.attacks += attacks;
     // What rides with it (`… with @[[Lilith]].action("Wind Up")`) is spent too,
     // when it's an action of its own — Wind Up's bonus action; Mystic Mark's free.
-    for (const call of findActionCalls(text).filter((c) => c.start > 0 || !leadingActionCall(text))) {
-      const rides = kindOf(actor, call.name, "");
+    for (const call of findActionCalls(text).filter((c) => c.start > 0 || !lead)) {
+      const rides = call.kind === "bonus" || call.kind === "reaction" ? call.kind : kindOf(actor, call.name, "");
       if (rides === "bonus" || rides === "reaction") {
         open.tally[rides] += 1;
         open.tally.used[rides].push(name ? `${call.name} (with ${name})` : call.name);
