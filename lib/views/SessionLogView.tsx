@@ -147,6 +147,7 @@ import { actionCall, findActionCalls, leadingActionCall } from "lib/domains/sess
 import {
   appliedValue,
   bookkeeping,
+  containerHasItem,
   rowId,
   usesSpent,
   type BookkeepingRow,
@@ -300,7 +301,7 @@ class SessionLogMarkdown extends ReactMarkdown {
     let pending: number | undefined;
     this.registerEvent(
       this.baseView.app.vault.on("modify", (file) => {
-        if (!this.entities.some((e) => e.filePath === file.path)) return;
+        if (!this.entities.some((e) => e.filePath === file.path) && !this.containerFilePaths.has(file.path)) return;
         window.clearTimeout(pending);
         pending = window.setTimeout(() => void this.processAndRender(), 300);
       })
@@ -332,7 +333,10 @@ class SessionLogMarkdown extends ReactMarkdown {
       this.modifierValues.clear();
       // Icons added since are found on the next render.
       this.iconIndex = null;
-      // What carried containers hold (a Quiver's 20 arrows) — the snapshot reads it.
+      // What carried containers hold (a Quiver's 20 arrows, a Bag of Holding's loot) — the snapshot reads it.
+      this.containerNotes.clear();
+      this.containerFilePaths.clear();
+      this.containerPages.clear();
       await this.loadContainerNotes();
       await this.loadBaseline();
       this.resolveRef = this.buildRefResolver();
@@ -400,13 +404,23 @@ class SessionLogMarkdown extends ReactMarkdown {
     return (owner, item) => {
       if (!owner) return undefined;
       const i = matchActor(owner, candidates);
-      if (i < 0) return undefined;
-      const fences = Array.from(entities[i].codeBlocks.entries())
-        .filter(([meta]) => /(^|\.)(inventory|sheet)$/.test(meta))
-        .flatMap(([, bodies]) => bodies);
-      const escaped = item.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      const re = new RegExp(`(^|[^\\w])${escaped}(?![\\w])`, "i");
-      return fences.some((body) => re.test(body));
+      if (i >= 0) {
+        const fences = Array.from(entities[i].codeBlocks.entries())
+          .filter(([meta]) => /(^|\.)(inventory|sheet)$/.test(meta))
+          .flatMap(([, bodies]) => bodies);
+        const escaped = item.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const re = new RegExp(`(^|[^\\w])${escaped}(?![\\w])`, "i");
+        return fences.some((body) => re.test(body));
+      }
+      const key = itemStem(owner).toLowerCase();
+      for (const [stem, note] of this.containerNotes) {
+        const named = note?.named;
+        if (!named) continue;
+        if (stem.toLowerCase() === key || named.name.toLowerCase() === key) {
+          return containerHasItem(named.items, item);
+        }
+      }
+      return undefined;
     };
   }
 
@@ -1297,6 +1311,10 @@ class SessionLogMarkdown extends ReactMarkdown {
 
   /** What each carried item's note says about holding things, by its name. */
   private containerNotes = new Map<string, ContainerNote | undefined>();
+  /** File paths of named `item.container` notes, watched so edits refresh bookkeeping. */
+  private containerFilePaths = new Set<string>();
+  /** Link text for named `item.container` notes, keyed by lowercase stem/name. */
+  private containerPages = new Map<string, string>();
 
   /** A member's inventory items, in its own block or the combined sheet. */
   private carriedOf(e: EntityData): CarriedEntry[] {
@@ -1333,7 +1351,12 @@ class SessionLogMarkdown extends ReactMarkdown {
         }
         const sections = Array.isArray(data.sections) ? (data.sections as Array<{ items?: unknown }>) : [];
         const items = [...carriedEntries(data.items), ...sections.flatMap((x) => carriedEntries(x.items))];
-        this.containerNotes.set(stem, { named: { name: typeof data.name === "string" ? data.name : stem, items } });
+        const namedName = typeof data.name === "string" ? data.name : stem;
+        this.containerNotes.set(stem, { named: { name: namedName, items } });
+        this.containerFilePaths.add(f.path);
+        const linktext = app.metadataCache.fileToLinktext(f, this.filePath, true);
+        this.containerPages.set(stem.toLowerCase(), linktext);
+        this.containerPages.set(namedName.toLowerCase(), linktext);
         queue.push(...items);
         continue;
       }
@@ -1662,10 +1685,11 @@ class SessionLogMarkdown extends ReactMarkdown {
     return e ? this.entityModifier(e, ability) : undefined;
   };
 
-  /** The page an actor's pill links to — their sheet or statblock, by the name the log writes. */
+  /** The page an actor's pill links to — their sheet, statblock, or named container note. */
   private actorPage = (name: string): string | undefined => {
     const e = this.entityOf(name);
-    return e ? this.pageOf(e) : undefined;
+    if (e) return this.pageOf(e);
+    return this.containerPages.get(itemStem(name).toLowerCase());
   };
 
   /** How a note links an entity's page from this log (its shortest link text). */

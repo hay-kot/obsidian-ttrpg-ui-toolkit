@@ -1,5 +1,14 @@
 import { describe, it, expect } from "vitest";
-import { appliedValue, bookkeeping, rowId, slotCircle, usesSpent, type PartySheet } from "./bookkeeping";
+import {
+  appliedValue,
+  bookkeeping,
+  containerHasItem,
+  noteDeltaLabel,
+  rowId,
+  slotCircle,
+  usesSpent,
+  type PartySheet,
+} from "./bookkeeping";
 
 const talon: PartySheet = {
   name: "Talon",
@@ -151,5 +160,32 @@ describe("bookkeeping's spends, counted against their most", () => {
     );
     expect(rows.find((r) => r.kind === "slot")).toMatchObject({ from: 1, target: 2, max: 2, spends: true });
     expect(rows.find((r) => r.kind === "counter")).toMatchObject({ from: 0, target: 0, max: 1, short: 1 });
+  });
+
+  it("formats note-only gains with a plus and spends with a minus", () => {
+    const rows = bookkeeping(
+      [talon],
+      [
+        { who: "Talon", resource: "Bond (Kowyn)", change: 1 },
+        { who: "Talon", resource: "Torch", change: -2 },
+      ],
+      () => undefined
+    );
+    expect(rows.map((r) => [r.label, noteDeltaLabel(r.target)])).toEqual([
+      ["Bond (Kowyn)", "+1"],
+      ["Torch", "−2"],
+    ]);
+  });
+
+  it("finds items inside a named container at any nesting depth", () => {
+    const bag = [
+      { name: "[[Leather]]", qty: 4 },
+      { name: "[[Pouch]]", contents: [{ name: "[[Sling bullets]]", qty: 20 }] },
+      { name: "[[Healing Draft]]" },
+    ];
+    expect(containerHasItem(bag, "Leather")).toBe(true);
+    expect(containerHasItem(bag, "Sling bullets")).toBe(true);
+    expect(containerHasItem(bag, "[[healing draft]]")).toBe(true);
+    expect(containerHasItem(bag, "Potion of Healing")).toBe(false);
   });
 });

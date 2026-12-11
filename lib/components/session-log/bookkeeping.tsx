@@ -14,7 +14,7 @@ import * as React from "react";
 import { Lucide } from "lib/ui/primitives/Lucide";
 import { ActorPill } from "./action-call";
 import { InlineMarkdown } from "./inline-markdown";
-import { rowId, type BookkeepingRow } from "lib/domains/session-log/bookkeeping";
+import { noteDeltaLabel, rowId, type BookkeepingRow } from "lib/domains/session-log/bookkeeping";
 import { isGain, type InventoryChange } from "lib/domains/session-log/inventory-changes";
 
 export interface SessionBookkeepingProps {
@@ -88,7 +88,7 @@ function RowIcon({ kind }: { kind: string }) {
 /** A change as the Log writes a result: `10 → 6/10 −4`; a spend as what's
  *  left of its most (`2 → 1/2 left −1`), as the sheet's pips read. */
 function Progress({ row }: { row: BookkeepingRow }) {
-  if (row.kind === "note") return <b className="lonelog-formula-result">−{row.target}</b>;
+  if (row.kind === "note") return <b className="lonelog-formula-result">{noteDeltaLabel(row.target)}</b>;
   // A spend with a most counts down what's left; without one, up what's spent.
   const left = row.spends && row.max != null;
   const from = left ? row.max! - row.from : row.from;

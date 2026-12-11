@@ -21,11 +21,12 @@ interface HeaderBlock {
   background?: { file?: unknown };
 }
 
-function linkStem(raw: unknown): string | undefined {
+export function linkStem(raw: unknown): string | undefined {
   let v: unknown = raw;
   while (Array.isArray(v)) v = v[0];
   if (typeof v !== "string") return undefined;
-  const stem = v.replace(/^\[\[/, "").replace(/\]\]$/, "").replace(/\.md$/, "").split("|")[0].trim();
+  const target = v.replace(/^\[\[/, "").replace(/\]\]$/, "").split("|")[0].split("#")[0].trim();
+  const stem = target.replace(/\.md$/i, "").split("/").pop()?.trim();
   return stem || undefined;
 }
 
@@ -58,7 +59,7 @@ function spellMagic(raw: unknown): string[] {
 }
 
 function bareStem(ref: string): string {
-  return ref.replace(/^\[\[/, "").replace(/\]\]$/, "").split("|")[0].trim();
+  return linkStem(ref) ?? "";
 }
 
 function castingTimeBucket(casting: string | undefined): AspectBucket {
