@@ -25,11 +25,16 @@ jobs:
 
       # Tests and typecheck import the Tales of the Valiant system config from the vault.
       # testing-vault is private: TESTING_VAULT_TOKEN needs read access to its contents.
+      - name: Read pinned testing-vault commit
+        id: vault
+        run: echo "ref=$(cat .testing-vault-ref)" >> "$GITHUB_OUTPUT"
+
       - name: Check out testing-vault
         uses: actions/checkout@v4
         with:
           repository: ddspog/testing-vault
           token: ${{ secrets.TESTING_VAULT_TOKEN }}
+          ref: ${{ steps.vault.outputs.ref }}
           path: testing-vault-checkout
           fetch-depth: 1
 
