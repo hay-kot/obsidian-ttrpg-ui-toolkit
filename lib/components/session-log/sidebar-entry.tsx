@@ -99,31 +99,53 @@ function TagStrip({ tags, edit }: { tags: SidebarPill[]; edit?: SidebarEditConte
         // A consult pill (`[Characters?]`) is PICKABLE: the reader can override
         // the rolled entry, which is written back into the token as `?= entry`.
         const pickable = tag.options && tag.options.length > 0 && tag.source && tag.token && edit?.onTokenChange;
+        const isListBlock = !pickable && !!tag.items && tag.items.length > 0 && !tag.dice?.length;
+        const nameNode = (
+          <span className="lonelog-tag-name">
+            {tag.sheet ? (
+              // The list name opens the printed sheet — which rolls land
+              // where, and how a repeated entry occupies several slots.
+              <button
+                type="button"
+                className="lonelog-tag-key lonelog-tag-key--sheet"
+                title={`Show the ${tag.name} sheet`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const app = (globalThis as unknown as { app?: unknown }).app;
+                  if (app) new ListSheetModal(app as never, tag.sheet!.decl, tag.sheet!.entries).open();
+                }}
+              >
+                {tag.name}
+              </button>
+            ) : (
+              <span className="lonelog-tag-key">{tag.name}</span>
+            )}
+          </span>
+        );
+        if (isListBlock) {
+          return (
+            <span key={i} className={`lonelog-tag kind-${tag.kind} is-list-block`}>
+              <span className="lonelog-tag-head">
+                {nameNode}
+                {tag.listCount != null && <span className="lonelog-tag-count">{tag.listCount}</span>}
+              </span>
+              <span className="lonelog-tag-items">
+                {tag.items!.map((entry, j) => (
+                  <span key={j} className="lonelog-tag-item">
+                    {tag.listOp && <span className="lonelog-tag-op">{tag.listOp}</span>}
+                    <span className="lonelog-tag-item-text">{entry}</span>
+                  </span>
+                ))}
+              </span>
+            </span>
+          );
+        }
         return (
           /* Three sections: NAME | DICE | VALUES. Each is present only when it
              has something to say, so an add pill is name + values while a draw
              is all three. */
           <span key={i} className={`lonelog-tag kind-${tag.kind}`}>
-            <span className="lonelog-tag-name">
-              {tag.sheet ? (
-                // The list name opens the printed sheet — which rolls land
-                // where, and how a repeated entry occupies several slots.
-                <button
-                  type="button"
-                  className="lonelog-tag-key lonelog-tag-key--sheet"
-                  title={`Show the ${tag.name} sheet`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    const app = (globalThis as unknown as { app?: unknown }).app;
-                    if (app) new ListSheetModal(app as never, tag.sheet!.decl, tag.sheet!.entries).open();
-                  }}
-                >
-                  {tag.name}
-                </button>
-              ) : (
-                <span className="lonelog-tag-key">{tag.name}</span>
-              )}
-            </span>
+            {nameNode}
 
             {tag.dice && tag.dice.length > 0 && (
               <span className="lonelog-tag-dice">
@@ -651,7 +673,7 @@ export function SidebarEntry({
   return (
     <div
       ref={anchorRef}
-      className={`lonelog-sidebar-item kind-${item.kind}${item.group ? ` in-multiattack is-${item.group}` : ""} ${selected ? "is-selected" : ""}`}
+      className={`lonelog-sidebar-item kind-${item.kind}${item.inRound ? " in-round" : ""}${item.group ? ` in-multiattack is-${item.group}` : ""} ${selected ? "is-selected" : ""}`}
       {...interaction}
       // Captured, because the controls inside stop their clicks from reaching the entry.
       {...(onInteract ? { onClickCapture: () => onInteract(item.id), onFocusCapture: () => onInteract(item.id) } : {})}

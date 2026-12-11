@@ -810,3 +810,90 @@ describe("merged same-line list ops across multiple consequence lines", () => {
     expect(item.rows.every((r) => r.content || r.pills.length > 0 || r.detail)).toBe(true);
   });
 });
+
+describe("mergeSidebarItems", () => {
+  it("merges adjacent Group setup and Pos placement lines into one block", () => {
+    const body = ["[Group: Party = Talon, Lilith, Jacqui]", "[Pos: Party (33,-51)]"].join("\n");
+    const items = buildSidebarItems(groupIntoProse(parseLonelog(body)));
+    expect(items).toHaveLength(1);
+    expect(items[0].rows.flatMap((r) => r.pills)).toEqual([
+      { name: "Party", value: "Talon, Lilith, Jacqui", kind: "group" },
+    ]);
+    expect(items[0].rows.find((r) => r.content)?.content).toBe("Placed Party at (33,-51)");
+    // Absorbed pills-only row clears its icon so no stray arrow sits above the map icon.
+    expect(items[0].rows[0].icon).toBeNull();
+  });
+
+  it("merges end-of-scene list bookkeeping into the following Start Scene block", () => {
+    const body = [
+      "=> [Threads+ Hunt the beast; Shelter Kowyn]",
+      "=> [Characters+ Kowyn's kobold cult; Marcel]",
+      '? [CF-1] Does the "The kobolds reach the party." scene occurs?',
+      "gen: Testing the Expected Scene",
+      "  Alterations: d10=8 vs CF -> Expected Scene",
+      "=> S02 With Kowyn",
+    ].join("\n");
+    const entries = parseLonelog(body);
+    const dialDecl = { CF: { key: "CF", name: "Chaos Factor", default: 5, min: 1, max: 9 } };
+    const listDecls = {
+      Threads: { name: "Threads", default: "New Thread", entries: [] },
+      Characters: { name: "Characters", default: "New Character", entries: [] },
+    };
+    const items = buildSidebarItems(
+      groupIntoProse(entries),
+      resolveDialOps(entries, dialDecl),
+      resolveListOps(entries, listDecls),
+      { CF: 5 }
+    );
+    expect(items).toHaveLength(1);
+    expect(items[0].kind).toBe("oracle");
+    expect(items[0].rows.flatMap((r) => r.pills).map((p) => [p.name, p.value])).toEqual([
+      ["Threads", "+Hunt the beast, Shelter Kowyn (2)"],
+      ["Characters", "+Kowyn's kobold cult, Marcel (2)"],
+      ["Chaos Factor", "4"],
+    ]);
+    const [threadsPill] = items[0].rows.flatMap((r) => r.pills);
+    expect(threadsPill).toMatchObject({
+      items: ["Hunt the beast", "Shelter Kowyn"],
+      listOp: "+",
+      listCount: 2,
+    });
+    expect(items[0].rows.some((r) => r.scene?.number === "02")).toBe(true);
+  });
+
+  it("merges end-of-scene bookkeeping into a scene-test oracle split from Start Scene by a note", () => {
+    const body = [
+      "=> [Characters+ Egil Hawthorne; Pip]",
+      '? [CF+1] Does the "A night at Egil\'s hut" scene happen as expected?',
+      "(note: Not rolled: the party followed Egil to his hut.)",
+      "=> S05 Egil's Hut",
+    ].join("\n");
+    const entries = parseLonelog(body);
+    const dialDecl = { CF: { key: "CF", name: "Chaos Factor", default: 5, min: 1, max: 9 } };
+    const listDecls = {
+      Characters: { name: "Characters", default: "New Character", entries: [] },
+    };
+    const items = buildSidebarItems(
+      groupIntoProse(entries),
+      resolveDialOps(entries, dialDecl),
+      resolveListOps(entries, listDecls),
+      { CF: 5 }
+    );
+    expect(items).toHaveLength(3);
+    expect(items[0].kind).toBe("oracle");
+    expect(items[0].rows.flatMap((r) => r.pills).map((p) => p.name)).toEqual(["Characters", "Chaos Factor"]);
+    expect(items[1].kind).toBe("meta");
+    expect(items[2].rows[0].scene?.number).toBe("05");
+  });
+
+  it("coalesces consecutive mid-scene bookkeeping lines into one block", () => {
+    const body = ["=> [Characters+ Doon]", "=> [Characters+ Gilta]"].join("\n");
+    const entries = parseLonelog(body);
+    const listDecls = {
+      Characters: { name: "Characters", default: "New Character", entries: [] },
+    };
+    const items = buildSidebarItems(groupIntoProse(entries), undefined, resolveListOps(entries, listDecls));
+    expect(items).toHaveLength(1);
+    expect(items[0].rows.flatMap((r) => r.pills).map((p) => p.value)).toEqual(["+Doon (1)", "+Gilta (2)"]);
+  });
+});

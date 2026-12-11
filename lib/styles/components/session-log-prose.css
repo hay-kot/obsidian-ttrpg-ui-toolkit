@@ -1026,12 +1026,74 @@
   overflow-wrap: break-word;
 }
 
-/* Faint middot between consecutive tags (a dateline separator, not a bullet). */
-.lonelog-tag + .lonelog-tag::before {
+/* Faint middot between consecutive inline tags (never before/after stacked list blocks). */
+.lonelog-tag:not(.is-list-block) + .lonelog-tag:not(.is-list-block)::before {
   content: "·";
   margin: 0 0.45em;
   color: var(--text-faint);
   font-weight: 400;
+}
+
+/* Phrase-list bookkeeping pills (`THREADS`, `CHARACTERS`): stack each list on
+   its own scannable row with the count beside the key and each phrase in a
+   flat tonal chip so long phrases never run together into an inline paragraph. */
+.lonelog-tag.is-list-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  margin-bottom: 0.35rem;
+}
+
+.lonelog-tag.is-list-block:last-child {
+  margin-bottom: 0;
+}
+
+.lonelog-tag-head {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.3rem;
+}
+
+.lonelog-tag-head .lonelog-tag-key,
+.lonelog-tag-head .lonelog-tag-key--sheet {
+  margin-right: 0;
+}
+
+.lonelog-tag-count {
+  font-size: 0.8em;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-faint);
+}
+
+.lonelog-tag-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.22rem 0.28rem;
+}
+
+.lonelog-tag-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.25em;
+  max-width: 100%;
+  padding: 0.08rem 0.4rem;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--lonelog-tag-hue, var(--text-muted)) 9%, transparent);
+  line-height: 1.35;
+  overflow-wrap: break-word;
+}
+
+.lonelog-tag-op {
+  flex-shrink: 0;
+  font-weight: 700;
+  color: var(--lonelog-tag-hue, var(--text-muted));
+  opacity: 0.85;
+}
+
+.lonelog-tag-item-text {
+  color: var(--text-normal);
+  font-weight: 500;
 }
 
 /* The key: a small-caps caption carrying the category hue (set per kind below);
@@ -2695,6 +2757,60 @@ button.lonelog-bookkeeping-write.is-quiet {
 /* Every entry is set off by a visible line, with room above and below it. */
 .lonelog-sidebar .lonelog-sidebar-item {
   padding-block: 0.6rem;
+  border-bottom: 1px solid var(--log-rule, var(--background-modifier-border));
+}
+
+/* Consistent 3-level combat hierarchy (Turn → Actor's round → actions in round):
+   - Round boundaries live on the TOP of `.kind-turn` (except immediately after
+     a `.kind-round` Turn banner), so Multiattack rounds and single-action rounds
+     separate identically.
+   - Sibling actions inside the same round (`.in-round`) stay visually grouped
+     with tighter vertical rhythm and a quiet indented hairline instead of a
+     full round-level divider. */
+.lonelog-sidebar .lonelog-sidebar-item:has(+ .lonelog-sidebar-item.kind-turn),
+.lonelog-sidebar .lonelog-sidebar-item:has(+ .lonelog-sidebar-item.kind-round),
+.lonelog-entries .lonelog-sidebar-item:has(+ .lonelog-sidebar-item.kind-turn),
+.lonelog-entries .lonelog-sidebar-item:has(+ .lonelog-sidebar-item.kind-round) {
+  border-bottom: none;
+}
+
+.lonelog-sidebar .lonelog-sidebar-item.kind-turn,
+.lonelog-entries .lonelog-sidebar-item.kind-turn {
+  margin-top: 0.35rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid var(--log-rule, var(--background-modifier-border));
+}
+
+.lonelog-sidebar .lonelog-sidebar-item.kind-round + .lonelog-sidebar-item.kind-turn,
+.lonelog-entries .lonelog-sidebar-item.kind-round + .lonelog-sidebar-item.kind-turn {
+  margin-top: 0;
+  padding-top: 0.35rem;
+  border-top: none;
+}
+
+.lonelog-sidebar .lonelog-sidebar-item.in-round:not(.in-multiattack),
+.lonelog-entries .lonelog-sidebar-item.in-round:not(.in-multiattack) {
+  padding-block: 0.38rem;
+  border-bottom: none;
+}
+
+.lonelog-sidebar .lonelog-sidebar-item.in-round:not(.in-multiattack) + .lonelog-sidebar-item.in-round:not(.in-multiattack),
+.lonelog-entries .lonelog-sidebar-item.in-round:not(.in-multiattack) + .lonelog-sidebar-item.in-round:not(.in-multiattack) {
+  padding-top: 0.45rem;
+  background-image: linear-gradient(
+    to right,
+    color-mix(in srgb, var(--log-rule, var(--background-modifier-border)) 65%, transparent),
+    color-mix(in srgb, var(--log-rule, var(--background-modifier-border)) 65%, transparent)
+  );
+  background-size: calc(100% - 1.5rem) 1px;
+  background-repeat: no-repeat;
+  background-position: 1.5rem 0;
+}
+
+/* The last item of a combat closes with a full divider before post-combat entries. */
+.lonelog-sidebar .lonelog-sidebar-item.in-round:not(:has(+ .lonelog-sidebar-item.in-round)):not(:has(+ .lonelog-sidebar-item.kind-turn)):not(:has(+ .lonelog-sidebar-item.kind-round)),
+.lonelog-entries .lonelog-sidebar-item.in-round:not(:has(+ .lonelog-sidebar-item.in-round)):not(:has(+ .lonelog-sidebar-item.kind-turn)):not(:has(+ .lonelog-sidebar-item.kind-round)) {
+  padding-bottom: 0.6rem;
   border-bottom: 1px solid var(--log-rule, var(--background-modifier-border));
 }
 
