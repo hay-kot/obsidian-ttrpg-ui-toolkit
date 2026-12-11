@@ -323,6 +323,7 @@ export type SidebarItemKind =
   | "generator"
   | "dial"
   | "meta"
+  | "rule"
   | "initiative"
   | "round"
   | "turn";
@@ -1317,13 +1318,35 @@ export function buildSidebarItems(
         });
         break;
 
-      case "meta":
+      case "meta": {
+        const ruleMatch = seg.entry.text.match(/^rule:\s*(.+)$/i);
+        if (ruleMatch) {
+          items.push({
+            id,
+            kind: "rule",
+            rows: [
+              { icon: { lucide: "BookOpen" }, label: "Rule", content: ruleMatch[1], pills: [] },
+              ...continuationRows(extras),
+            ],
+          });
+          break;
+        }
+        const noteMatch = seg.entry.text.match(/^(note|post|hook|effect-end|effect):\s*(.+)$/i);
+        const noteLabel = noteMatch ? noteMatch[1][0].toUpperCase() + noteMatch[1].slice(1).toLowerCase() : undefined;
         items.push({
           id,
           kind: "meta",
-          rows: [{ icon: { glyph: "※" }, content: seg.entry.text, pills: [] }, ...continuationRows(extras)],
+          rows: [
+            {
+              icon: { glyph: "※" },
+              ...(noteMatch ? { label: noteLabel, content: noteMatch[2] } : { content: seg.entry.text }),
+              pills: [],
+            },
+            ...continuationRows(extras),
+          ],
         });
         break;
+      }
 
       case "round":
         items.push({
@@ -1387,12 +1410,23 @@ export function buildSidebarItems(
       let oi = 0;
       for (const row of item.rows) {
         // flatMap, not map: same-line ops on one list MERGE, so there can be
-        // fewer resolved ops than placeholders — the surplus placeholders are
-        // dropped rather than left showing a bare list name.
+        // fewer resolved ops than placeholders — skip the surplus placeholders
+        // that belonged to the merged op rather than stealing a later row's op.
+        let skipSame = 0;
+        let skipName = "";
         row.pills = row.pills.flatMap((p) => {
           if (p.kind !== "list") return [p];
-          if (oi >= ops.length) return [];
+          if (skipSame > 0 && p.name.toLowerCase() === skipName) {
+            skipSame--;
+            return [];
+          }
+          skipSame = 0;
+          if (oi >= ops.length || ops[oi].name.toLowerCase() !== p.name.toLowerCase()) return [];
           const r = ops[oi++];
+          if (r.entries && r.entries.length > 1) {
+            skipSame = r.entries.length - 1;
+            skipName = r.name.toLowerCase();
+          }
           const pill = listOpPill(r);
           if (r.sheet) pill.sheet = r.sheet;
           // Carry the source line + the exact roll token so a pick can be
@@ -1409,6 +1443,8 @@ export function buildSidebarItems(
           return [pill];
         });
       }
+      // Drop any consequence row left completely blank once surplus placeholders are removed.
+      item.rows = item.rows.filter((r) => saysSomething(r) || r.detail || !!r.economy || !!r.foe);
     }
   }
 

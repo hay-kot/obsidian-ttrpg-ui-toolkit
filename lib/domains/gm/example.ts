@@ -894,6 +894,8 @@ function reResolveBranchLine(
   if (!arrow) return { line, insert: null };
   const head = line.slice(0, line.indexOf(arrow[0])).replace(/\s*$/, "");
   const { content } = splitRowLabel(head);
+  // An explicit unrolled outcome (`Alterations: Not rolled -> Interrupt Scene`) has no die to re-resolve — keep it as written.
+  if (!/\bd\d/i.test(content)) return { line, insert: null };
   const rolled = rolledValue(content);
   if (rolled == null) return { line: `${head} -> `, insert: null };
   const vsCf = content.match(/vs\s+CF\s+(\d+)/i);
