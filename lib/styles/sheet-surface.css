@@ -182,6 +182,10 @@ section[aria-details="Character Proficiencies"] a.internal-link:focus-visible {
 }
 
 /* A character with nothing to list does not need a panel for it. */
+section[aria-details="Character Senses"]:has(> dl > dd[aria-details="No Senses"]) {
+  grid-template-columns: repeat(3, 1fr);
+}
+
 section[aria-details="Character Senses"] > dl:has(> dd[aria-details="No Senses"]) {
   display: none;
 }
