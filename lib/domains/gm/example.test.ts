@@ -1446,4 +1446,9 @@ describe("a card's preview, finished as the Log finishes it", () => {
     );
     expect(settleCardLines(text, [sceneCheck], undefined, 8)).toContain("-> Altered Scene");
   });
+
+  it("preserves an explicit unrolled scene-test outcome (no die to clear)", () => {
+    const text = ["gen: Testing the Expected Scene", "  Alterations: Not rolled -> Interrupt Scene"].join("\n");
+    expect(resolveGmBody(text, [sceneCheck])).toBe(text);
+  });
 });

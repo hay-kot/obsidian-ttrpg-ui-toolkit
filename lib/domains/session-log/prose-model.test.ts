@@ -764,3 +764,49 @@ describe("bookkeeping lines stay out of view", () => {
     expect(item.rows[0].actorPill).toEqual({ label: "Talon" });
   });
 });
+
+describe("rule callouts vs narrative notes", () => {
+  it("renders (rule: ...) as kind rule with BookOpen and (note: ...) as kind meta with Note label", () => {
+    const body = [
+      "(rule: Half cover: +2 to AC against ranged attacks.)",
+      "(note: Lilith keeps her reaction for Disarming Parry.)",
+    ].join("\n");
+    const [ruleItem, noteItem] = buildSidebarItems(groupIntoProse(parseLonelog(body)));
+    expect(ruleItem.kind).toBe("rule");
+    expect(ruleItem.rows[0]).toMatchObject({
+      icon: { lucide: "BookOpen" },
+      label: "Rule",
+      content: "Half cover: +2 to AC against ranged attacks.",
+    });
+    expect(noteItem.kind).toBe("meta");
+    expect(noteItem.rows[0]).toMatchObject({
+      icon: { glyph: "※" },
+      label: "Note",
+      content: "Lilith keeps her reaction for Disarming Parry.",
+    });
+  });
+});
+
+describe("merged same-line list ops across multiple consequence lines", () => {
+  it("matches resolved list ops by name and drops empty trailing consequence rows", () => {
+    const body = [
+      "@(Party) Loots the fallen",
+      "=> From the bodies we salvaged supplies.",
+      "=> [Threads+ Shelter Kowyn; Learn about the devices]",
+      "=> [Characters+ Kowyn's kobold cult]",
+    ].join("\n");
+    const entries = parseLonelog(body);
+    const decls = {
+      Threads: { name: "Threads", default: "New Thread", entries: [] },
+      Characters: { name: "Characters", default: "New Character", entries: [] },
+    };
+    const [item] = buildSidebarItems(groupIntoProse(entries), undefined, resolveListOps(entries, decls));
+    const listPills = item.rows.flatMap((r) => r.pills);
+    expect(listPills.map((p) => [p.name, p.value])).toEqual([
+      ["Threads", "+Shelter Kowyn, Learn about the devices (2)"],
+      ["Characters", "+Kowyn's kobold cult (1)"],
+    ]);
+    // Every remaining row either carries content or pills — never an orphaned empty row.
+    expect(item.rows.every((r) => r.content || r.pills.length > 0 || r.detail)).toBe(true);
+  });
+});

@@ -322,6 +322,11 @@ function RowContent({
     // rather than literal text. Tested on the TOKEN, not on the element (a JSX
     // element is always truthy, so it can't be used as a `??` fallback).
     const hasChoice = !formula && !party && splitResultChoice(row.content).choice != null;
+    // An unrolled / forced outcome (`Alterations: Not rolled -> Interrupt Scene`)
+    // carries no die, but still yields a story outcome — render it with the same
+    // arrow + emphasized result as rolled formula lines.
+    const yieldMatch =
+      !formula && !party && !hasChoice && !row.pickOnly ? row.content.match(/^(.*?)\s*(?:->|→)\s*(.+)$/) : null;
     // A table roll with no result yet reads its row as soon as the die shows a
     // value, pending or saved, so the outcome appears before the Log is saved.
     // The die a row shows, pending or saved: what its first dice term reads.
@@ -408,6 +413,20 @@ function RowContent({
             sourcePath={sourcePath}
             {...(edit && source ? { onChange: (value: string) => edit.onResultChange(source, value, nth) } : {})}
           />
+        ) : yieldMatch ? (
+          <span className="lonelog-detail-outcome">
+            {yieldMatch[1].trim() && (
+              <span className="lonelog-detail-reason">
+                <InlineMarkdown source={yieldMatch[1].trim()} sourcePath={sourcePath} />
+              </span>
+            )}
+            <span className="lonelog-formula-yields" aria-hidden="true">
+              →
+            </span>
+            <span className="lonelog-formula-result">
+              <InlineMarkdown source={yieldMatch[2].trim()} sourcePath={sourcePath} />
+            </span>
+          </span>
         ) : (
           <InlineMarkdown source={row.content} sourcePath={sourcePath} />
         )}
@@ -475,28 +494,30 @@ function RowContent({
  */
 function RoundTally({ economy }: { economy: RoundEconomy }) {
   // Its hover says what spent it: `bonus: Wind Up (with Glaive)`.
-  const slot = (label: string, n: number, used: string[]) => (
-    <data
-      value={n}
-      className={`lonelog-economy-slot${n > 0 ? " is-used" : ""}${n > 1 ? " is-over" : ""}`}
-      title={n === 0 ? `No ${label} yet` : `${label}: ${used.join(", ")}${n > 1 ? " — more than one" : ""}`}
-    >
-      {label}
-      {n > 1 && ` ×${n}`}
-    </data>
-  );
+  const slot = (label: string, n: number, used: string[], note?: string) => {
+    const desc = n === 0 ? `No ${label} yet` : `${label}: ${used.join(", ")}${n > 1 ? " — more than one" : ""}`;
+    return (
+      <data
+        value={n}
+        className={`lonelog-economy-slot${n > 0 ? " is-used" : ""}${n > 1 ? " is-over" : ""}`}
+        title={desc}
+        aria-label={desc}
+      >
+        {label}
+        {note && <span className="lonelog-economy-sub">· {note}</span>}
+        {n > 1 && ` ×${n}`}
+      </data>
+    );
+  };
+  const attackLabel = `${economy.attacks} attack${economy.attacks > 1 ? "s" : ""}`;
   return (
-    <span className="lonelog-economy">
-      {slot(economy.multiattack ? "action · multiattack" : "action", economy.action, economy.used.action)}
+    <span className="lonelog-economy" role="group" aria-label={`${economy.owner}'s round economy`}>
+      {slot("action", economy.action, economy.used.action, economy.multiattack ? "multi" : undefined)}
       {slot("bonus", economy.bonus, economy.used.bonus)}
       {slot("reaction", economy.reaction, economy.used.reaction)}
       {economy.attacks > 0 && (
-        <data
-          value={economy.attacks}
-          className="lonelog-economy-attacks"
-          title={`${economy.attacks} attack${economy.attacks > 1 ? "s" : ""}`}
-        >
-          ⚔ {economy.attacks}
+        <data value={economy.attacks} className="lonelog-economy-attacks" title={attackLabel} aria-label={attackLabel}>
+          <span aria-hidden="true">⚔</span> {economy.attacks}
         </data>
       )}
       {economy.reacted.length > 0 && (
@@ -587,6 +608,8 @@ export function SidebarEntry({
     return out;
   };
   const isPillsOnly = (row: SidebarRow) => !row.scene && !row.detail && !row.content && row.pills.length > 0;
+  const isEmptyRow = (row: SidebarRow) =>
+    !row.scene && !row.detail && !row.content && row.pills.length === 0 && !row.economy && !row.foe;
   const headerIcon = item.rows.find(isPillsOnly)?.icon ?? null;
   // Entries that nest inputs (scene editor or editable dice) can't be a button;
   // they stay mouse-clickable. Read-only entries are keyboard-activatable buttons.
@@ -644,7 +667,7 @@ export function SidebarEntry({
             </tr>
           )}
           {item.rows.map((row, ri) =>
-            isPillsOnly(row) || (row.joined && item.rows[ri - 1]?.detail) ? null : row.detail ? (
+            isPillsOnly(row) || isEmptyRow(row) || (row.joined && item.rows[ri - 1]?.detail) ? null : row.detail ? (
               <tr key={ri}>
                 <td className="lonelog-row-detail-cell" colSpan={2}>
                   {joinedAfter(ri).length > 0 ? (

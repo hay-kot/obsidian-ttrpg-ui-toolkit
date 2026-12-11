@@ -468,12 +468,13 @@
 }
 
 /* A card that calls other cards — a Multiattack, an Opportunity Attack — is
-   one entry: its first attack's header strip names it (`OPPORTUNITY ATTACK
-   1 attack · …`), and its attacks run on, indented under it, a faint dashed
-   line where the next begins. No frame: it is one entry in a flat list. */
+   one entry: its first attack's header strip names it (`MULTIATTACK 2 attacks`),
+   and its attacks sit on one flat tonal step with a dashed hairline between
+   strikes, rather than loose separate rows. */
 .lonelog-sidebar-item.in-multiattack {
-  margin-left: 0.15rem;
-  padding-left: 0.6rem;
+  margin-inline: 0.15rem;
+  padding-inline: 0.55rem 0.45rem;
+  background: color-mix(in srgb, var(--log-ink, var(--text-accent)) 5%, transparent);
 }
 
 /* The theme's margin on every table (a whole line's height) would open a gap
@@ -486,25 +487,27 @@
 }
 
 .lonelog-sidebar-item.in-multiattack:not(.in-multiattack + .in-multiattack) {
-  margin-top: 0.3rem;
+  margin-top: 0.35rem;
+  padding-top: 0.45rem;
+  border-top-left-radius: 6px;
+  border-top-right-radius: 6px;
 }
 
 .lonelog-sidebar-item.in-multiattack.is-part {
   border-bottom: none;
-  padding-bottom: 0.1rem;
-}
-
-/* The panel's top and floor, rounded where it opens and where it closes. */
-.lonelog-sidebar-item.in-multiattack:not(.in-multiattack + .in-multiattack) {
-  border-top-right-radius: 6px;
+  padding-bottom: 0.35rem;
 }
 
 .lonelog-sidebar-item.in-multiattack.is-last {
+  margin-bottom: 0.35rem;
+  padding-bottom: 0.45rem;
+  border-bottom: none;
+  border-bottom-left-radius: 6px;
   border-bottom-right-radius: 6px;
 }
 
 .lonelog-sidebar-item.in-multiattack.is-part + .lonelog-sidebar-item.in-multiattack {
-  padding-top: 0.15rem;
+  padding-top: 0.35rem;
   background-image: linear-gradient(to right, var(--background-modifier-border) 50%, transparent 0);
   background-size: 6px 1px;
   background-repeat: repeat-x;
@@ -517,6 +520,10 @@
 
 .lonelog-sidebar .lonelog-sidebar-item:hover {
   background: color-mix(in srgb, var(--log-ink, var(--text-accent)) 6%, transparent);
+}
+
+.lonelog-sidebar .lonelog-sidebar-item.in-multiattack:hover {
+  background-color: color-mix(in srgb, var(--log-ink, var(--text-accent)) 9%, transparent);
 }
 
 .lonelog-sidebar .lonelog-sidebar-item.is-selected {
@@ -532,6 +539,7 @@
 
 .lonelog-sidebar-table {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
   margin: 0;
 }
@@ -555,9 +563,9 @@
  * the table so it beats the generic `td` padding and Obsidian's `text-align:
  * start` on table cells. */
 .lonelog-sidebar-table td.lonelog-row-icon {
-  width: 1.25em;
-  min-width: 1.25em;
-  box-sizing: content-box;
+  width: 2rem;
+  min-width: 2rem;
+  box-sizing: border-box;
   padding: 0.05rem 0.35rem 0.05rem 0.4rem;
   text-align: center;
   white-space: nowrap;
@@ -565,7 +573,9 @@
 }
 
 .lonelog-row-content {
-  width: 100%;
+  width: auto;
+  min-width: 0;
+  overflow-wrap: break-word;
 }
 
 /* ── Indented working lines, shown as nested bullets ──
@@ -633,6 +643,11 @@
   font-weight: 500;
   /* A table reached through a link is rolled on its own line (\`↳ Alien Action: …\`). */
   white-space: pre-line;
+}
+
+.lonelog-detail-reason {
+  color: var(--text-muted);
+  font-style: italic;
 }
 
 /* Inline choice dropdown (`[a/b/c - sel]`). Quiet at rest like the other inline
@@ -994,16 +1009,21 @@
  * value; tags are joined by faint middots. No chip chrome. */
 
 .lonelog-tag-strip-cell {
+  width: auto;
+  min-width: 0;
+  overflow-wrap: break-word;
   padding-bottom: 0.25rem !important;
 }
 
 .lonelog-tag-strip {
   display: block;
   line-height: 1.5;
+  overflow-wrap: break-word;
 }
 
 .lonelog-tag {
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 
 /* Faint middot between consecutive tags (a dateline separator, not a bullet). */
@@ -1021,6 +1041,7 @@
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
+  white-space: nowrap;
   color: var(--lonelog-tag-hue, var(--text-muted));
   opacity: 0.85;
   /* The gap sits on the KEY, not the value, so it applies to whatever follows —
@@ -1250,6 +1271,7 @@
 /* Section rhythm: a wider gap BETWEEN sections than within one, so the grouping
  * reads without needing rules or separators. */
 .lonelog-tag-dice {
+  white-space: nowrap;
   margin-right: 0.5em;
 }
 
@@ -2201,27 +2223,34 @@ button.lonelog-bookkeeping-write.is-quiet {
   letter-spacing: 0.02em;
 }
 
-/* A round's tally on its line: action · bonus · reaction as slots — hollow
-   until used, filled once, flagged red past one (a feature may allow it) —
-   then the attacks made and who else reacted. Quiet, like the marker. */
+/* A round's tally on its own wrapping row beneath the round heading: action ·
+   bonus · reaction as slots — hollow until used, filled once, flagged red past
+   one (a feature may allow it) — then the attacks made and who else reacted. */
 .lonelog-economy {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 0.3em;
-  margin-left: 0.6em;
-  vertical-align: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.28em 0.35em;
+  margin: 0.28rem 0 0;
 }
 
 .lonelog-economy-slot {
-  padding: 0 0.4em;
-  border: 1px dashed var(--background-modifier-border);
+  padding: 0 0.45em;
+  border: 1px dashed color-mix(in srgb, var(--log-rule, var(--background-modifier-border)) 75%, var(--text-faint));
   border-radius: 999px;
   font-size: 0.72em;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   line-height: 1.5;
+  white-space: nowrap;
+  flex-shrink: 0;
   color: var(--text-faint);
+}
+
+.lonelog-economy-sub {
+  margin-left: 0.28em;
+  opacity: 0.85;
 }
 
 .lonelog-economy-slot.is-used {
@@ -2241,6 +2270,8 @@ button.lonelog-bookkeeping-write.is-quiet {
   font-size: max(0.82em, 12px);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
   color: var(--text-muted);
 }
 
@@ -2665,6 +2696,59 @@ button.lonelog-bookkeeping-write.is-quiet {
 .lonelog-sidebar .lonelog-sidebar-item {
   padding-block: 0.6rem;
   border-bottom: 1px solid var(--log-rule, var(--background-modifier-border));
+}
+
+.lonelog-sidebar .lonelog-sidebar-item.in-multiattack {
+  padding-block: 0.45rem;
+}
+
+.lonelog-sidebar .lonelog-sidebar-item.in-multiattack.is-part {
+  padding-bottom: 0.35rem;
+  border-bottom: none;
+}
+
+.lonelog-sidebar .lonelog-sidebar-item.in-multiattack.is-part + .lonelog-sidebar-item.in-multiattack {
+  padding-top: 0.35rem;
+}
+
+.lonelog-sidebar .lonelog-sidebar-item.in-multiattack.is-last {
+  border-bottom: none;
+}
+
+/* Rule callouts (`(rule: …)`) vs narrative notes (`(note: …)`): Dual Temperature
+   from DESIGN.md — cool periwinkle-slate tonal step for mechanics rulings, warm
+   quiet italic marginalia for commentary. */
+.lonelog-sidebar-item.kind-rule,
+.lonelog-sidebar .lonelog-sidebar-item.kind-rule {
+  margin-block: 0.35rem;
+  padding: 0.45rem 0.5rem 0.45rem 0.1rem;
+  border: 1px solid color-mix(in srgb, #6d7cba 24%, transparent);
+  border-radius: var(--radius-s, 4px);
+  background: color-mix(in srgb, #6d7cba 8%, transparent);
+}
+
+.lonelog-sidebar-item.kind-rule .lonelog-row-icon,
+.lonelog-sidebar-item.kind-rule .lonelog-row-lucide {
+  color: light-dark(color-mix(in srgb, #6d7cba 75%, var(--text-normal)), #a0a0d0);
+  opacity: 0.92;
+}
+
+.lonelog-sidebar-item.kind-rule .lonelog-row-label {
+  color: light-dark(color-mix(in srgb, #6d7cba 75%, var(--text-normal)), #a0a0d0);
+}
+
+.lonelog-sidebar-item.kind-rule .lonelog-row-content {
+  color: var(--text-normal);
+  font-style: normal;
+}
+
+.lonelog-sidebar-item.kind-meta .lonelog-row-content {
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.lonelog-sidebar-item.kind-meta .lonelog-row-label {
+  font-style: normal;
 }
 
 .lonelog-sidebar .lonelog-sidebar-item:last-child {
