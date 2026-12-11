@@ -38,7 +38,7 @@ export function buildSingleBlockTitleProcessor({ app, enabled }: Options) {
     const first = el.firstElementChild;
     const isHeading = !!first && /^H[1-6]$/.test(first.tagName);
     const apply = (result: SingleBlock) => {
-      // Only over a block that prints its own name (a statblock, an item, a spell, a feature).
+      // Only over a block that prints its own name (a statblock, a magic-item template, a feature).
       const single = on && result.single && namesItself(result.meta);
       if (isHeading && single && result.heading !== undefined) {
         el.toggleClass(HIDDEN_TITLE, (first?.textContent ?? "").trim() === stripMarks(result.heading));

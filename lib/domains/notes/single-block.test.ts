@@ -29,18 +29,19 @@ describe("singleBlockNote", () => {
   });
 
   it("knows the blocks that print their own name", () => {
-    expect(["stat.monster", "item.magic", "spell", "feature.details"].map(namesItself)).toEqual([
-      true,
-      true,
-      true,
-      true,
-    ]);
-    expect(["rule.content", "table.weather-gods", "map", undefined].map(namesItself)).toEqual([
-      false,
-      false,
-      false,
-      false,
-    ]);
+    expect(["stat.monster", "item.magic", "feature.details"].map(namesItself)).toEqual([true, true, true]);
+    expect(
+      [
+        "item.element",
+        "item.personal",
+        "item.container",
+        "spell",
+        "rule.content",
+        "table.weather-gods",
+        "map",
+        undefined,
+      ].map(namesItself)
+    ).toEqual([false, false, false, false, false, false, false, false]);
   });
 
   it("is not when there is an introduction, a second block or another kind of block", () => {
