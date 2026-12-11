@@ -326,7 +326,7 @@ describe("structure", () => {
       320
     );
     expect(plans.map((p) => `${p.number}|${p.title}|${p.firstPage}-${p.lastPage}${p.skip ? "|skip" : ""}`)).toEqual([
-      "|Front Matter|1-8",
+      "|Front Matter|1-8|skip",
       "00|Introduction|9-21",
       "01|Character Classes|22-299",
       "|Appendix A: Conditions|300-309",
@@ -354,7 +354,7 @@ describe("structure", () => {
       100
     );
     expect(plans.map((p) => `${p.number}|${p.title}|${p.firstPage}-${p.lastPage}${p.skip ? "|skip" : ""}`)).toEqual([
-      "|Front Matter|1-8",
+      "|Front Matter|1-8|skip",
       "01|Chapter 1|9-19",
       "02|Sequatorial|20-89",
       "|Checklist|90-94",
@@ -377,8 +377,8 @@ describe("structure", () => {
       1,
       200
     );
-    expect(plans.map((p) => `${p.number}|${p.title}|${p.firstPage}`)).toEqual([
-      "|Cover|1",
+    expect(plans.map((p) => `${p.number}|${p.title}|${p.firstPage}${p.skip ? "|skip" : ""}`)).toEqual([
+      "|Cover|1|skip",
       "00|Introduction|5",
       "01|Principles|16",
       "02|Monsters|88",
