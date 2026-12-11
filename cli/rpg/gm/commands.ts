@@ -8,6 +8,7 @@
 import { readdirSync, readFileSync, rmdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parseSessionLogBlock } from "lib/domains/session-log";
+import { effectLine, effectWarnings, openEffects } from "lib/domains/session-log/effects";
 import type { Ctx } from "../app";
 import { logState, renderLog } from "../commands/log";
 import { prefsForGm, readPrefs } from "lib/domains/gm-link/prefs";
@@ -218,6 +219,7 @@ export async function gmPlay(
       done.lines = done.lines.map((l) => (/^\? (?!\[CF)/.test(l) ? `? [CF:${cf}] ${l.slice(2)}` : l));
   }
   const where = write(ctx, s, o.nth, o.into, done.lines);
+  const standing = openEffects(s.body);
   return {
     value: { card: played.card, lines: done.lines, reads: done.notes, written: where, conclude: played.conclusions },
     text: [
@@ -226,6 +228,7 @@ export async function gmPlay(
       "```",
       ...done.notes.map((n) => `Reads: ${n}`),
       where,
+      ...effectsText(standing, done.lines),
       ...(played.conclusions.length
         ? [
             "",
@@ -265,7 +268,22 @@ export async function gmRoll(
   destination(o.into);
   const line = takenAs(rollDice(expr, o.label), o.resist);
   const where = write(ctx, s, o.nth, o.into, [line]);
-  return { value: { line, written: where }, text: `\`${line}\`\n${where}` };
+  const standing = openEffects(s.body);
+  return {
+    value: { line, written: where },
+    text: [`\`${line}\``, where, ...effectsText(standing, [line])].join("\n"),
+  };
+}
+
+/** What the standing effects add to a roll's answer: the open ones, and a warning for a d20 in a critical range. */
+function effectsText(effects: ReturnType<typeof openEffects>, lines: string[]): string[] {
+  if (!effects.length) return [];
+  return [
+    "",
+    "Standing effects open in this log (end one with: (effect-end: <name>)):",
+    ...effects.map((e) => `  - ${effectLine(e)}`),
+    ...effectWarnings(effects, lines).map((w) => `  ! ${w}`),
+  ];
 }
 
 /** Lines a GM may write by hand: no dice, no oracle, no table: those are played, so they are rolled here. */
@@ -446,6 +464,13 @@ export async function gmBrief(ctx: Ctx, ref: string, o: GmOptions): Promise<{ va
       ? [`- ${s.screen.cards.filter((c) => !c.kind).length} cards on ${s.screen.note} (rpg gm cards)`]
       : ["- No GM Screen."]),
     "",
+    ...(openEffects(s.body).length
+      ? [
+          "## Open effects (they outlast their lines: check them before every roll)",
+          ...openEffects(s.body).map((e) => `- ${effectLine(e)}`),
+          "",
+        ]
+      : []),
     "## Notebook",
     nb.standing ? nb.standing : "No standing notes yet.",
     "",

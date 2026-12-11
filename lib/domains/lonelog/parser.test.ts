@@ -1069,3 +1069,14 @@ describe("state tags on an action line", () => {
     expect(parseLonelog("@(Talon) Shortsword → [[Kobold, A|Fat kobold]]")).toHaveLength(1);
   });
 });
+
+describe("standing effect lines", () => {
+  it("reads (effect: …) and (effect-end: …) as meta notes", () => {
+    const doc = parseLonelog(
+      "(effect: Lilith · Maintenance Rituals · glaive crits on 19-20 · until the next combat)\n(effect-end: Maintenance Rituals)"
+    );
+    const types = JSON.stringify(doc);
+    expect(types).toContain("meta_note");
+    expect(types).toContain("effect-end: Maintenance Rituals");
+  });
+});

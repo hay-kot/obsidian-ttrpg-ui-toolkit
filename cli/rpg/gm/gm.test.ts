@@ -81,6 +81,9 @@ describe("dice", () => {
     expect(rollDice("2d20kh1+6 vs 13", "Attack", fixed(0.5))).toBe("d: Attack | 2d20kh1+6=[11,11]=17 vs 13 -> Success");
     expect(rollDice("2d6+1d4", undefined, fixed(0.5))).toBe("d: 2d6+1d4=11 (2d6: 4,4)");
     expect(rollDice("d20+5 vs 14", "Attack", fixed(0.5))).toBe("d: Attack | d20+5=16 vs 14 -> Success");
+    // A multiplier on the whole roll: hundreds of copper, written as the product.
+    expect(rollDice("2d10*100", "Copper", fixed(0.5))).toBe("d: Copper | 2d10*100=[6,6]=1200");
+    expect(rollDice("1d10 x 25", undefined, fixed(0.5))).toBe("d: 1d10*25=150");
     expect(rollDice("d20-1 vs DC 15", undefined, fixed(0))).toBe("d: d20-1=0 vs DC 15 -> Failure");
     expect(() => rollDice("a lot", undefined)).toThrow();
     expect(() => rollDice("7", undefined)).toThrow();

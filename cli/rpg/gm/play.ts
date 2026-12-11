@@ -199,15 +199,18 @@ export function playCard(
   return { card: card.name, lines, waiting, conclusions };
 }
 
-/** Dice rolled here: `2d6+3`, `d20+5 vs 14`, `2d20kh1+6`. A `d:` line the log reads. */
+/** Dice rolled here: `2d6+3`, `d20+5 vs 14`, `2d20kh1+6`, `2d10*100` (a multiplier on the whole roll). A `d:` line the log reads. */
 export function rollDice(expr: string, label: string | undefined, rng: () => number = Math.random): string {
   const m = expr
     .replace(/\s+/g, " ")
     .trim()
     .match(/^(.+?)(?:\s+vs\s+(.+))?$/i);
   if (!m) throw new Error(`Not a roll: ${expr}`);
-  const formula = m[1].replace(/\s+/g, "");
-  if (!/^[\dd+\-khl*]+$/i.test(formula) || !/\d*d\d+/i.test(formula)) throw new Error(`Not a roll: ${expr}`);
+  // A multiplier on the whole roll: `2d10*100` (hundreds of copper), also `×` or `x`.
+  const mult = m[1].replace(/\s+/g, "").match(/^(.+?)[*×x](\d+)$/i);
+  const formula = (mult ? mult[1] : m[1]).replace(/\s+/g, "");
+  const factor = mult ? parseInt(mult[2], 10) : 1;
+  if (!/^[\dd+\-khl]+$/i.test(formula) || !/\d*d\d+/i.test(formula)) throw new Error(`Not a roll: ${expr}`);
   let total = 0;
   const shown: string[] = [];
   let pools = 0;
@@ -231,6 +234,7 @@ export function rollDice(expr: string, label: string | undefined, rng: () => num
     total += sign * kept.reduce((a, b) => a + b, 0);
     if (n > 1) shown.push(`${t}: ${faces.join(",")}`);
   }
+  total *= factor;
   const versus = m[2]
     ? ` vs ${m[2]} -> ${total >= parseInt(m[2].replace(/\D+/g, ""), 10) ? "Success" : "Failure"}`
     : "";
@@ -238,5 +242,5 @@ export function rollDice(expr: string, label: string | undefined, rng: () => num
   // as the log reads them; several pools: a note after the line.
   const one = pools === 1 && shown.length === 1 ? shown[0].split(": ")[1] : undefined;
   const dice = shown.length && !one ? ` (${shown.join("; ")})` : "";
-  return `d: ${label ? `${label} | ` : ""}${formula}=${one ? `[${one}]=` : ""}${total}${versus}${dice}`;
+  return `d: ${label ? `${label} | ` : ""}${formula}${mult ? `*${factor}` : ""}=${one ? `[${one}]=` : ""}${total}${versus}${dice}`;
 }

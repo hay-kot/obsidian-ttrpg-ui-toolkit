@@ -266,8 +266,8 @@ function parseLine(line: string): LonelogEntry | null {
     return { type: "generator", source: parts[0] || "", result: parts.slice(1).join(" ") };
   }
 
-  // Meta note: (note: text), (rule: text), (post: text), (hook: text)
-  const noteMatch = line.match(/^\((note|rule|post|hook):\s*(.+)\)$/);
+  // Meta note: (note: text), (rule: text), (post: text), (hook: text); (effect: …) and (effect-end: …) are the standing effects of session-log/effects.ts
+  const noteMatch = line.match(/^\((note|rule|post|hook|effect-end|effect):\s*(.+)\)$/);
   if (noteMatch) {
     return { type: "meta_note", text: `${noteMatch[1]}: ${noteMatch[2]}` };
   }

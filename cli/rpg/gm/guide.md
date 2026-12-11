@@ -241,6 +241,18 @@ When a scene has run its course:
 Most wrong rulings in play came from skipping one of these. Before you resolve
 what a character does:
 
+- **Standing effects.** A bonus that outlives the line that gave it (a sharpened
+  glaive that crits on 19 or 20 "in the next combat", Bless, "until the next
+  Long Rest", a form that lasts PB hours) is written as a line of its own the
+  moment it is given, next to its `(rule:)`:
+  `(effect: Lilith · Maintenance Rituals · glaive crits on 19-20 · until the next combat)`
+  and closed when it ends or is spent: `(effect-end: Maintenance Rituals)`.
+  `rpg gm brief` lists the open ones, and `gm roll` and `gm play` list them after
+  every roll and flag an attack whose natural d20 lands in an open critical
+  range ("roll the extra dice"). A critical hit doubles the damage dice: roll
+  them with `gm roll`. Never rely on remembering an effect; if it is not an
+  `(effect:)` line it will be forgotten. A character's carried-over effects go
+  into a new log block with the rest of the carry-over lines.
 - **What is already spent this turn.** Read the turn's log lines: a character
   that ran to the beech has used its move, and what is left is its action,
   bonus action and reaction.
