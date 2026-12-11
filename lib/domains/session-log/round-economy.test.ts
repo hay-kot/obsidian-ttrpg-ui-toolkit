@@ -224,4 +224,25 @@ describe("a round's economy", () => {
     expect(kowyn.reactions).toEqual([{ actor: "Stenar B", name: "Rock Step" }]);
     expect(stenarB.reaction).toBe(1);
   });
+
+  it("marks items inside a combat round with inRound and stops after [/COMBAT]", () => {
+    const segs = segments([
+      "[COMBAT]",
+      "T1",
+      "R(Kowyn)",
+      '@(Kowyn) @[[Kowyn]].action("Icicle Javelin") → Kobold',
+      '@(Kowyn) @[[Kowyn]].action("Nature\'s Gift") → Jacqui',
+      "[/COMBAT]",
+      "@(Party) Short rest",
+    ]);
+    const items = withRoundEconomy(buildSidebarItems(segs), roundEconomies(segs, kindOf));
+    const flags = items.map((i) => [i.kind, !!i.inRound]);
+    expect(flags).toEqual([
+      ["round", false],
+      ["turn", false],
+      ["action", true],
+      ["action", true],
+      ["action", false],
+    ]);
+  });
 });

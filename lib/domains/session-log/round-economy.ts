@@ -51,6 +51,8 @@ export interface RoundEconomy {
   /** Every card in the round that held attacks (a Multiattack, an Opportunity
    *  Attack — anyone's): its line's entry, its name, the attacks it held. */
   groups: Array<{ opener: number; name: string; strikes: number[] }>;
+  /** Source indices of every segment that fell inside this round (for visual grouping). */
+  entries: number[];
 }
 
 /** An actor's Multiattack, when the action named is one (`multiattackOf(actor, name)`). */
@@ -98,6 +100,7 @@ export function roundEconomies(
           used: { action: [], bonus: [], reaction: [] },
           reactions: [],
           groups: [],
+          entries: [],
         },
       };
       holding.clear();
@@ -108,7 +111,9 @@ export function roundEconomies(
       open = undefined;
       continue;
     }
-    if (!open || seg.type !== "action-group" || !seg.action.actor) continue;
+    if (!open) continue;
+    open.tally.entries.push(seg.sourceIndex);
+    if (seg.type !== "action-group" || !seg.action.actor) continue;
     const actor = seg.action.actor;
     const text = seg.action.text ?? "";
     const lead = leadingActionCall(text);
@@ -196,7 +201,9 @@ export function withRoundEconomy(items: SidebarItem[], economies: Map<number, Ro
   const group = new Map<number, "part" | "last">();
   const heads = new Map<number, number>();
   const firsts = new Map<number, { n: number; name: string }>();
+  const inRoundIds = new Set<number>();
   for (const e of economies.values()) {
+    for (const entryId of e.entries) inRoundIds.add(entryId);
     for (const g of e.groups) {
       if (g.strikes.length === 0) continue;
       heads.set(g.opener, g.strikes.length);
@@ -207,7 +214,8 @@ export function withRoundEconomy(items: SidebarItem[], economies: Map<number, Ro
   return items.flatMap((item) => {
     if (heads.has(item.id)) return [];
     const g = group.get(item.id);
-    let grouped = g ? { ...item, group: g } : item;
+    const inRound = item.kind !== "turn" && item.kind !== "round" && inRoundIds.has(item.id);
+    let grouped = g || inRound ? { ...item, ...(g ? { group: g } : {}), ...(inRound ? { inRound: true } : {}) } : item;
     const first = firsts.get(item.id);
     if (first && grouped.rows[0]) {
       const pill = { name: first.name, value: `${first.n} attack${first.n > 1 ? "s" : ""}`, kind: "multiattack" };

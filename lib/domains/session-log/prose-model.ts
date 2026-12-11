@@ -354,6 +354,11 @@ export interface SidebarPill {
   /** A list draw's dice: the die each roll uses, its value (blank until rolled),
    *  and what it selects — rendered as labelled, editable die badges. */
   dice?: Array<{ sides: number; value?: number; label?: string }>;
+  /** Individual phrase entries of a list add/remove op (`+Hunt the beast…`,
+   *  `+Shelter Kowyn…`) so long phrases render as distinct scannable items. */
+  items?: string[];
+  listOp?: "+" | "−";
+  listCount?: number;
 }
 
 /**
@@ -540,6 +545,9 @@ export interface SidebarItem {
   /** An attack a Multiattack holds (`part`, the `last` of them) — drawn on as
    *  one entry, its line folded into the first one's header strip. */
   group?: "part" | "last";
+  /** True when this entry falls inside a combatant's `R(…)` round, so sibling
+   *  actions stay visually grouped under the round header. */
+  inRound?: boolean;
   /** Shared provenance id (segment.sourceIndex). */
   id: number;
   kind: SidebarItemKind;
@@ -655,9 +663,15 @@ function listOpPill(r: ResolvedListOp): SidebarPill {
   const entry = r.entry ?? "";
   if (r.op === "add" || r.op === "remove") {
     // Merged same-line ops list every entry behind one mark, comma-joined for
-    // reading: `+A Mouse, Brian (2)` (the SOURCE separator is `;`).
-    const all = r.entries?.length ? r.entries.join(", ") : entry;
-    return { name: r.name, value: `${mark}${all} (${r.count})`, kind: "list" };
+    // plain text while also carrying the individual entries for structured chips.
+    const entries = r.entries?.length ? r.entries : entry ? [entry] : [];
+    const all = entries.join(", ");
+    return {
+      name: r.name,
+      value: `${mark}${all} (${r.count})`,
+      kind: "list",
+      ...(entries.length > 0 ? { items: entries, listOp: mark as "+" | "−", listCount: r.count } : {}),
+    };
   }
   // An INSPECT shows the whole list, read-only. A ROLL shows the rolled dice
   // (when rolled) and is pickable: its options let the reader override it.
@@ -1536,7 +1550,109 @@ export function buildSidebarItems(
     item.rows.splice(1, 0, ...rows);
   }
 
-  return items;
+  return mergeSidebarItems(items);
+}
+
+const isPillsOnlyRow = (row: SidebarRow): boolean =>
+  !row.scene && !row.detail && !row.content && row.pills.length > 0 && !row.economy && !row.foe;
+
+const isPillsOnlyItem = (item: SidebarItem): boolean =>
+  (item.kind === "consequence" || item.kind === "dial") && item.rows.length > 0 && item.rows.every(isPillsOnlyRow);
+
+const isGroupSetupItem = (item: SidebarItem): boolean =>
+  isPillsOnlyItem(item) && item.rows.every((r) => r.pills.every((p) => p.kind === "group"));
+
+const isPositionItem = (item: SidebarItem): boolean =>
+  item.kind === "consequence" &&
+  item.rows.length > 0 &&
+  item.rows.every(
+    (r) =>
+      !r.scene &&
+      !r.detail &&
+      r.pills.length === 0 &&
+      r.icon != null &&
+      "lucide" in r.icon &&
+      r.icon.lucide === "Map" &&
+      /^Placed\s/.test(r.content)
+  );
+
+const isBookkeepingItem = (item: SidebarItem): boolean => isPillsOnlyItem(item) && !isGroupSetupItem(item);
+
+/** Whether `items[idx]` opens a scene — directly (holds a `Start Scene` row), or as
+ *  a scene-test oracle whose `Start Scene` row sits right after intervening `(note: …)` lines. */
+function isSceneStartItem(items: SidebarItem[], idx: number): boolean {
+  const item = items[idx];
+  if (item.rows.some((r) => !!r.scene)) return true;
+  if (item.kind !== "oracle") return false;
+  const head = item.rows[0];
+  const looksLikeSceneTest =
+    !!head && (head.pills.some((p) => p.kind === "dial" || p.kind === "cf") || /\bscene\b/i.test(head.content));
+  if (!looksLikeSceneTest) return false;
+  for (let j = idx + 1; j < items.length; j++) {
+    if (items[j].kind === "meta") continue;
+    return items[j].kind === "consequence" && items[j].rows.some((r) => !!r.scene);
+  }
+  return false;
+}
+
+const stripRowIcon = (row: SidebarRow): SidebarRow => (row.icon ? { ...row, icon: null } : row);
+
+/**
+ * Coalesce adjacent setup and scene-transition bookkeeping items so related
+ * mechanical rows share one sidebar card instead of sitting split by dividers:
+ *   1. `[Group: …]` followed by `[Pos: …]` (party setup + placement) → one card.
+ *   2. Standalone tag-only bookkeeping (`=> [Threads+ …]`, `=> [Characters+ …]`,
+ *      carry-over dials/time) immediately before a scene start → merged into the
+ *      next scene's opening card; consecutive standalone bookkeeping cards elsewhere
+ *      coalesce into one card.
+ */
+function mergeSidebarItems(items: SidebarItem[]): SidebarItem[] {
+  // Pass 1: merge adjacent Group + Placement setup blocks.
+  const grouped: SidebarItem[] = [];
+  for (let i = 0; i < items.length; i++) {
+    if (isGroupSetupItem(items[i]) && i + 1 < items.length && isPositionItem(items[i + 1])) {
+      const rows: SidebarRow[] = [];
+      const firstId = items[i].id;
+      while (i < items.length && (isGroupSetupItem(items[i]) || isPositionItem(items[i]))) {
+        rows.push(...(isGroupSetupItem(items[i]) ? items[i].rows.map(stripRowIcon) : items[i].rows));
+        i++;
+      }
+      i--;
+      grouped.push({ id: firstId, kind: "consequence", rows });
+      continue;
+    }
+    grouped.push(items[i]);
+  }
+
+  // Pass 2: merge consecutive bookkeeping items into the following scene-start card (or together).
+  const merged: SidebarItem[] = [];
+  for (let i = 0; i < grouped.length; i++) {
+    if (!isBookkeepingItem(grouped[i])) {
+      merged.push(grouped[i]);
+      continue;
+    }
+    const pending: SidebarItem[] = [];
+    while (i < grouped.length && isBookkeepingItem(grouped[i])) {
+      pending.push(grouped[i]);
+      i++;
+    }
+    if (i < grouped.length && isSceneStartItem(grouped, i)) {
+      const target = grouped[i];
+      const absorbed = pending.flatMap((p) => p.rows.map(stripRowIcon));
+      merged.push({ ...target, rows: [...absorbed, ...target.rows] });
+      continue;
+    }
+    // Not before a scene start: coalesce multiple adjacent bookkeeping cards into one.
+    if (pending.length > 1) {
+      const [first, ...rest] = pending;
+      merged.push({ ...first, rows: [...first.rows, ...rest.flatMap((p) => p.rows.map(stripRowIcon))] });
+    } else {
+      merged.push(pending[0]);
+    }
+    i--;
+  }
+
+  return merged;
 }
 
 // Re-export so the prose view can summarize rolls from one module.
