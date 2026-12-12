@@ -258,6 +258,18 @@ describe("emitGMFeature", () => {
     expect(emitGMFeature({ name: "World", event: {} })).toBe("! {{event}}");
   });
 
+  it("emits an event with a resource adjust tag (Keyed Scene)", () => {
+    const card: GMCardDef = {
+      name: "Keyed Scene",
+      stack: "scene",
+      emits: [
+        { event: { text: "Keyed Scene: {{trigger}}", tag: "CF", adjust: [1, -1] } },
+        { scene: { opens: "S{{n}} {{title}}" } },
+      ],
+    };
+    expect(emitCard(card)).toBe(["! [CF{{cf:+1|-1}}] Keyed Scene: {{trigger}}", "=> S{{n}} {{title}}"].join("\n"));
+  });
+
   it("emits scene opens and plain consequences", () => {
     expect(emitGMFeature({ name: "S", scene: { opens: "S{{n}} {{title}}" } })).toBe("=> S{{n}} {{title}}");
     expect(emitGMFeature({ name: "C", scene: { consequence: "The door slams shut" } })).toBe("=> The door slams shut");

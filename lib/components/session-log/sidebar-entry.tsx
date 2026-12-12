@@ -706,7 +706,7 @@ export function SidebarEntry({
                 </td>
               </tr>
             ) : (
-              <tr key={ri}>
+              <tr key={ri} className={row.rule ? "is-rule" : undefined}>
                 <td className="lonelog-row-icon">
                   <RowIconView icon={row.icon} />
                 </td>

@@ -32,6 +32,8 @@ import { composeMultiattack } from "../../domains/session-log/multiattack";
 import { parseRange, rangeVerdict } from "../../domains/battlemap/ranges";
 import { adviseRolls, withAdvice, type ConditionEffects } from "../../domains/session-log/roll-advice";
 import { withXpAward } from "../../domains/session-log/xp-award";
+import { appendKeyedScene, nextSceneNumber } from "../../domains/session-log/keyed-scene";
+import { KeyedSceneSection, type KeyedSceneState } from "./keyed-scene-section";
 import { usePreviewRolls } from "./use-preview-rolls";
 
 /** Where the party stands, as the log's travel map says: its kind of ground and hex. */
@@ -108,6 +110,8 @@ interface PlaceholderPopoverProps {
   /** What the actor has spent now — this round's action and bonus action, its
    *  reaction since its round began — to warn before spending one again. */
   slotsUsed?: Record<"action" | "bonus" | "reaction", string[]>;
+  /** The scene open in the log (`S03`), so scene cards and Keyed Scene default to the next number. */
+  scene?: string;
   onResolve: (resolvedText: string) => void;
   onCancel: () => void;
 }
@@ -127,6 +131,7 @@ export function PlaceholderPopover({
   slotsUsed,
   aim,
   rollConditions,
+  scene,
   onResolve,
   onCancel,
 }: PlaceholderPopoverProps) {
@@ -139,9 +144,26 @@ export function PlaceholderPopover({
   const userInputs = needsUserInput(placeholders);
   const [values, setValues] = useState<Record<string, string>>(() => {
     const initial: Record<string, string> = {};
-    for (const p of userInputs) initial[p.kind] = initialValues?.[p.kind] ?? terrainPick(p, terrain) ?? "";
+    for (const p of userInputs)
+      initial[p.kind] =
+        initialValues?.[p.kind] ??
+        ((p.kind as string) === "n" && scene ? nextSceneNumber(scene) : undefined) ??
+        terrainPick(p, terrain) ??
+        "";
     return initial;
   });
+  const canOpenKeyedScene = !movement && !/^=>\s*S/m.test(card.logTemplate);
+  const [keyedScene, setKeyedScene] = useState<KeyedSceneState>(() => ({
+    enabled: false,
+    number: nextSceneNumber(scene),
+    title: "",
+    cf: "+1",
+    trigger: "",
+  }));
+  const withKeyedScene = (text: string) =>
+    canOpenKeyedScene && keyedScene.enabled
+      ? appendKeyedScene(text, { ...keyedScene, trigger: keyedScene.trigger?.trim() || card.name })
+      : text;
   const riders = card.riders ?? [];
   const pickedTarget = (values.target ?? "").trim();
   const riderFree = (mark?: string) =>
@@ -261,15 +283,15 @@ export function PlaceholderPopover({
       .map((r) => r.content.match(/(?:->|→)\s*(Success|Failure|Hit|Miss)\s*$/i)?.[1])
       .find((x) => !!x);
     if (card.onSuccess && /^(success|hit)$/i.test(firstResult ?? "")) {
-      onResolve(`${rolled.text.trimEnd()}\n${resolveWithContext(card.onSuccess, ctx, values)}`);
+      onResolve(withKeyedScene(`${rolled.text.trimEnd()}\n${resolveWithContext(card.onSuccess, ctx, values)}`));
       return;
     }
     // A status shaken off: a successful save frees its bearer.
     if (card.status && judged(/\bsave\b/i) === "Success") {
-      onResolve(`${rolled.text.trimEnd()}\n${resolveWithContext(card.status.onSuccess, ctx, values)}`);
+      onResolve(withKeyedScene(`${rolled.text.trimEnd()}\n${resolveWithContext(card.status.onSuccess, ctx, values)}`));
       return;
     }
-    onResolve(rolled.text);
+    onResolve(withKeyedScene(rolled.text));
   };
 
   const handleChange = (kind: string, value: string) => {
@@ -394,7 +416,7 @@ export function PlaceholderPopover({
   // What the card will add, kept current as the fields fill and the dice roll:
   // drawn the way the Log sidebar draws its entries — its dice clickable, as in
   // the Log — with the raw lonelog a click away.
-  const preview = withRolls(moved(previewLogTemplate(advised(template), ctx, values)));
+  const preview = withRolls(withKeyedScene(moved(previewLogTemplate(advised(template), ctx, values))));
   const hasDice = hasEditableValue(preview.items.flatMap((i) => i.rows));
 
   const edit = editFor(preview.items);
@@ -684,6 +706,9 @@ export function PlaceholderPopover({
                 </p>
               )}
             </div>
+          )}
+          {canOpenKeyedScene && (
+            <KeyedSceneSection value={keyedScene} defaultTrigger={card.name} onChange={setKeyedScene} />
           )}
         </div>
         <div className="placeholder-result">

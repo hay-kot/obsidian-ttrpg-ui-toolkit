@@ -18,6 +18,8 @@ import {
   type SidebarItem,
 } from "../../domains/session-log/prose-model";
 import { resolveWithContext } from "../../domains/session-log/template-resolver";
+import { appendKeyedScene, nextSceneNumber } from "../../domains/session-log/keyed-scene";
+import { KeyedSceneSection, type KeyedSceneState } from "./keyed-scene-section";
 import {
   endSession,
   groupCheck,
@@ -130,6 +132,8 @@ export interface PartyPopoverProps {
   modifierOf?: (actor: string, name: string) => number | undefined;
   /** The note the log lives in: links in the preview resolve from it, and a journey's roles are remembered by it. */
   sourcePath?: string;
+  /** The scene open in the log (`S03`), so a Keyed Scene starts on the next number. */
+  scene?: string;
   /** Writes the card's lines to the log: its dice rolled (those left unrolled are rolled then), its checks judged. */
   onResolve: (text: string) => void;
   onCancel: () => void;
@@ -274,6 +278,7 @@ export function PartyPopover({
   clock,
   ground,
   sourcePath = "",
+  scene,
   journey,
   modifierOf,
   onResolve,
@@ -704,14 +709,27 @@ export function PartyPopover({
   // The lines it will write, drawn as the Log draws them: each member's modifiers read from their sheet, the
   // dice rolled here (a click, or Roll all), the checks judged and a journey's rules worked out as they land.
   const [said, setSaid] = useState("");
+  const [keyedScene, setKeyedScene] = useState<KeyedSceneState>(() => ({
+    enabled: false,
+    number: nextSceneNumber(scene),
+    title: "",
+    cf: "+1",
+    trigger: "",
+  }));
+  const defaultTrigger = kind === "encounter" ? `Encounter · ${encounterType.name}` : card.name;
+  const withKeyedScene = (text: string) =>
+    keyedScene.enabled
+      ? appendKeyedScene(text, { ...keyedScene, trigger: keyedScene.trigger?.trim() || defaultTrigger })
+      : text;
   const readLog = (t: string): SidebarItem[] => {
     const built = buildSidebarItems(groupIntoProse(parseLonelog(t)));
     return withCheckResults(modifierOf ? withActorRefs(built, modifierOf) : built);
   };
   const rolls = usePreviewRolls(readLog);
-  const resolved = out
+  const baseResolved = out
     ? resolveWithContext(out.text, { actor: "Party", name: card.name, entities: [] }, { outcome: said })
     : "";
+  const resolved = baseResolved ? withKeyedScene(baseResolved) : "";
   const written = (more?: Record<string, string>) => (out ? rolls.withRolls(resolved, more) : undefined);
   const rolled = written();
   // (The encounters left are set by the outcome's `[JE=n]`, a resource the vault declares; the preview here
@@ -1379,6 +1397,7 @@ export function PartyPopover({
               {field("XP each", text(amount, setAmount, "0", "number"), "a milestone, a great moment — blank for none")}
             </>
           )}
+          <KeyedSceneSection value={keyedScene} defaultTrigger={defaultTrigger} onChange={setKeyedScene} />
         </div>
         <div className="placeholder-result">
           {previewItems.length > 0 && (

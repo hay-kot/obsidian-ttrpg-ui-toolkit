@@ -271,7 +271,18 @@ function emitEvent(e: GMEventAspect): string[] {
   const lines: string[] = [];
   if (e.focus) lines.push(`gen: ${refLabel(e.focus)} ->`);
   for (const m of e.meaning ?? []) lines.push(`gen: ${refLabel(m)} ->`);
-  lines.push(`! ${e.text ?? "{{event}}"}`.trimEnd());
+  let tag = "";
+  if (e.adjust && e.adjust.length > 0) {
+    const abbr = e.tag ?? "CF";
+    const options = e.adjust.map((a) => {
+      const n = typeof a === "number" ? a : parseInt(String(a), 10);
+      return Number.isFinite(n) ? (n < 0 ? `${n}` : `+${n}`) : String(a);
+    });
+    tag = ` [${abbr}{{${abbr.toLowerCase()}:${options.join("|")}}}]`;
+  } else if (e.tag) {
+    tag = ` [${e.tag}:{{${e.tag.toLowerCase()}}}]`;
+  }
+  lines.push(`!${tag} ${e.text ?? "{{event}}"}`.trimEnd());
   return lines;
 }
 

@@ -15,6 +15,7 @@
 import { encounterTagsIn } from "./prepared-encounter";
 import { actionTarget, leadingActionCall } from "./action-call";
 import { parseSceneMarker } from "lib/domains/lonelog/parser";
+import { stripTags } from "lib/domains/lonelog/tag-extractor";
 import { answerFateCheck, answerFateQuestion, fateCheckModifier, fateThreshold } from "lib/domains/gm/fate-chart";
 import { parsePickSpec } from "lib/domains/gm/steps";
 import { parseFormula, refStem, rolledDice, rolledValue, type FormulaContext, type FormulaVars } from "./formula";
@@ -393,6 +394,8 @@ export interface SidebarRow {
   detail?: boolean;
   /** The `label:` prefix of a detail line, styled apart from its content. */
   label?: string;
+  /** True for a `(rule: …)` row (standalone or merged into the card it explains). */
+  rule?: boolean;
   /** A composed sub-step (authored with a leading `+ `) — rendered one level
    *  deeper than its parent detail row. */
   child?: boolean;
@@ -1214,7 +1217,7 @@ export function buildSidebarItems(
           rows: [
             {
               icon: { glyph: "!" },
-              content: seg.entry.text,
+              content: seg.entry.tags.length > 0 ? stripTags(seg.entry.text) : seg.entry.text,
               pills: seg.entry.tags.map(tagPill).filter((p) => p.name),
             },
             ...seg.rolls.map(rollRow),
@@ -1339,7 +1342,7 @@ export function buildSidebarItems(
             id,
             kind: "rule",
             rows: [
-              { icon: { lucide: "BookOpen" }, label: "Rule", content: ruleMatch[1], pills: [] },
+              { icon: { lucide: "BookOpen" }, label: "Rule", rule: true, content: ruleMatch[1], pills: [] },
               ...continuationRows(extras),
             ],
           });
@@ -1597,17 +1600,42 @@ function isSceneStartItem(items: SidebarItem[], idx: number): boolean {
 
 const stripRowIcon = (row: SidebarRow): SidebarRow => (row.icon ? { ...row, icon: null } : row);
 
+/** Whether a `(rule: …)` item is the mechanical summary generated for `prev`
+ *  (a Travel card's Preparations / Group Travel Check, an Encounter card's
+ *  resolution, or a Journey's End summary) and belongs inside that card. */
+function isAttachedRule(prev: SidebarItem | undefined, item: SidebarItem): boolean {
+  if (!prev || item.kind !== "rule" || item.rows.length === 0) return false;
+  const head = prev.rows[0]?.content ?? "";
+  const rule = item.rows[0].content;
+  if (prev.kind === "action" && /^Travels to\b/i.test(head)) {
+    return /^(?:Group Travel Check|Preparations)\b/i.test(rule);
+  }
+  if (prev.kind === "action" && /^Encounter\s*·/i.test(head)) {
+    return /^Encounter\s*·/i.test(rule);
+  }
+  if (
+    (prev.kind === "action" || prev.kind === "oracle") &&
+    /\b(?:journey's end|Abandons the journey|journey fails catastrophically)\b/i.test(head)
+  ) {
+    return /^Journey's End\b/i.test(rule);
+  }
+  return false;
+}
+
 /**
- * Coalesce adjacent setup and scene-transition bookkeeping items so related
- * mechanical rows share one sidebar card instead of sitting split by dividers:
+ * Coalesce adjacent setup, journey-rule, and scene-transition bookkeeping items so
+ * related mechanical rows share one sidebar card instead of sitting split by dividers:
  *   1. `[Group: …]` followed by `[Pos: …]` (party setup + placement) → one card.
- *   2. Standalone tag-only bookkeeping (`=> [Threads+ …]`, `=> [Characters+ …]`,
+ *   2. Journey rule summaries (`Group Travel Check`, `Preparations`, `Encounter`,
+ *      `Journey's End`) immediately after their card → appended to that card.
+ *   3. Standalone tag-only bookkeeping (`=> [Threads+ …]`, `=> [Characters+ …]`,
  *      carry-over dials/time) immediately before a scene start → merged into the
  *      next scene's opening card; consecutive standalone bookkeeping cards elsewhere
  *      coalesce into one card.
  */
 function mergeSidebarItems(items: SidebarItem[]): SidebarItem[] {
-  // Pass 1: merge adjacent Group + Placement setup blocks.
+  // Pass 1: merge adjacent Group + Placement setup blocks, and fold journey rule
+  // summaries into the travel / encounter / arrival card they explain.
   const grouped: SidebarItem[] = [];
   for (let i = 0; i < items.length; i++) {
     if (isGroupSetupItem(items[i]) && i + 1 < items.length && isPositionItem(items[i + 1])) {
@@ -1619,6 +1647,11 @@ function mergeSidebarItems(items: SidebarItem[]): SidebarItem[] {
       }
       i--;
       grouped.push({ id: firstId, kind: "consequence", rows });
+      continue;
+    }
+    const prev = grouped[grouped.length - 1];
+    if (isAttachedRule(prev, items[i])) {
+      grouped[grouped.length - 1] = { ...prev, rows: [...prev.rows, ...items[i].rows] };
       continue;
     }
     grouped.push(items[i]);

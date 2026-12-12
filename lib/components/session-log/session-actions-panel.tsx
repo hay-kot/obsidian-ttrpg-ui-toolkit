@@ -935,6 +935,7 @@ export function SessionActionsPanel({
           {...(party.clock ? { clock: party.clock } : {})}
           {...(terrain ? { ground: terrain } : {})}
           {...(sourcePath ? { sourcePath } : {})}
+          {...(scene ? { scene } : {})}
           {...(party.journey ? { journey: party.journey } : {})}
           {...(resolveRef ? { modifierOf: resolveRef } : {})}
           // Its lines, rolled and judged in its own preview, go straight to the log.
@@ -966,6 +967,7 @@ export function SessionActionsPanel({
           sourcePath={sourcePath}
           resolveRef={resolveRef}
           vars={vars}
+          {...(scene ? { scene } : {})}
           {...(movementFor(activeCard) ? { movement: movementFor(activeCard) } : {})}
           onResolve={handleResolve}
           onCancel={() => setActiveCard(null)}

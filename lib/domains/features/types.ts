@@ -362,6 +362,10 @@ export interface GMEventAspect {
   focus?: string;
   /** Meaning-table references → leading `gen:` lines. */
   meaning?: string[];
+  /** Resource dial abbr to attach (`CF` → `! [CF…] …`). */
+  tag?: string;
+  /** Resource adjustment options picked when the card is played (`[+1, -1]`). */
+  adjust?: Array<number | string>;
 }
 
 /** `scene:` aspect → emits a `=>` consequence (scene-opening or plain). */

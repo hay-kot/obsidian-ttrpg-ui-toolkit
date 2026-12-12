@@ -13,10 +13,13 @@
  * their entries run on inside one framed panel.
  */
 
-import type { SidebarItem } from "./prose-model";
+import type { SidebarItem, SidebarPill, SidebarRow } from "./prose-model";
 import type { ProseSegment } from "./prose-grouper";
 
 const isParty = (actor?: string) => /^party$/i.test(actor?.trim() ?? "");
+
+const isEmptyRow = (row: SidebarRow) =>
+  !row.scene && !row.detail && !row.content && row.pills.length === 0 && !row.economy && !row.foe;
 
 /** Each party card's members' entries, by the card's own: what follows it, by
  *  members of the party, until anything else. */
@@ -52,28 +55,62 @@ export function withPartyGroups(
   const groups = partyGroups(segments, isMember);
   if (groups.size === 0) return items;
   const role = new Map<number, "part" | "last">();
-  const heads = new Map<number, string>();
+  const heads = new Map<number, { what: string; openerPills: SidebarPill[] }>();
+  const hoisted = new Map<number, SidebarPill[]>();
+  const stripOutcome = new Set<number>();
   const folded = new Set<number>();
   for (const [opener, members] of groups) {
     const seg = segments.find((s) => s.sourceIndex === opener);
     const item = items.find((x) => x.id === opener);
     const what = seg?.type === "action-group" ? seg.action.text.trim() : "";
+    let firstId = opener;
     // Just its line: folded into the first member's strip. With rolls or an
     // outcome of its own, it stays — the panel's first entry.
     if (item && item.rows.length <= 1 && what) {
       folded.add(opener);
-      heads.set(members[0], what);
+      heads.set(members[0], { what, openerPills: item.rows[0]?.pills ?? [] });
+      firstId = members[0];
     } else role.set(opener, "part");
     members.forEach((id, k) => role.set(id, k === members.length - 1 ? "last" : "part"));
+
+    // The party card's single outcome line (`=> … [Kowyn/Hit Dice-1] [Time: +1h]`)
+    // parses onto the last member. Hoist its pills to the panel's top strip so they
+    // don't land in the middle of the compound block between members.
+    const lastId = members[members.length - 1];
+    const earlierHaveOutcome = members.slice(0, -1).some((id) => {
+      const m = segments.find((s) => s.sourceIndex === id);
+      return m?.type === "action-group" && m.consequences.length > 0;
+    });
+    if (lastId !== firstId && !earlierHaveOutcome) {
+      const lastItem = items.find((x) => x.id === lastId);
+      const outcomePills = lastItem ? lastItem.rows.slice(1).flatMap((r) => r.pills) : [];
+      if (outcomePills.length > 0) {
+        hoisted.set(firstId, [...(hoisted.get(firstId) ?? []), ...outcomePills]);
+        stripOutcome.add(lastId);
+      }
+    }
   }
   return items.flatMap((item) => {
     if (folded.has(item.id)) return [];
     const g = role.get(item.id);
     let out = g ? { ...item, group: g } : item;
+    if (stripOutcome.has(item.id) && out.rows.length > 1) {
+      const rest = out.rows
+        .slice(1)
+        .map((r) => (r.pills.length > 0 ? { ...r, pills: [] } : r))
+        .filter((r) => !isEmptyRow(r));
+      out = { ...out, rows: [out.rows[0], ...rest] };
+    }
     const head = heads.get(item.id);
-    if (head && out.rows[0]) {
-      const pill = { name: head, value: "Party", kind: "multiattack" };
-      out = { ...out, rows: [{ ...out.rows[0], pills: [pill, ...out.rows[0].pills] }, ...out.rows.slice(1)] };
+    const extra = hoisted.get(item.id);
+    if ((head || extra) && out.rows[0]) {
+      const lead: SidebarPill[] = head
+        ? [{ name: head.what, value: "Party", kind: "multiattack" }, ...head.openerPills]
+        : [];
+      out = {
+        ...out,
+        rows: [{ ...out.rows[0], pills: [...lead, ...out.rows[0].pills, ...(extra ?? [])] }, ...out.rows.slice(1)],
+      };
     }
     return [out];
   });

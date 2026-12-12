@@ -896,4 +896,78 @@ describe("mergeSidebarItems", () => {
     expect(items).toHaveLength(1);
     expect(items[0].rows.flatMap((r) => r.pills).map((p) => p.value)).toEqual(["+Doon (1)", "+Gilta (2)"]);
   });
+
+  it("merges Group Travel Check and Preparations rule lines into the preceding Travel block", () => {
+    const body = [
+      "@(Party) Travels to Wisdom's Path — 70 miles, hills, normal pace",
+      "d(Talon): Outrider | d20+[[Survival]]=19 vs DC 18 -> Success",
+      "=> We set out along the ridge. [Time: +23h]",
+      "(rule: Preparations · Chart Course −5 · Journey Difficulty 18 → 13)",
+      "(rule: Group Travel Check · Short journey · 2 of 4 succeeded, half or more of the party failed: 1 +1 = 2 encounters)",
+    ].join("\n");
+    const items = buildSidebarItems(groupIntoProse(parseLonelog(body)));
+    expect(items).toHaveLength(1);
+    expect(items[0].kind).toBe("action");
+    const ruleRows = items[0].rows.filter((r) => r.rule);
+    expect(ruleRows.map((r) => r.content)).toEqual([
+      "Preparations · Chart Course −5 · Journey Difficulty 18 → 13",
+      "Group Travel Check · Short journey · 2 of 4 succeeded, half or more of the party failed: 1 +1 = 2 encounters",
+    ]);
+  });
+
+  it("merges an Encounter rule summary into the preceding Encounter block", () => {
+    const body = [
+      "@(Party) Encounter · Deadly Fight: the Sentry's check",
+      "d(Kowyn): Sentry check | d20+[[Perception]]=11 vs DC 18 -> Failure",
+      "(rule: Encounter · Deadly Fight · lead · failure: ambushed: combat begins at once and the party is surprised)",
+    ].join("\n");
+    const items = buildSidebarItems(groupIntoProse(parseLonelog(body)));
+    expect(items).toHaveLength(1);
+    expect(items[0].kind).toBe("action");
+    expect(items[0].rows[items[0].rows.length - 1]).toMatchObject({
+      label: "Rule",
+      rule: true,
+      content: "Encounter · Deadly Fight · lead · failure: ambushed: combat begins at once and the party is surprised",
+    });
+  });
+
+  it("merges a Journey's End rule summary into the preceding arrival block while leaving unrelated rules standalone", () => {
+    const body = [
+      "@(Party) Arrives at the journey's end",
+      "=> Safe at the gate.",
+      "(rule: Journey's End · arrive · 4 of 4 succeeded)",
+      "(rule: Half cover: +2 to AC against ranged attacks.)",
+    ].join("\n");
+    const items = buildSidebarItems(groupIntoProse(parseLonelog(body)));
+    expect(items).toHaveLength(2);
+    expect(items[0].rows.some((r) => r.rule && r.content.startsWith("Journey's End"))).toBe(true);
+    expect(items[1].kind).toBe("rule");
+  });
+
+  it("renders a Keyed Scene world event with resolved CF pill, clean content, scene row, and absorbed bookkeeping", () => {
+    const body = [
+      "=> [Characters+ Stenar]",
+      "! [CF+1] Keyed Scene: Encounter · Deadly Fight",
+      "=> S04 Stones in the Combe",
+    ].join("\n");
+    const entries = parseLonelog(body);
+    const dialDecl = { CF: { key: "CF", name: "Chaos Factor", default: 5, min: 1, max: 9 } };
+    const listDecls = { Characters: { name: "Characters", default: "New Character", entries: [] } };
+    const segs = groupIntoProse(entries);
+    const prose = assembleProse(segs);
+    expect(prose).toHaveLength(1);
+    expect(prose[0].head).toMatchObject({ number: "S04", context: "Stones in the Combe", fromConsequence: true });
+
+    const items = buildSidebarItems(segs, resolveDialOps(entries, dialDecl), resolveListOps(entries, listDecls), {
+      CF: 5,
+    });
+    expect(items).toHaveLength(1);
+    expect(items[0].kind).toBe("world-event");
+    expect(items[0].rows.flatMap((r) => r.pills).map((p) => [p.name, p.value])).toEqual([
+      ["Characters", "+Stenar (1)"],
+      ["Chaos Factor", "6"],
+    ]);
+    expect(items[0].rows.some((r) => r.content === "Keyed Scene: Encounter · Deadly Fight")).toBe(true);
+    expect(items[0].rows.some((r) => r.scene?.number === "04" && r.scene?.name === "Stones in the Combe")).toBe(true);
+  });
 });

@@ -2844,12 +2844,15 @@ button.lonelog-bookkeeping-write.is-quiet {
 }
 
 .lonelog-sidebar-item.kind-rule .lonelog-row-icon,
-.lonelog-sidebar-item.kind-rule .lonelog-row-lucide {
+.lonelog-sidebar-item.kind-rule .lonelog-row-lucide,
+.lonelog-sidebar-table tr.is-rule .lonelog-row-icon,
+.lonelog-sidebar-table tr.is-rule .lonelog-row-lucide {
   color: light-dark(color-mix(in srgb, #6d7cba 75%, var(--text-normal)), #a0a0d0);
   opacity: 0.92;
 }
 
-.lonelog-sidebar-item.kind-rule .lonelog-row-label {
+.lonelog-sidebar-item.kind-rule .lonelog-row-label,
+.lonelog-sidebar-table tr.is-rule .lonelog-row-label {
   color: light-dark(color-mix(in srgb, #6d7cba 75%, var(--text-normal)), #a0a0d0);
 }
 
