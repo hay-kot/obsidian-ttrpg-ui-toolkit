@@ -36,10 +36,55 @@ export interface CharacterSheet {
   features: Array<{ source: string; kind: string; level?: number; features: Array<{ name: string; text?: string }> }>;
   pendingChoices: Array<{ source: string; feature: string; remaining: number; options: string[] }>;
   casters: Array<{ source: string; ability: string; level: number; slots: number[] }>;
+  /** The sheet's spell lists (its `character.spells` block): each caster's cantrips, prepared spells and rituals. */
+  spells: SpellList[];
   actions: unknown[];
   conditions?: unknown;
   inventory?: unknown;
   errors: string[];
+}
+
+export interface SpellList {
+  caster: string;
+  cantrips: string[];
+  /** Prepared (or known) spells by circle. */
+  prepared: Record<string, string[]>;
+  /** Rituals by circle (a ritual book's, cast without a slot). */
+  rituals: Record<string, string[]>;
+}
+
+const spellName = (v: unknown): string => {
+  const s =
+    typeof v === "string"
+      ? v
+      : ((v as { name?: unknown; file?: unknown } | null)?.name ?? (v as { file?: unknown } | null)?.file);
+  return String(s ?? "")
+    .replace(/^\[\[|\]\]$/g, "")
+    .replace(/^.*\|/, "");
+};
+
+const spellsByCircle = (v: unknown): Record<string, string[]> => {
+  if (!v || typeof v !== "object") return {};
+  return Object.fromEntries(
+    Object.entries(v as Record<string, unknown>)
+      .map(([circle, list]) => [circle, (Array.isArray(list) ? list : []).map(spellName).filter(Boolean)] as const)
+      .filter(([, list]) => list.length)
+  );
+};
+
+/** Read a `character.spells` block: `casters: { <Class>: { cantrips, prepared: {"1": […]}, rituals: {"1": […]} } }`. */
+export function spellListsOf(block: unknown): SpellList[] {
+  const casters = (block as { casters?: unknown } | undefined)?.casters;
+  if (!casters || typeof casters !== "object") return [];
+  return Object.entries(casters as Record<string, unknown>).map(([caster, body]) => {
+    const b = (body ?? {}) as Record<string, unknown>;
+    return {
+      caster,
+      cantrips: (Array.isArray(b.cantrips) ? b.cantrips : []).map(spellName).filter(Boolean),
+      prepared: spellsByCircle(b.prepared ?? b.known),
+      rituals: spellsByCircle(b.rituals),
+    };
+  });
 }
 
 const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
@@ -155,6 +200,7 @@ export async function characterSheet(ctx: Ctx, ref: string): Promise<CharacterSh
       options: p.options.map((o) => (typeof o === "string" ? o : (o.name ?? o.value ?? JSON.stringify(o)))),
     })),
     casters,
+    spells: spellListsOf(blocks.spells),
     actions: call<unknown[]>("SessionActions") ?? [],
     conditions: health.conditions ?? undefined,
     inventory: blocks.inventory,
@@ -205,6 +251,17 @@ export function renderCharacter(s: CharacterSheet): string {
       lines.push(
         `- ${c.source} (level ${c.level}, ${c.ability || "ability not picked"}): slots ${c.slots.join(" / ") || "none"}`
       );
+    lines.push("");
+  }
+  if (s.spells.length) {
+    lines.push("## Spells");
+    for (const l of s.spells) {
+      lines.push(`- **${l.caster}**`);
+      if (l.cantrips.length) lines.push(`  - Cantrips: ${l.cantrips.join(", ")}`);
+      for (const [c, list] of Object.entries(l.prepared)) lines.push(`  - Circle ${c} (prepared): ${list.join(", ")}`);
+      for (const [c, list] of Object.entries(l.rituals))
+        lines.push(`  - Circle ${c} (rituals, from the ritual book): ${list.join(", ")}`);
+    }
     lines.push("");
   }
   if (s.actions.length) {
