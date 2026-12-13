@@ -1,110 +1,180 @@
 # Quick Start
 
-::: warning Development Status
-This plugin is in early development. Things may be broken or change between versions.
-:::
+Every UI surface in `obsidian-rpg-ui` is a fenced `rpg <type>` code block or an inline `@[[…]]` expression inside an ordinary Markdown note. This guide walks through the core blocks you will use first.
 
-## Installation
+First install the plugin via [Installation & Setup](./installation.md) (`ddspog/obsidian-rpg-ui` in BRAT).
 
-::: warning BRAT Required
-We haven't published to the Obsidian Community Plugin store yet. You need to use the [BRAT](https://github.com/TfTHacker/obsidian42-brat) plugin to install from the GitHub repository.
-:::
+## 1. Rollable Tables (`rpg table.*`)
 
-1. Install the [BRAT plugin](https://github.com/TfTHacker/obsidian42-brat) in Obsidian
-2. Open BRAT settings and add a new plugin
-3. Enter the repository URL: `hay-kot/obsidian-dnd-ui-toolkit`
-4. If you have issues, try pinning to the latest release version
-
-## Your First Character Sheet
-
-Create a new note and add these components to get started:
+Wrap any Markdown pipe table in `rpg table.<id>`, mark the roll column with `*`, and add a `|= {{ roll }} =|` footer row to make it interactive right in Reading view:
 
 ````md
----
-level: 1
-proficiency_bonus: 2
----
-
-```rpg events
-items:
-  - name: Short Rest
-    value: short-rest
-  - name: Long Rest
-    value: long-rest
-```
-
-```rpg healthpoints
-state_key: my_character_hp
-health: 28
-hitdice:
-  dice: d8
-  value: 3
-```
-
-```rpg attributes
-abilities:
-  strength: 14
-  dexterity: 16
-  constitution: 13
-  intelligence: 12
-  wisdom: 10
-  charisma: 8
-
-proficiencies:
-  - dexterity
-  - intelligence
-```
-
-```rpg skills
-proficiencies:
-  - stealth
-  - investigation
-  - perception
-
-expertise:
-  - stealth
-```
-
-```rpg consumable
-items:
-  - label: "Level 1 Spells"
-    state_key: my_character_spells_1
-    uses: 3
-    reset_on: "long-rest"
-  - label: "Sneak Attack"
-    state_key: my_character_sneak_attack
-    uses: 1
-    reset_on: ["short-rest", "long-rest"]
+```rpg table.forest-encounters
+| d6* | Encounter |
+| --- | --- |
+| 1–2 | Fresh kobold tracks crossing the mud |
+| 3–4 | An overturned merchant cart under wet canvas |
+| 5   | Two scouts watching from the ridge |
+| 6   | A shrine stone warm to the touch |
+|= {{ roll }} =|
 ```
 ````
 
-::: tip New Unified Format
-All code blocks now use the `rpg <type>` format (e.g., `rpg attributes`, `rpg skills`). The old format (`ability`, `consumable`, etc.) still works for backward compatibility, but the new format is recommended for all new documents.
+Click the roll row to roll in place; results stay keyed per note and table name. Tables also support `{{ roll each }}` independent column rolls, `@paginate`, spans, and Mythic oracle cells—see [Tables, Lists & Figures](../components/tables-and-lists.md).
 
-See the [Migration Guide](../migration-guide.md) for more details.
-:::
+## 2. Rules, Tabs & `@[[…]]` References
 
-## What You Get
+Author canonical rules once inside `rpg rule.content` blocks, organize long pages with `rpg rule.tab` (consecutive tabs merge automatically into one tab bar), and pull rules or data anywhere with `@[[…]]`:
 
-This basic setup gives you:
+````md
+```rpg rule.content
+id: flanking
+name: Flanking
+---
+When you and an ally stand on opposite sides of a foe, melee attacks gain advantage.
+```
+````
 
-- **Ability Scores**: Interactive ability score display with saving throws
-- **Skills**: Automatically calculated skill modifiers
-- **Health Tracking**: Persistent HP tracking with hit dice
-- **Resource Management**: Spell slots and abilities that reset with rests
-- **Rest System**: Buttons to trigger rest events
+In another note, pull that rule inline or query an entire folder of compendium notes with automatic search and pagination:
 
-## Important Concepts
+```md
+`@[[Combat Rules]].h3(flanking)`
 
-### State Keys
+`@[[worldbuilding/spells/1st-circle/]].highlight().spell()`
+```
 
-Every component that tracks data needs a unique `state_key` across your vault. A good rule of
-thumb is to prefix whatever keys you have with your character's name
+See [Rules & `@[[…]]` References](../components/rules-and-references.md) and [Folder Calls](../components/folder-calls.md).
 
-- ❌ `level_1_spells`
-- ✅ `din_level_1_spells`
+## 3. Character Sheets (`rpg character.*`)
 
+With a TypeScript system folder mapped in **Settings › Systems & links** (such as `tales-of-the-valiant/config`), a character sheet note links directly to your vault's class, lineage, heritage, background, spell, and item notes. You can write a compact merged top block (`rpg character.sheet`) or separate blocks (`header`, `health`, `stats`, `senses`, `skills`, `rolls`, `proficiencies`, `features`, `spells`, `inventory`, `description`):
 
-### File Scope
+````md
+---
+token: 🌿
+token_image: "![[Kowyn token.webp]]"
+---
+```rpg character.sheet
+classes:
+  - name: "[[Druid]]"
+    level: 2
+lineage:
+  file: "[[Kobold]]"
+heritage:
+  file: "[[Twisted Minion ᴴ]]"
+background:
+  file: "[[Adherent]]"
+xp: 549
+luck: 1
+banner: "#ac8080"
+portrait: "[[Kowyn.webp]]"
+framed: true
+max_hp: 17
+current_hp: 17
+hit_dice:
+  d8: { max: 2, current: 2 }
+STR: 8
+DEX: 12
+CON: 14
+INT: 11
+WIS: 18
+CHA: 10
+```
 
-Events (like rest buttons) only affect components in the same file. This means each character sheet can have its own rest system without interfering with others.
+```rpg character.features
+choices:
+  Druid:
+    Proficiencies: ["[[Perception]]", "[[Survival]]"]
+```
+
+```rpg character.spells
+casters:
+  Druid:
+    cantrips: ["[[Create Bonfire]]", "[[Shape Water]]"]
+    prepared:
+      "1": ["[[Entangle]]", "[[Thunderwave]]"]
+```
+
+```rpg character.inventory
+items:
+  - name: "[[Quarterstaff]]"
+    slot: main_hand
+  - name: "[[Leather]]"
+    slot: armor
+  - name: "[[Shield]]"
+loadouts:
+  Staff & Shield: { main_hand: "[[Quarterstaff]]", shield: "[[Shield]]" }
+  Staff:          { main_hand: "[[Quarterstaff]]" }
+currency: { pp: 0, gp: 10, sp: 0, cp: 0 }
+```
+````
+
+Derived stats (AC, saves, skill modifiers, passive scores, spell slots, attack and damage rows) calculate automatically from your compendium notes and active toggles. Tap any skill or attack to roll, or flip to **Play** view on a phone. See [Character Sheet Overview](../character-sheet/overview.md).
+
+## 4. Session Logs (`rpg log`)
+
+Create a session note listing your party (`pcs`) and GM Screen (`gm`) in frontmatter, then open an `rpg log` block:
+
+````md
+---
+pcs:
+  - "[[Kowyn]]"
+  - "[[Talon Pallton]]"
+gm: "[[00. GM Screen]]"
+---
+
+```rpg log
+? [CF:5] Is the bridge still intact after the landslide?
+o: Fate Chart (likely) d100=22 -> Yes
+=> S01 The Broken Span
+
+Rain sheets off the slate cliffs as we reach the gorge.
+
+PC(Talon): Rope first. Nobody crosses alone.
+
+@(Talon) @[[Talon Pallton|Talon]].action("Search"): Inspecting the wet timbers
+d: d20+[[Investigation]]=16 vs DC 12 -> Success
+=> The east cable is frayed halfway through. [Talon/XP+25]
+```
+````
+
+In Reading mode:
+- Narrative prose and left/right dialogue bubbles read cleanly while dice, oracle rolls, and tags fold into the **Log** sidebar.
+- Press **A** (or tap **Actions** on mobile) to open the drawer of PC actions, spells, loadouts, party moves, and GM Screen cards.
+- Click **Update sheet** in the bookkeeping bar to review and write HP, spell slot, inventory, currency, and XP changes back to your character notes.
+
+See [Session Log (`rpg log`)](../session-log.md).
+
+## 5. Battle Maps & Overworld Hex Maps (`rpg map`)
+
+Draw a tactical square battle map from characters or from a map image (`Command: New battle map note`), or build a multi-scale overworld hex map with `grid: hex`:
+
+````md
+```rpg map
+grid: square
+title: Gorge Crossing
+size: 8x5
+legend:
+  ".": { terrain: stone }
+  "~": { terrain: torrent, difficult: true }
+  "^": { terrain: boulder, cover: half }
+tokens:
+  "[[Talon Pallton]]": B3
+  "[[Kobold, Elite]]": G2
+---
+. . ^ . ~ ~ . .
+. . . . ~ ~ . .
+. . . . . . . .
+. ^ . . ~ ~ . .
+. . . . ~ ~ . .
+```
+````
+
+Bind it to a fight in your session log with `[COMBAT: [[Gorge Crossing]]]` to get a live tactical pane and turn-by-turn replay beside your prose. See [Battle Maps](../maps/battle-maps.md) and [Overworld Hex Maps](../maps/hex-maps.md).
+
+## Where to Go Next
+
+- **Import your books:** [Import a PDF as a Compendium Book](../pdf-import.md)
+- **Balance & prep encounters:** [Encounter Catalog & Simulator](../encounter-catalog.md)
+- **Generate art & icons:** [Image Studio](../image-studio.md) and [Card Frames](../card-frames.md)
+- **Play with an LLM GM:** [`rpg` CLI](../rpg-cli.md), [An LLM as Game Master](../game-master.md), and [The GM Link](../gm-link.md)

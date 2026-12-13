@@ -196,11 +196,19 @@ event:
 | `even` `odd`       | roll parity                              |
 | `<=CF, odd`        | comma-joined clauses — **all** must hold |
 
-## Tracks
+## Tracks & Unified Resources
 
-A `resources:` entry declares a value the log moves with `[ABBR+n]` / `[ABBR-n]` / `[ABBR:n]`. A
-`track` (or `clock`) fills from 0 toward its `max`, and its pill reads `points/max`. Mythic's Thread
-Progress Track:
+A `resources:` entry declares a tracked value—on either a GM tool (`rpg feature.gm`) or a character feature (`rpg feature.details` / `rpg feature.choice`)—that the session log moves with `[ABBR+n]` / `[ABBR-n]` / `[ABBR=n]` / `[ABBR?]` (session scope) or `[Character/Resource-1]` (PC scope, feeding sheet bookkeeping):
+
+| Shape | Bounds & Semantics | Example |
+| --- | --- | --- |
+| `dial` | `min..max`, swings both ways | `Chaos Factor` (`1..9`, default `5`) |
+| `track` / `clock` | `0 → max`, fills upward | `Thread Progress` (`0/15`), `Reinforcements` (`0/6`) |
+| `charges` | `max → 0`, spent down with `recovery` | `Wild Shape` (`2`, `short rest`) |
+| `timer` | Countdown toward `0` | `Torch` (`3`) |
+| `thread` | Open / closed narrative thread | Story threads |
+
+Mythic's Thread Progress Track:
 
 ```yaml
 resources:
@@ -210,3 +218,54 @@ resources:
 - `[TP:0/15]` sets the value and gives the track its length for this log (10, 15 or 20 here).
 - With `phase`, a rise that carries the value into a new phase says `phaseText` on its pill
   (`6/15 · Flashpoint?`), and one that fills the track says `endText` (`15/15 · Conclusion`).
+
+## Composing Reusable Pieces & Multi-Card Fences (`cards:`)
+
+Beyond single-card `rpg feature.gm` blocks, a fence can declare reusable **pieces** (`resources:`, `generators:`, `steps:`)—or import them across notes via `@[[Note]]` / `@[[Note]]#id`—and expose multiple clickable **cards** (`cards:`), each with an `emits:` pipeline:
+
+````yaml
+```rpg feature.gm
+resources:
+  - "@[[Chaos Factor]]"
+generators:
+  - id: scene-check
+    name: Testing the Expected Scene
+    roll: d10
+    vs: CF
+    work: Alterations
+    interpret:
+      ">CF": Expected Scene
+      "<=CF, odd": "@[[Altered Scene]]"
+      "<=CF, even": "@[[Interrupt Scene]]"
+cards:
+  - name: Scene Check
+    stack: scene
+    emits:
+      - { oracle: 'Does "{{scene}}" happen as expected?' }
+      - "@scene-check"
+      - { scene: "S{{n}} {{title}}" }
+  - name: Keyed Scene
+    stack: scene
+    emits:
+      - { scene: "T{{thread}}-S{{n}} {{title}}" }
+```
+````
+
+- **Step terrain & population defaults:** Inside a generator's `steps:`, a choice step with `ask` and `choices` can provide a `terrain:` map (keyed by hex terrain such as `forest`, `mountain`, `swamp`) or `population:` map (`low`, `medium`, `high`). When played in a log with an active `[TRAVEL: [[Map]]]`, the card pre-selects the option matching the hex the party currently stands on.
+
+## Wiring Cards into a GM Screen Note
+
+A **GM Screen** note (for example `binder/00. GM Screen.md`) collects all the GM tools available to a session in its `gm-tools:` frontmatter list:
+
+```yaml
+---
+gm-tools:
+  - "[[Chaos Factor]]"
+  - "[[Fate Chart]]"
+  - "[[Scene Check]]"
+  - "[[Random Event]]"
+  - "[[Single Combat Contest]]"
+---
+```
+
+Point any session note (or `rpg draft` block) at that screen with `gm: "[[00. GM Screen]]"` to load every declared resource, generator, party downtime card (`party: true`), and GM card into the session drawer and `rpg gm cards`.

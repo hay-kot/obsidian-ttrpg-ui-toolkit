@@ -1,95 +1,63 @@
-# Inventory Block
+# Inventory & Loadouts
 
-The `rpg inventory` block allows you to track items, equipment, currency, and encumbrance in your character sheets.
+`rpg character.inventory` tracks a character's carried gear, worn armor, nested containers, named hand loadouts, currency, and carrying encumbrance. Each item links to its compendium note (`[[Quarterstaff]]`, `[[Chain Mail]]`, `[[Kowyn's Bag]]`), pulling weight, cost, armor class, weapon damage, properties, and weapon options automatically.
 
-## Basic Example
+## Example (`rpg character.inventory`)
 
-~~~markdown
-```rpg inventory
-state_key: ranger-inventory
+````md
+```rpg character.inventory
+items:
+  - name: "[[Quarterstaff]]"
+    notes: SC Focus
+    slot: main_hand
+  - name: "[[Leather]]"
+    slot: armor
+  - name: "[[Shield]]"
+  - name: "[[Druidic Focus]]"
+    notes: Totem
+    slot: off_hand
+  - name: "[[Arrows]]"
+    qty: 20
+  - name: "[[Pouch]]"
+    contents:
+      - "[[Incense (one block) ᴺ]]"
+      - name: "[[Healing Potion]]"
+        qty: 2
+loadouts:
+  Staff & Shield: { main_hand: "[[Quarterstaff]]", shield: "[[Shield]]" }
+  Staff & Totem:  { main_hand: "[[Quarterstaff]]", off_hand: "[[Druidic Focus]]" }
+  Staff:          { main_hand: "[[Quarterstaff]]" }
 currency:
-  gold: 50
-  silver: 120
-  copper: 30
-sections:
-  - name: "Equipped"
-    items:
-      - name: "Longbow +1"
-        weight: 2
-        quantity: 1
-        tags: [weapon, magical]
-        description: "+1 to attack and damage rolls"
-      - name: "Studded Leather Armor"
-        weight: 13
-        quantity: 1
-        tags: [armor]
-  - name: "Backpack"
-    items:
-      - name: "Rope (50 ft)"
-        weight: 10
-        quantity: 1
-      - name: "Rations"
-        weight: 1
-        quantity: 5
-        consumable: true
-encumbrance:
-  capacity: "{{multiply strength 15}}"
+  pp: 0
+  gp: 10
+  sp: 5
+  cp: 0
 ```
-~~~
+````
 
-## YAML Structure
+## Key Capabilities
 
-### Top-level fields
+### Equipment Slots & Automatic Calculations
 
-- `state_key` (optional): Unique identifier for persisting UI state
-- `currency`: Object containing currency amounts
-- `sections`: Array of item sections
-- `encumbrance`: Encumbrance calculation settings
+- **`slot: armor`** — Feeds your character's AC calculation (light, medium with DEX cap, or heavy armor, plus properties like `[[Noisy]]` applying Stealth disadvantage).
+- **`slot: main_hand` / `off_hand` / `shield`** — Determines what is currently held in hand.
+- **Versatile & Two-Weapon rules:** Holding a versatile weapon (`1d6` / `1d8`) with the off-hand empty automatically upgrades its attack row in `character.rolls` and the session-log hotbar to its two-handed die. Holding two light melee weapons surfaces the off-hand bonus attack.
+- **Spellcasting focuses & components:** Holding a shield, weapon, or spellcasting focus (`notes: SC Focus` or a focus item in `off_hand`) feeds the session log's spell-component check (V, S, M in hand).
 
-### Currency
+### Named Loadouts (`loadouts:`)
 
-The `currency` object can include:
-- `platinum`: Platinum pieces (1 PP = 1000 CP)
-- `gold`: Gold pieces (1 GP = 100 CP)
-- `electrum`: Electrum pieces (1 EP = 50 CP)
-- `silver`: Silver pieces (1 SP = 10 CP)
-- `copper`: Copper pieces
+`loadouts:` defines named hand configurations (`Staff & Shield`, `Staff & Totem`, `Staff`). Switching loadouts—either on the character sheet or via the **Gear** button in the [Session Log](../session-log.md) HUD—updates `main_hand` / `off_hand` / `shield`, recalculates AC (when equipping or stowing a shield), and updates weapon dice and available spellcasting hands immediately.
 
-### Sections
+### Containers & Extradimensional Storage
 
-Each section represents a category of items (e.g., "Equipped", "Backpack", "Magic Items"):
+- Any item with `contents:` renders as a collapsible container holding nested items, keeping your main pack uncluttered.
+- Linking a custom `rpg item.container` note (such as a Bag of Holding with fixed external weight or internal capacity) applies that container's weight rules automatically so extradimensional contents don't inflate carried encumbrance.
 
-- `name`: Section heading
-- `items`: Array of item objects
+### Session Log Integration
 
-### Items
+- **Ammunition:** Ranged attacks in `rpg log` track ammunition from your inventory and offer recovery after combat.
+- **Loot & Wealth tags:** `[Inv:[[Healing Potion]]+1]`, `[Inv:Kowyn/Pouch/[[Ruby]]+1]`, and `[Wealth:gp+25]` in a session log route items into specific characters or containers and update `currency:` when you click **Update sheet**.
 
-Each item has:
-- `name`: Item name (required)
-- `weight`: Weight in pounds (optional)
-- `quantity`: Number of items (optional, defaults to 1)
-- `tags`: Array of string tags (optional)
-- `description`: Item description (optional)
-- `consumable`: Boolean indicating if item is consumable (optional)
+## Standalone `rpg inventory` Block
 
-### Encumbrance
-
-The `encumbrance` object defines carrying capacity:
-- `capacity`: Template string for calculating max weight (e.g., <code v-pre>"{{multiply strength 15}}"</code>)
-
-The capacity template has access to all frontmatter fields and ability scores.
-
-## Display Features
-
-- **Currency Display**: Shows all non-zero currency amounts with labels
-- **Encumbrance Bar**: Visual progress bar showing current/max carrying capacity
-- **Item Sections**: Collapsible sections organizing items by category
-- **Item Details**: Each item shows name, quantity (if > 1), weight, description, and tags
-
-## Phase 2 Limitations
-
-In Phase 2, the inventory block is **read-only**. Future phases will add:
-- Inline editing (add/remove items, adjust quantities)
-- Consumable item tracking with use buttons
-- Integration with event system for automatic resets
-- Write-back to code block YAML via `vault.process()`
+Outside of a mapped `character` entity, a standalone `rpg inventory` block accepts a flat `items:` list (`name`, `qty`, `weight`, `notes`) and optional `currency:` (`pp`, `gp`, `ep`, `sp`, `cp`) for quick NPC, stash, or party-wagon inventories.

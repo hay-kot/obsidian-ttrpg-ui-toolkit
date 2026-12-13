@@ -1,6 +1,8 @@
 # Initiative Tracker
 
-The `initiative` component allows you to track combat encounters by managing initiative order, AC, and optionally HP for each combatant. The tracker automatically sorts combatants by their initiative rolls, and provides controls to move through the combat order.
+The `rpg initiative` block (also supported as a bare ```` ```initiative ```` fence for backward compatibility) provides a standalone combat turn, AC, HP, and per-round consumable tracker inside any note.
+
+> **Playing in a Session Log?** Inside an [`rpg log`](../session-log.md) block, `[COMBAT]` (and `[COMBAT: [[Map]]]`) handles initiative, action economy, conditions, battle-map positioning, and XP automatically without needing a separate `rpg initiative` block. Use `rpg initiative` when running a live table encounter from scratch notes outside a Lonelog journal.
 
 ## Features
 
@@ -17,7 +19,7 @@ The `initiative` component allows you to track combat encounters by managing ini
 For single creatures or grouped creatures that share a single HP pool:
 
 ````yaml
-```initiative
+```rpg initiative
 state_key: forest_encounter
 items:
   - name: Thordak (Fighter)
