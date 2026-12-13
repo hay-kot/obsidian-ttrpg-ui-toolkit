@@ -155,7 +155,7 @@ export function collectLists(features: GMFeature[]): Record<string, ListDecl> {
  *  or null when `ref` isn't one. Used by the generator ramification, which
  *  chains e.g. an Event Focus `NPC` result to `[Characters@]`. */
 export function consultName(ref: string): string | null {
-  const m = ref.match(/^\[([^\]?@]+)\s*[?@]\]$/);
+  const m = ref.match(/^\[([^\]?@]+)\s*(?:\?|@!?)\]$/);
   return m ? m[1].trim() : null;
 }
 
@@ -196,6 +196,8 @@ export interface ResolvedListOp {
   slot?: number;
   /** The ordered roll values, echoed for the pill's die badges. */
   rolls?: number[];
+  /** True when the draw also discards the drawn entry (`[Name@! …]`). */
+  discard?: boolean;
   /** The list's live entries AT THIS POINT plus its declaration — lets the pill
    *  open the printed sheet showing exactly which rolls land where. */
   sheet?: { decl: ListDecl; entries: string[] };
@@ -247,6 +249,7 @@ export function resolveListOps(
       let options: string[] | undefined;
       let dice: { section: number | null; row: number } | undefined;
       let slot: number | undefined;
+      let sheetEntries: string[] | undefined;
       if (tag.op === "add" && tag.entry) {
         // DUPLICATES ARE MEANINGFUL: the sheet has one slot per row, so writing a
         // name twice gives it two slots and twice the chance of being drawn.
@@ -266,6 +269,8 @@ export function resolveListOps(
         //  2. `@ d4=3 d10=7`    rolled — section+row address a slot on the sheet
         //                       (a slot past the last entry is void → default);
         //  3. `@`               unrolled — show the first live entry.
+        // With `@!` (`tag.discard`), a rolled/picked live entry is also removed.
+        sheetEntries = [...live];
         options = live.length > 0 ? [...live] : [decl.default];
         dice = consultDice(decl, live.length);
         if (tag.rolled && tag.entry) {
@@ -276,12 +281,17 @@ export function resolveListOps(
         } else {
           resolvedEntry = consultEntry(decl, live);
         }
+        if (tag.discard && (tag.rolled || tag.rolls?.length) && resolvedEntry) {
+          const at = live.indexOf(resolvedEntry);
+          if (at >= 0) live.splice(at, 1);
+        }
       }
       const resolved: ResolvedListOp = {
         name: decl.name,
         op: tag.op,
-        // Snapshot the list as it stands after this op, for the sheet modal.
-        sheet: { decl, entries: [...live] },
+        // Snapshot the list as it stood for a roll (so the sheet modal matches the
+        // slot rolled against), or after an add/remove/inspect.
+        sheet: { decl, entries: sheetEntries ?? [...live] },
         entry: resolvedEntry,
         count: live.length,
         ...(tag.op === "roll" || tag.op === "inspect"
@@ -291,6 +301,7 @@ export function resolveListOps(
               dice,
               slot,
               rolls: tag.rolls,
+              ...(tag.discard ? { discard: true } : {}),
             }
           : {}),
       };

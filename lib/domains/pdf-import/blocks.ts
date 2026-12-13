@@ -527,19 +527,27 @@ export function rollRange(cell: string | undefined): [number, number] | null {
   return [lo, hit[2] ? num(hit[2]) : lo];
 }
 
-/** The number an open-ended row starts from (`26+`), else null. */
+/** The number an open-ended row starts from (`26+`, `30 or higher`), else null. */
 export function openEnd(cell: string | undefined): number | null {
-  const hit = (cell ?? "").trim().match(/^(\d{1,4})\s*\+$/);
+  const hit = (cell ?? "").trim().match(/^(\d{1,4})\s*(?:\+|or (?:higher|more))$/i);
   return hit ? Number(hit[1]) : null;
 }
 
+const NON_ROLL_HEADER =
+  /^(?:cr|challenge(?: rating)?|(?:character |class |spell )?level|dc|difficulty class|(?:attack roll or )?check(?: total| result)?|attack roll.*total|ac|armor class|ability score|score)$/i;
+
 /**
- * True when a table is looked up, not rolled: its numbers run from 1 with no gap to a last row that
- * is open-ended (`1–5` … `21–25`, `26+`), as a table of an ability check's results is. No die fits it.
+ * True when a table is looked up, not rolled: its header names a non-die quantity (`CR`, `DC`,
+ * `Check Total`, `Level`), or its numbers run to an open-ended last row (`1–5` … `21–25`, `26+`,
+ * or `5 or lower` … `30 or higher`), as a table of an ability check's results is. No die fits it.
  */
 export function isLookup(rows: string[][]): boolean {
-  const body = (rollRange(rows[0]?.[0]) ? rows : rows.slice(1)).filter((r) => r[0]?.trim());
+  const headed = !rollRange(rows[0]?.[0]);
+  if (headed && NON_ROLL_HEADER.test((rows[0]?.[0] ?? "").replace(/\*$/, "").trim())) return true;
+  const body = (headed ? rows.slice(1) : rows).filter((r) => r[0]?.trim());
   if (body.length < 2) return false;
+  const lowStart = body[0][0].trim().match(/^(\d{1,4})\s+or\s+(?:lower|less)$/i);
+  if (lowStart && openEnd(body[body.length - 1][0]) !== null) return true;
   let next = 1;
   for (const row of body.slice(0, -1)) {
     const r = rollRange(row[0]);

@@ -221,3 +221,371 @@
   color: light-dark(#a8690a, #e9b354);
   font-weight: 700;
 }
+
+/* ── Tarot / Deck of Many Things Spreads ── */
+
+.lonelog-tarot-spread-cell {
+  padding: 0.35rem 0.4rem 0.55rem;
+}
+
+.lonelog-tarot-spread {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.55rem 0.65rem;
+  border-radius: 6px;
+  border: 1px solid light-dark(rgba(162, 122, 54, 0.3), rgba(214, 174, 88, 0.25));
+  background: light-dark(
+    linear-gradient(180deg, rgba(247, 241, 229, 0.7), rgba(238, 229, 212, 0.45)),
+    linear-gradient(180deg, rgba(28, 22, 38, 0.72), rgba(18, 14, 26, 0.55))
+  );
+}
+
+.lonelog-tarot-toolbar {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.lonelog-tarot-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.22rem;
+  min-width: 0;
+}
+
+.lonelog-tarot-role {
+  font-size: 0.62rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  text-align: center;
+  line-height: 1.15;
+  max-width: 7.5rem;
+}
+
+.lonelog-tarot-card {
+  --tarot-w: 5.4rem;
+  --tarot-h: 8.8rem;
+  position: relative;
+  display: flex;
+  width: var(--tarot-w);
+  height: var(--tarot-h);
+  padding: 0;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1.5px solid light-dark(#9e7832, #d4ac54);
+  background: light-dark(#241934, #171024);
+  box-shadow:
+    0 2px 7px rgba(0, 0, 0, 0.28),
+    inset 0 0 0 1px rgba(212, 172, 84, 0.28);
+  transition:
+    transform 0.18s ease,
+    box-shadow 0.18s ease,
+    border-color 0.18s ease;
+}
+
+.lonelog-tarot-slot.is-compact .lonelog-tarot-card {
+  --tarot-w: 4.35rem;
+  --tarot-h: 7.1rem;
+}
+
+.lonelog-tarot-card.is-interactive {
+  cursor: pointer;
+}
+
+.lonelog-tarot-card.is-interactive:hover {
+  transform: translateY(-2px);
+  border-color: light-dark(#bd8e38, #f0c96b);
+  box-shadow:
+    0 5px 12px rgba(0, 0, 0, 0.36),
+    inset 0 0 0 1px rgba(240, 201, 107, 0.45);
+}
+
+.lonelog-tarot-art-wrap {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.28s ease;
+}
+
+/* Reversed cards rotate 180° upside-down. */
+.lonelog-tarot-slot.is-reversed:not(.is-sideways) .lonelog-tarot-art-wrap {
+  transform: rotate(180deg);
+}
+
+/* Sideways crossed cards (Appendix C): top-left (-90°) when upright, top-right (+90°) when reversed. */
+.lonelog-tarot-slot.is-sideways .lonelog-tarot-card {
+  transform: rotate(-90deg);
+}
+
+.lonelog-tarot-slot.is-sideways.is-reversed .lonelog-tarot-card {
+  transform: rotate(90deg);
+}
+
+.lonelog-tarot-slot.is-sideways .lonelog-tarot-card.is-interactive:hover {
+  transform: rotate(-90deg) scale(1.04);
+}
+
+.lonelog-tarot-slot.is-sideways.is-reversed .lonelog-tarot-card.is-interactive:hover {
+  transform: rotate(90deg) scale(1.04);
+}
+
+.lonelog-tarot-art {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.lonelog-tarot-back {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  width: 100%;
+  height: 100%;
+  background:
+    radial-gradient(circle at 50% 45%, rgba(212, 172, 84, 0.22), transparent 68%),
+    repeating-linear-gradient(45deg, rgba(212, 172, 84, 0.06) 0 4px, transparent 4px 8px),
+    linear-gradient(160deg, #2b1d3d, #160f24);
+  color: #e3be6c;
+}
+
+.lonelog-tarot-back-ring {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 999px;
+  border: 1px solid rgba(227, 190, 108, 0.45);
+}
+
+.lonelog-tarot-back-hint {
+  font-size: 0.6rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.85;
+}
+
+.lonelog-tarot-fallback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  padding: 0.35rem;
+  text-align: center;
+  color: #ecd295;
+}
+
+.lonelog-tarot-fallback-name {
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.lonelog-tarot-caption {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-wrap: wrap;
+  justify-content: center;
+  font-size: 0.68rem;
+  line-height: 1.2;
+}
+
+.lonelog-tarot-name {
+  font-weight: 700;
+  color: var(--text-normal);
+}
+
+.lonelog-tarot-orient {
+  font-size: 0.58rem;
+  font-weight: 700;
+  padding: 0.05rem 0.28rem;
+  border-radius: 3px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.lonelog-tarot-orient.is-up {
+  color: light-dark(#24643b, #7fd49e);
+  background: light-dark(rgba(36, 100, 59, 0.12), rgba(127, 212, 158, 0.14));
+}
+
+.lonelog-tarot-orient.is-rev {
+  color: light-dark(#8b2c2c, #f09292);
+  background: light-dark(rgba(139, 44, 44, 0.12), rgba(240, 146, 146, 0.16));
+}
+
+/* Single card + side reading */
+.lonelog-tarot-single {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  flex-wrap: wrap;
+}
+
+.lonelog-tarot-reading {
+  flex: 1 1 11rem;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.lonelog-tarot-signifier {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.lonelog-tarot-sig-badge {
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 0.1rem 0.38rem;
+  border-radius: 4px;
+  color: light-dark(#6b4c14, #efd089);
+  background: light-dark(rgba(180, 134, 46, 0.16), rgba(214, 174, 88, 0.18));
+}
+
+.lonelog-tarot-pos-text {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.lonelog-tarot-meaning {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.42;
+  color: var(--text-normal);
+}
+
+/* Horizontal row (2-card Journey pair, 3-card Past/Present/Future, hands, dungeon) */
+.lonelog-tarot-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 0.65rem;
+}
+
+/* Five-Card Cross (3×3) */
+.lonelog-tarot-cross5 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(4.5rem, auto));
+  grid-template-areas:
+    ". top ."
+    "left center right"
+    ". bottom .";
+  justify-content: center;
+  align-items: center;
+  gap: 0.45rem 0.65rem;
+}
+
+.lonelog-tarot-area-top {
+  grid-area: top;
+}
+.lonelog-tarot-area-left {
+  grid-area: left;
+}
+.lonelog-tarot-area-center {
+  grid-area: center;
+}
+.lonelog-tarot-area-right {
+  grid-area: right;
+}
+.lonelog-tarot-area-bottom {
+  grid-area: bottom;
+}
+
+/* Nine-Card Adventure Spread (5 columns × 3 rows, with crossed start & goal stations) */
+.lonelog-tarot-cross9 {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(4.4rem, auto));
+  grid-template-areas:
+    ". . . ch1 ."
+    "start journey entrance ch2 goal"
+    ". . . ch3 .";
+  justify-content: center;
+  align-items: center;
+  gap: 0.45rem 0.55rem;
+  overflow-x: auto;
+}
+
+.lonelog-tarot-c9-start {
+  grid-area: start;
+}
+.lonelog-tarot-c9-journey {
+  grid-area: journey;
+}
+.lonelog-tarot-c9-entrance {
+  grid-area: entrance;
+}
+.lonelog-tarot-c9-ch1 {
+  grid-area: ch1;
+}
+.lonelog-tarot-c9-ch2 {
+  grid-area: ch2;
+}
+.lonelog-tarot-c9-ch3 {
+  grid-area: ch3;
+}
+.lonelog-tarot-c9-goal {
+  grid-area: goal;
+}
+
+.lonelog-tarot-crossed-station {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0 0.7rem;
+}
+
+.lonelog-tarot-crossed-pair {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 7.1rem;
+  min-height: 7.4rem;
+}
+
+.lonelog-tarot-across-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.lonelog-tarot-across-overlay .lonelog-tarot-card {
+  pointer-events: auto;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+}
+
+.lonelog-tarot-crossed-names {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  font-size: 0.64rem;
+  font-weight: 600;
+  color: var(--text-normal);
+  text-align: center;
+}
+
+.lonelog-tarot-cross-sep {
+  color: var(--text-muted);
+}

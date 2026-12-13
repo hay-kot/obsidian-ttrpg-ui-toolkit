@@ -14,6 +14,7 @@
 import * as React from "react";
 import { Lucide } from "lib/ui/primitives/Lucide";
 import { ActorPill } from "./action-call";
+import { CardSpreadRow } from "./card-spread-view";
 import { InlineMarkdown } from "./inline-markdown";
 import { ChoiceOnlyView, ChoiceSelect, DieChip, FormulaView, WordPicker, type DieEditContext } from "./formula";
 import {
@@ -146,17 +147,24 @@ function TagStrip({ tags, edit }: { tags: SidebarPill[]; edit?: SidebarEditConte
              is all three. */
           <span key={i} className={`lonelog-tag kind-${tag.kind}`}>
             {nameNode}
+            {tag.listCount != null && <span className="lonelog-tag-count">{tag.listCount}</span>}
 
             {tag.dice && tag.dice.length > 0 && (
               <span className="lonelog-tag-dice">
                 {tag.dice.map((d, j) => {
+                  const opSigil = tag.token && /@!/.test(tag.token) ? "@!" : "@";
                   // Editing a roll rewrites the whole token, so every value is
                   // sent together — the others keep what they had.
                   const write = (raw: string) => {
                     const next = tag.dice!.map((o, k) => (k === j ? (raw === "" ? undefined : Number(raw)) : o.value));
                     // Positional: the log records WHAT was rolled, never which die.
                     const spec = tag.dice!.map((_o, k) => `r${k + 1}=${next[k] ?? ""}`).join(" ");
-                    edit!.onTokenChange!(tag.source!, tag.token!, `[${tag.name}@ ${spec}]`, tag.sourceNth ?? 0);
+                    edit!.onTokenChange!(
+                      tag.source!,
+                      tag.token!,
+                      `[${tag.name}${opSigil} ${spec}]`,
+                      tag.sourceNth ?? 0
+                    );
                   };
                   const editable = tag.source && tag.token && edit?.onTokenChange;
                   const shown = d.value != null ? String(d.value) : "";
@@ -188,9 +196,15 @@ function TagStrip({ tags, edit }: { tags: SidebarPill[]; edit?: SidebarEditConte
                   // that sizes to the selection, not a boxed <select>.
                   <ChoiceSelect
                     choice={{ options: tag.options!, selected: tag.value ?? "", raw: tag.token! }}
-                    onPick={(picked) =>
-                      edit!.onTokenChange!(tag.source!, tag.token!, `[${tag.name}@ ${picked}]`, tag.sourceNth ?? 0)
-                    }
+                    onPick={(picked) => {
+                      const opSigil = tag.token && /@!/.test(tag.token) ? "@!" : "@";
+                      edit!.onTokenChange!(
+                        tag.source!,
+                        tag.token!,
+                        `[${tag.name}${opSigil} ${picked}]`,
+                        tag.sourceNth ?? 0
+                      );
+                    }}
                   />
                 ) : (
                   tag.value && <span className="lonelog-tag-val">{tag.value}</span>
@@ -608,7 +622,7 @@ export interface SidebarEntryProps {
  */
 /** What a tap inside an entry is meant for when it is not the entry itself. */
 const ENTRY_CONTROLS =
-  ".lonelog-roll-chip, .lonelog-roll-full, .lonelog-row-detail.is-child, button, select, input, textarea, a, [role='button']";
+  ".lonelog-roll-chip, .lonelog-roll-full, .lonelog-row-detail.is-child, .lonelog-tarot-card, button, select, input, textarea, a, [role='button']";
 
 export function SidebarEntry({
   item,
@@ -688,6 +702,7 @@ export function SidebarEntry({
               </td>
             </tr>
           )}
+          <CardSpreadRow item={item} sourcePath={sourcePath} edit={edit} />
           {item.rows.map((row, ri) =>
             isPillsOnly(row) || isEmptyRow(row) || (row.joined && item.rows[ri - 1]?.detail) ? null : row.detail ? (
               <tr key={ri}>

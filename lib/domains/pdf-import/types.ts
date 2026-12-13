@@ -133,7 +133,14 @@ export type Block =
       /** What a person should check in it, written into the block as review lines. */
       reviews?: BlockReview[];
     }
-  | { type: "side"; title?: string; blocks: Block[]; page: number; reviews?: BlockReview[] }
+  | {
+      type: "side";
+      title?: string;
+      preset?: "rules" | "quote" | "note";
+      blocks: Block[];
+      page: number;
+      reviews?: BlockReview[];
+    }
   | { type: "image"; file: string; page: number; wide: boolean; pxW: number; pxH: number };
 
 /** A heading and what is under it. The root of a chapter has level 0. */

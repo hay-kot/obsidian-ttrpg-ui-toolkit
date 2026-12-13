@@ -205,10 +205,10 @@ export function placer(system: string, book: string, marker = ""): Placer {
       case "background":
         return `${world}/traits/backgrounds/${name}`;
       case "talent": {
-        // "Magic Talent: Teleporting Harrier" names its kind; else the heading above it does ("Martial Talents").
-        const own = title.match(/^(magic|martial|technical)\s+talent\s*:\s*(.+)$/i);
-        const group = own?.[1] ?? [...trail].reverse().find((t) => /talents$/i.test(t)) ?? "";
-        const folder = slug(group.replace(/\s*talents$/i, ""));
+        // "Magic Talent: Teleporting Harrier" or "Feat: Cartomancer" names its kind; else the heading above it does ("Martial Talents", "Origin Feats").
+        const own = title.match(/^(?:(magic|martial|technical)\s+talent|feat)\s*:\s*(.+)$/i);
+        const group = own?.[1] ?? [...trail].reverse().find((t) => /(?:talents|feats)$/i.test(t)) ?? "";
+        const folder = slug(group.replace(/\s*(?:talents|feats)$/i, ""));
         const talentName = own ? `${fileName(own[2])}${mark}` : name;
         return `${world}/traits/talents/${folder ? `${folder}/` : ""}${talentName}`;
       }
