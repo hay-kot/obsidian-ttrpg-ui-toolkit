@@ -114,6 +114,8 @@ export function foldInitiative(segments: ProseSegment[]): Map<number, Initiative
   let round = 0;
   let inCombat = false;
   let lastTurn = -1;
+  let lastValue: number | undefined;
+  let joinedThisRound = new Set<string>();
   // A round marker opened a creature's round this turn: actions inside it take no turn.
   let marked = false;
 
@@ -121,15 +123,21 @@ export function foldInitiative(segments: ProseSegment[]): Map<number, Initiative
     if (seg.type === "combat-start") {
       inCombat = true;
       lastTurn = -1;
+      lastValue = undefined;
+      joinedThisRound = new Set<string>();
     } else if (seg.type === "combat-end") {
       inCombat = false;
       order = [];
       round = 0;
+      lastValue = undefined;
+      joinedThisRound = new Set<string>();
     } else if (seg.type === "round") {
       // A round is combat, whether or not a `[COMBAT]` opened it.
       inCombat = true;
       round = seg.round;
       lastTurn = -1;
+      lastValue = undefined;
+      joinedThisRound = new Set<string>();
       marked = false;
     }
     if (seg.type === "turn") marked = true;
@@ -146,8 +154,20 @@ export function foldInitiative(segments: ProseSegment[]): Map<number, Initiative
           order.map((e) => ({ name: combatantKey(e.name) }))
         );
         if (turn >= 0) {
-          if (turn < lastTurn) outOfTurn = true;
-          lastTurn = Math.max(lastTurn, turn);
+          const entry = order[turn];
+          const entryKey = combatantKey(entry.name);
+          const isMidRoundJoiner = joinedThisRound.has(entryKey);
+          if (!isMidRoundJoiner) {
+            if (entry.value != null && lastValue != null) {
+              // Tied initiative counts (`14` and `14`) may act in either order without warning.
+              if (entry.value > lastValue) outOfTurn = true;
+              lastValue = Math.min(lastValue, entry.value);
+            } else {
+              if (turn < lastTurn) outOfTurn = true;
+              if (entry.value != null) lastValue = entry.value;
+            }
+            lastTurn = Math.max(lastTurn, turn);
+          }
         }
       }
     }
@@ -155,7 +175,12 @@ export function foldInitiative(segments: ProseSegment[]): Map<number, Initiative
     const inits = segmentTags(seg).filter(isInit);
     // Registering the order does not start the fight: an `[Init:]` written
     // before `[COMBAT]` sets who goes when, and the turns count from there.
-    for (const tag of inits) order = applyInitiative(order, tag);
+    for (const tag of inits) {
+      if (tag.op === "add" && inCombat && (round > 0 || lastTurn >= 0)) {
+        for (const e of tag.entries) joinedThisRound.add(combatantKey(e.name));
+      }
+      order = applyInitiative(order, tag);
+    }
 
     out.set(seg.sourceIndex, {
       order,

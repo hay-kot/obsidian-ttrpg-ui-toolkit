@@ -911,3 +911,42 @@ describe("termRolledValue", () => {
     expect(termRolledValue(term("d8= ->"), [""])).toBeUndefined();
   });
 });
+
+describe("inferred DC from label parens and bare numeric vs thresholds", () => {
+  it("extracts trailing (DC N) or (DC N; note) from check labels when vs is omitted", () => {
+    const f = parseFormula("Jacqui: Persuasion to get Bram to talk (DC 15) | d20+2=20")!;
+    expect(f.label).toBe("Jacqui: Persuasion to get Bram to talk");
+    expect(f.check).toMatchObject({
+      kind: "contest",
+      winner: "left",
+      right: { kind: "threshold", label: "DC", value: 15, inferred: true },
+    });
+
+    const fWithNote = parseFormula("Kowyn · Survival (DC 13; advantage) | 2d20kh1+4=[3,18]=22")!;
+    expect(fWithNote.label).toBe("Kowyn · Survival (advantage)");
+    expect(fWithNote.check).toMatchObject({
+      kind: "contest",
+      winner: "left",
+      right: { kind: "threshold", label: "DC", value: 13, inferred: true },
+    });
+  });
+
+  it("upgrades bare vs N on attacks to AC N with Hit/Miss and on checks to DC N", () => {
+    const hit = parseFormula("Attack | d20+6=24 vs 15 -> Success")!;
+    expect(hit.result).toBe("Hit");
+    expect(hit.check).toMatchObject({
+      kind: "contest",
+      right: { kind: "threshold", label: "AC", value: 15, inferred: true },
+    });
+
+    const miss = parseFormula("Spell attack | 1d20+6=7 vs 12 -> Failure")!;
+    expect(miss.result).toBe("Miss");
+
+    const save = parseFormula("Stenar A · CON save | d20+2=8 vs 14 -> Failure")!;
+    expect(save.result).toBe("Failure");
+    expect(save.check).toMatchObject({
+      kind: "contest",
+      right: { kind: "threshold", label: "DC", value: 14, inferred: true },
+    });
+  });
+});

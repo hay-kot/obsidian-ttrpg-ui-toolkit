@@ -7,6 +7,7 @@ import { resolveListOps } from "lib/domains/lonelog/list-ops";
 import {
   assembleProse,
   buildSidebarItems,
+  coalescePills,
   withActorRefs,
   withActorPages,
   withCombatantRolls,
@@ -1006,17 +1007,72 @@ describe("mergeSidebarItems", () => {
       ["Lilith · SP", "−14"],
       ["Lilith · GP", "−1"],
     ]);
-    expect(items[1].rows.flatMap((r) => r.pills).map((p) => [p.name, p.value])).toEqual([["Kowyn · Wild Shape", "−1"]]);
-    // 2) End-of-scene Threads stays before S02 rather than hoisting onto S02.
-    expect(items[2].rows.flatMap((r) => r.pills).map((p) => p.name)).toEqual(["Threads"]);
-    expect(items[3].kind).toBe("oracle");
-    expect(items[3].rows.flatMap((r) => r.pills).map((p) => [p.name, p.value])).toEqual([["Chaos Factor", "5 → 4"]]);
+    // 2) End-of-scene Threads folds into the footer of Kowyn's card in S01 rather than hoisting onto S02.
+    expect(items[1].rows.flatMap((r) => r.pills).map((p) => [p.name, p.value])).toEqual([
+      ["Kowyn · Wild Shape", "−1"],
+      ["Threads", "+Give Egil's message (1)"],
+    ]);
+    expect(items[2].kind).toBe("oracle");
+    expect(items[2].rows.flatMap((r) => r.pills).map((p) => [p.name, p.value])).toEqual([["Chaos Factor", "5 → 4"]]);
     // 3) 3 numbered gemstone rolls + summary outcome collapse into 1 haul card, and pure prose `=> He paused...` is omitted.
-    expect(items).toHaveLength(5);
-    expect(items[4].kind).toBe("roll");
-    expect(items[4].rows.map((r) => r.content)).toEqual([
+    expect(items).toHaveLength(4);
+    expect(items[3].kind).toBe("roll");
+    expect(items[3].rows.map((r) => r.content)).toEqual([
       "Common Gemstones table ×3 | 1d10=10; 1d10=9; 1d10=7",
       "Harold named three gemstones out of his palm.",
     ]);
+  });
+
+  it("sums relative TIME advances, omits clamped no-op [CF-1], batches 2+ result rolls, joins prompts with oracles, and omits zero-mechanic @ cards", () => {
+    const body = [
+      "S01 Inn",
+      "@(Kowyn) Slips into the bag without a word",
+      "=> Only the open bag lay by Lilith's feet.",
+      "@(Party) Rest at the inn",
+      "=> Bread and stew. [Time: +1h]",
+      "=> Slept past noon. [Time: +4h]",
+      "N(Wenna): Morning.",
+      "[CF=1]",
+      "N(Wenna): Safe travels.",
+      "=> [CF-1]",
+      "@(Party) Ask Harold if they can speak with Bram",
+      "? Is Bram fit to talk?",
+      "o: Fate Chart (Likely) d100=24 -> Yes",
+      "=> Harold eased a little.",
+      "N(Harold): Offering. Nell, the box.",
+      "d: Common art object 1 (Common Art Objects) | 1d10=8 -> Carnelian earrings",
+      "d: Common art object 2 (Common Art Objects) | 1d10=3 -> Embroidered silk scarf",
+      "=> A pair of earrings and a scarf.",
+      '@(Talon) @[[Talon Pallton|Talon]].action("Longbow") → Kobold, Tinkerer',
+      "d: Attack | d20+6=14 vs AC 12 -> Hit",
+      "=> The arrow struck true. [F:Fat Kobold, A|-marked] [F:Kobold, Tinkerer|+marked]",
+    ].join("\n");
+    const entries = parseLonelog(body);
+    const dialDecl = { CF: { key: "CF", name: "Chaos Factor", default: 5, min: 1, max: 9 } };
+    const items = buildSidebarItems(groupIntoProse(entries), resolveDialOps(entries, dialDecl), undefined, { CF: 5 });
+
+    // Zero-mechanic `@(Kowyn) Slips...` and clamped no-op `=> [CF-1]` are omitted!
+    expect(items).toHaveLength(5);
+    // 1) Rest at the inn coalesces +1h + +4h -> +5h
+    expect(coalescePills(items[0].rows.flatMap((r) => r.pills))).toEqual([
+      { name: "Time", value: "+5h", kind: "time" },
+    ]);
+    // 2) Explicit `[CF=1]` stays while clamped `[CF-1]` disappears
+    expect(items[1].rows.flatMap((r) => r.pills).map((p) => [p.name, p.value])).toEqual([["Chaos Factor", "1"]]);
+    // 3) `@(Party) Ask Harold...` joins with `? Is Bram fit to talk?`
+    expect(items[2].kind).toBe("oracle");
+    expect(items[2].rows[0].content).toContain("Ask Harold");
+    expect(items[2].rows.some((r) => r.content.includes("Is Bram fit to talk?"))).toBe(true);
+    // 4) 2+ numbered subtable rolls with `-> Result` collapse into one batch row
+    expect(items[3].rows[0].content).toBe(
+      "Common Art Objects ×2 | 1d10=8 → Carnelian earrings; 1d10=3 → Embroidered silk scarf"
+    );
+    // 5) Off-target `-marked` goes to pills while target `+marked` attaches as an inflict
+    expect(items[4].rows.flatMap((r) => r.inflicts ?? [])).toEqual([{ add: true, condition: "marked" }]);
+    expect(items[4].rows.flatMap((r) => r.pills)).toContainEqual({
+      name: "Fat Kobold, A",
+      value: "−marked",
+      kind: "foe",
+    });
   });
 });

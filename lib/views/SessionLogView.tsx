@@ -180,6 +180,7 @@ import { durationOf, readConditionRules, type ConditionEffects } from "lib/domai
 import {
   checkMoves,
   grantFeet,
+  parseMoveGrant,
   provokedBy,
   routeFeet,
   type MoveCheck,
@@ -3167,7 +3168,7 @@ function SessionLogRoot({
         const card = cardFor(seg.action.actor, n, text);
         if (card?.grantsMove) return card.grantsMove;
       }
-      return undefined;
+      return parseMoveGrant(calls[0] ?? "move", text);
     };
     const downAt = (name: string, id: number) => health.at(id, name)?.current === 0;
     return { sameName, info, roundOf, downAt, grantOf };

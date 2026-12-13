@@ -1079,4 +1079,13 @@ describe("standing effect lines", () => {
     expect(types).toContain("meta_note");
     expect(types).toContain("effect-end: Maintenance Rituals");
   });
+
+  it("reads bare [Time: ...], [Weather: ...], and [Characters+ ...] lines as tag-only consequences", () => {
+    const doc = parseLonelog("[Time: +10m]\n[Weather: Rain|Cold]\n[Characters+ Wat Ashby]");
+    expect(doc).toHaveLength(3);
+    expect(doc.every((e) => e.type === "consequence" && e.conclusion === "")).toBe(true);
+    if (doc[0].type === "consequence") {
+      expect(doc[0].tags).toMatchObject([{ kind: "time", raw: "+10m" }]);
+    }
+  });
 });

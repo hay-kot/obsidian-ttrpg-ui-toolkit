@@ -51,7 +51,7 @@ export interface Life {
   monster?: boolean;
 }
 
-/** What an action did to its target's health. */
+/** What an action did to its target's health (plus additional targets for AoE actions). */
 export interface HitResult {
   /** The target, as the action names it (`Talon`). */
   target: string;
@@ -65,6 +65,8 @@ export interface HitResult {
   wasted?: boolean;
   /** Its health after, when known. */
   health?: Health;
+  /** Additional target outcomes for multi-target / AoE actions (`→ Stenar A, Stenar B`). */
+  others?: HitResult[];
 }
 
 export interface HealthFold {
@@ -116,15 +118,20 @@ const formulaOf = (roll: RollEntry): string => (roll.raw ?? "").replace(/^d(?:\(
 
 /** An attack roll: one against an AC, or one its label calls an attack. */
 const isAttack = (label: string | undefined, formula: string) =>
-  /\bvs\s+AC\b/i.test(formula) || (/\battack\b/i.test(label ?? "") && !/\bvs\b/i.test(formula));
+  /\bvs\s+AC\b/i.test(formula) ||
+  (/\battack\b/i.test(label ?? "") && !/\bvs\s+(?:DC|CF)\b/i.test(formula) && !/\bparry\b/i.test(label ?? ""));
 
 /** A healing roll (`d: Healing | 2d4=5`) — not one that heals as a side note of damage. */
 const isHealing = (label: string | undefined) =>
   /\bheal(?:ing|s|ed)?\b/i.test(label ?? "") && !/damage/i.test(label ?? "");
 
 /** An attack's formula against the target's AC, when it doesn't name one. */
-const againstAc = (formula: string) =>
-  /\bvs\b/i.test(formula) ? formula : formula.replace(/\s*(->|→)?\s*$/, " vs AC $1").trimEnd();
+const againstAc = (formula: string) => {
+  if (/\bvs\b/i.test(formula)) return formula;
+  const arrow = formula.match(/^(.*?)\s*(->|→)\s*(.*)$/);
+  if (arrow) return `${arrow[1].trimEnd()} vs AC ${arrow[2]}${arrow[3] ? ` ${arrow[3]}` : ""}`;
+  return `${formula.trimEnd()} vs AC`;
+};
 
 /**
  * Whether an attack was a critical hit: a natural 20 on its d20 — the die
@@ -348,44 +355,56 @@ export function foldHealth(
       state.set(key, next.current < 0 ? { ...next, current: 0 } : next);
     }
 
-    if (seg.type === "action-group" && target) {
+    if (seg.type === "action-group") {
       const rolls = seg.rolls ?? [];
-      const attack = rolls.find((r) => isAttack(r.label, formulaOf(r)));
-      const damages = rolls.filter((r) => /damage/i.test(r.label ?? ""));
-      const rolled = damages.reduce((sum, r) => sum + (damageOf(r) ?? 0), 0);
-      // A healing roll gives its target hit points back, up to their max.
-      const healed = rolls.filter((r) => isHealing(r.label)).reduce((sum, r) => sum + (rollTotal(r) ?? 0), 0);
-      targets.forEach((who, n) => {
-        const ac = acOf(who);
-        const judged = attack
-          ? attack.result?.trim() || checkResult(againstAc(formulaOf(attack)), ac != null ? { vars: { AC: ac } } : {})
-          : null;
-        const hit = judged ? /^hit$/i.test(judged) : undefined;
-        // With no attack, the target's own save (`d: Stenar A · CON save | … -> Success`)
-        // decides: half the damage on a success, all of it on a failure.
-        const save = attack ? undefined : rolls.find((r) => saveBy(r) != null && keyOf(saveBy(r)!) === keyOf(who));
-        const saved = save ? /success|pass/i.test(save.result ?? "") : false;
-        const damage = hit === false ? 0 : saved ? Math.floor(rolled / 2) : rolled;
-        if (!attack && damage <= 0 && healed <= 0) return;
-        const before = healthOf(who);
-        const wasted = healed > 0 && before?.life?.state === "dead";
-        if (before && !tagged.has(keyOf(who)) && (damage > 0 || healed > 0)) {
-          state.set(keyOf(who), heal(hurt(who, before, damage, !!attack && hit !== false && isCrit(attack)), healed));
-          if (damage > 0) {
-            turnRolledDamage.set(keyOf(who), (turnRolledDamage.get(keyOf(who)) ?? 0) + damage);
+      const saveTargets = !target
+        ? [...new Set(rolls.map(saveBy).filter((s): s is string => !!s && !!healthOf(s)))]
+        : [];
+      const effectiveTargets = targets.length > 0 ? targets : saveTargets;
+      if (effectiveTargets.length > 0) {
+        const attack = rolls.find((r) => isAttack(r.label, formulaOf(r)));
+        const damages = rolls.filter((r) => /damage/i.test(r.label ?? ""));
+        const rolled = damages.reduce((sum, r) => sum + (damageOf(r) ?? 0), 0);
+        // A healing roll gives its target hit points back, up to their max.
+        const healed = rolls.filter((r) => isHealing(r.label)).reduce((sum, r) => sum + (rollTotal(r) ?? 0), 0);
+        const outcomes: HitResult[] = [];
+        effectiveTargets.forEach((who) => {
+          const ac = acOf(who);
+          const judged = attack
+            ? attack.result?.trim() || checkResult(againstAc(formulaOf(attack)), ac != null ? { vars: { AC: ac } } : {})
+            : null;
+          const hit = judged ? /^(?:hit|success|crit)/i.test(judged) : undefined;
+          // With no attack, the target's own save (`d: Stenar A · CON save | … -> Success`)
+          // decides: half the damage on a success, all of it on a failure.
+          const save = attack ? undefined : rolls.find((r) => saveBy(r) != null && keyOf(saveBy(r)!) === keyOf(who));
+          const saved = save ? /success|pass/i.test(save.result ?? "") : false;
+          const damage = hit === false ? 0 : saved ? Math.floor(rolled / 2) : rolled;
+          if (!attack && damage <= 0 && healed <= 0) return;
+          const before = healthOf(who);
+          const wasted = healed > 0 && before?.life?.state === "dead";
+          if (before && !tagged.has(keyOf(who)) && (damage > 0 || healed > 0)) {
+            state.set(keyOf(who), heal(hurt(who, before, damage, !!attack && hit !== false && isCrit(attack)), healed));
+            if (damage > 0) {
+              turnRolledDamage.set(keyOf(who), (turnRolledDamage.get(keyOf(who)) ?? 0) + damage);
+            }
           }
-        }
-        if (n > 0) return;
-        const after = state.get(keyOf(who));
-        hits.set(seg.sourceIndex, {
-          target: who,
-          ...(hit != null ? { hit } : {}),
-          damage,
-          ...(healed > 0 && !wasted ? { healed } : {}),
-          ...(wasted ? { wasted: true } : {}),
-          ...(after ? { health: { ...after } } : {}),
+          const after = state.get(keyOf(who));
+          outcomes.push({
+            target: who,
+            ...(hit != null ? { hit } : {}),
+            damage,
+            ...(healed > 0 && !wasted ? { healed } : {}),
+            ...(wasted ? { wasted: true } : {}),
+            ...(after ? { health: { ...after } } : {}),
+          });
         });
-      });
+        if (outcomes.length > 0) {
+          hits.set(seg.sourceIndex, {
+            ...outcomes[0],
+            ...(outcomes.length > 1 ? { others: outcomes.slice(1) } : {}),
+          });
+        }
+      }
     }
 
     history.push({
@@ -461,22 +480,38 @@ export function withTargetHealth(
       : item;
   return items.map(withFoeHealth).map((item) => {
     const hit = hits.get(item.id);
-    if (!hit?.health || hit.hit === false || (hit.damage <= 0 && !hit.healed && !hit.wasted)) return item;
+    if (!hit) return item;
+    const allHits = [hit, ...(hit.others ?? [])].filter(
+      (h) => !!h.health && h.hit !== false && (h.damage > 0 || !!h.healed || !!h.wasted)
+    );
+    if (allHits.length === 0) return item;
     const isDamage = (row: SidebarRow) =>
       !!row.rollable && (/damage/i.test(row.content.split("|")[0] ?? "") || isHealing(row.content.split("|")[0]));
     const last = item.rows.map(isDamage).lastIndexOf(true);
     if (last < 0) return item;
-    const left = leftWith(hit.health!, hit.wasted);
-    // The target's own row says it already — the damage row takes its link
-    // (`Fat [[Kobold, A]]`, as the log wrote it), with what it's left with.
-    const isTarget = (row: SidebarRow) =>
-      !!row.foe && shown(row.content).toLowerCase() === shown(hit.target).toLowerCase();
-    const named = item.rows.find(isTarget)?.content ?? item.rows[0]?.targetAs ?? hit.target;
+    const matchesAnyTarget = (row: SidebarRow) =>
+      !!row.foe && allHits.some((h) => shown(row.content).toLowerCase() === shown(h.target).toLowerCase());
+    const mapped = allHits.map((h, idx) => {
+      const matchedRow = item.rows.find(
+        (row) => !!row.foe && shown(row.content).toLowerCase() === shown(h.target).toLowerCase()
+      );
+      const named =
+        matchedRow?.content ?? (idx === 0 && allHits.length === 1 ? item.rows[0]?.targetAs : undefined) ?? h.target;
+      return { target: named, left: leftWith(h.health!, h.wasted) };
+    });
     return {
       ...item,
       rows: item.rows
-        .map((row, i) => (i === last ? { ...row, leaves: { target: named, left } } : row))
-        .filter((row) => !isTarget(row)),
+        .map((row, i) =>
+          i === last
+            ? {
+                ...row,
+                leaves: mapped[0],
+                ...(mapped.length > 1 ? { extraLeaves: mapped.slice(1) } : {}),
+              }
+            : row
+        )
+        .filter((row) => !matchesAnyTarget(row)),
     };
   });
 }
@@ -487,19 +522,25 @@ export function withTargetHealth(
  * that names no AC is given one. Before checks are judged, so they hit or miss.
  */
 export function withTargetAc(items: SidebarItem[], acOf: (name: string) => number | undefined): SidebarItem[] {
+  const cleanTarget = (raw: string | undefined) => raw?.replace(/\s*\([^()]*\)\s*$/, "").trim();
   return items.map((item) => {
-    const target = item.rows[0] ? actionTarget(item.rows[0].content) : undefined;
-    const ac = target ? acOf(target) : undefined;
-    if (ac == null) return item;
-    return {
-      ...item,
-      rows: item.rows.map((row) => {
-        if (!row.rollable) return row;
-        const bar = row.content.indexOf("|");
-        const label = bar >= 0 ? row.content.slice(0, bar) : "";
-        if (!isAttack(label, bar >= 0 ? row.content.slice(bar + 1) : row.content)) return row;
-        return { ...row, content: againstAc(row.content), vars: { ...(row.vars ?? {}), AC: ac } };
-      }),
-    };
+    let currentTarget = item.rows[0] ? cleanTarget(actionTarget(item.rows[0].content)) : undefined;
+    let changed = false;
+    const rows = item.rows.map((row) => {
+      if (!row.detail && !row.rollable) {
+        const nextTarget = cleanTarget(actionTarget(row.content));
+        if (nextTarget) currentTarget = nextTarget;
+        return row;
+      }
+      if (!row.rollable || !currentTarget) return row;
+      const ac = acOf(currentTarget);
+      if (ac == null) return row;
+      const bar = row.content.indexOf("|");
+      const label = bar >= 0 ? row.content.slice(0, bar) : "";
+      if (!isAttack(label, bar >= 0 ? row.content.slice(bar + 1) : row.content)) return row;
+      changed = true;
+      return { ...row, content: againstAc(row.content), vars: { ...(row.vars ?? {}), AC: ac } };
+    });
+    return changed ? { ...item, rows } : item;
   });
 }

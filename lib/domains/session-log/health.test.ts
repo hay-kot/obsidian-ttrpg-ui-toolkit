@@ -379,4 +379,26 @@ describe("damage as the GM writes it", () => {
     expect(h.now("Lilith")).toEqual({ current: 10, max: 12 });
     expect(h.now("Kowyn")).toEqual({ current: 10, max: 10 });
   });
+
+  it("attaches multi-target AoE leaves + extraLeaves on the damage row and strips parentheticals for AC", () => {
+    const segs = segments([
+      '@(Kowyn) @[[Kowyn]].action("Thunderwave") → Stenar A, Stenar B',
+      "d: Stenar A · CON save (Thunderwave) | d20+2=8 vs 14 -> Failure",
+      "d: Stenar B · CON save (Thunderwave) | d20+2=15 vs 14 -> Success",
+      "d: Thunder damage | 2d8=[4,3]=7",
+      '@(Lilith) @[[Lilith]].spell("Fire Bolt") → Kobold, A (Sling)',
+      "d: Spell attack | 1d20+4=23",
+    ]);
+    const h = foldHealth(segs, stenar);
+    const items = withCheckResults(
+      withTargetAc(withTargetHealth(buildSidebarItems(segs), h.hits, h.at), (name) =>
+        /kobold/i.test(name) ? 12 : undefined
+      )
+    );
+    const dmgRow = items[0].rows.find((r) => /Thunder damage/.test(r.content))!;
+    expect(dmgRow.leaves).toEqual({ target: "Stenar A", left: "14/21 HP" });
+    expect(dmgRow.extraLeaves).toEqual([{ target: "Stenar B", left: "18/21 HP" }]);
+    expect(items[1].rows[1].content).toBe("Spell attack | 1d20+4=23 vs AC → Hit");
+    expect(items[1].rows[1].vars?.AC).toBe(12);
+  });
 });

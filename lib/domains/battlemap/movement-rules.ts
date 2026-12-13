@@ -40,23 +40,36 @@ export interface MoverInfo {
   foe: boolean;
 }
 
-/** A move an effect grants: how far (feet, or `half` / all its `speed`), and
- *  whether it provokes. */
+/** A move an effect grants: how far (feet, `half` / all its `speed`, or `unlimited`
+ *  for proximity teleports / forced displacement), and whether it provokes. */
 export interface MoveGrant {
-  limit: number | "half" | "speed";
+  limit: number | "half" | "speed" | "unlimited";
   noProvoke: boolean;
-  /** What grants it (`Scurry`). */
+  /** What grants it (`Scurry`, `Rock Step`, `forced`). */
   from: string;
+  /** True for teleportation or involuntary forced movement (ignores speed-0 conditions). */
+  teleportOrForced?: boolean;
 }
 
 /**
  * The move a card's text grants: "moves up to 15 feet", "up to half your
- * speed", "up to your speed" — "without provoking" opportunity attacks, or
- * not. (A Dash doubles the round's speed instead — not a move of its own.)
+ * speed", "up to your speed", or teleportation ("teleport up to 30 feet",
+ * "can teleport ... to an unoccupied space") — "without provoking" opportunity
+ * attacks, or inherently non-provoking for teleports.
+ * (A Dash doubles the round's speed instead — not a move of its own.)
  */
 export function parseMoveGrant(name: string, text: string | undefined): MoveGrant | undefined {
   if (!text || /^dash$/i.test(name.trim())) return undefined;
   const noProvoke = /without provoking/i.test(text);
+  if (/\bteleports?\b/i.test(text)) {
+    const tpFeet = text.match(/\bteleports?\b[^.]*?\bup\s+to\s+(\d+)\s*(?:feet|ft)/i);
+    return {
+      limit: tpFeet ? parseInt(tpFeet[1], 10) : "unlimited",
+      noProvoke: true,
+      from: name,
+      teleportOrForced: true,
+    };
+  }
   const feet = text.match(/\bmoves?\s+up\s+to\s+(\d+)\s*(?:feet|ft)/i);
   if (feet) return { limit: parseInt(feet[1], 10), noProvoke, from: name };
   if (/\bup\s+to\s+half\s+(?:your|its|their)\s+speed/i.test(text)) return { limit: "half", noProvoke, from: name };
@@ -66,13 +79,15 @@ export function parseMoveGrant(name: string, text: string | undefined): MoveGran
 
 /** A grant's limit in feet, for a creature of that speed. */
 export const grantFeet = (grant: MoveGrant, speed?: number): number | undefined =>
-  typeof grant.limit === "number"
-    ? grant.limit
-    : speed == null
-      ? undefined
-      : grant.limit === "half"
-        ? Math.floor(speed / 2)
-        : speed;
+  grant.limit === "unlimited"
+    ? undefined
+    : typeof grant.limit === "number"
+      ? grant.limit
+      : speed == null
+        ? undefined
+        : grant.limit === "half"
+          ? Math.floor(speed / 2)
+          : speed;
 
 /** One move, read against the rules. */
 export interface MoveCheck {
@@ -174,14 +189,17 @@ export function checkMoves(
       const me = info(move.name);
       const round = roundOf(move.name, frame.id);
       const feet = routeFeet(move.path, map);
-      // A move an effect grants keeps to its own limit; a plain one spends the
+      // A move an effect grants keeps to its own limit; forced displacement
+      // spends no walking speed and provokes no one; a plain move spends the
       // round's speed — in its own round, or is said to be outside it.
-      const grant = grantOf(move.name, frame.id);
+      const grant: MoveGrant | undefined =
+        grantOf(move.name, frame.id) ??
+        (move.forced ? { limit: "unlimited", noProvoke: true, from: "forced", teleportOrForced: true } : undefined);
       const own = !grant && !!round?.current;
       const prior = spentIn.get(key);
       const spent = grant ? feet : (prior && round && prior.start === round.start ? prior.feet : 0) + feet;
       if (own && round) spentIn.set(key, { start: round.start, feet: spent });
-      const held = (frame.conditions[key] ?? []).find((c) => SPEED_ZERO.has(c));
+      const held = grant?.teleportOrForced ? undefined : (frame.conditions[key] ?? []).find((c) => SPEED_ZERO.has(c));
       // Each step out of a hostile creature's reach — unless it Disengaged.
       const out = (name: string) =>
         (frame.conditions[keyOf(name)] ?? []).some(

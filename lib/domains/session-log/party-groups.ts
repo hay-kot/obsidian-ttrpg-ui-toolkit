@@ -1,6 +1,6 @@
 /**
  * A PARTY card that calls on its members — a short rest's hit dice, each
- * member's own entry — drawn in the Log as one entry, as a Multiattack is:
+ * member's own entry — drawn in the Log as one unified card:
  *
  *   @(Party) Short rest
  *   @(Kowyn) Spends a hit die
@@ -9,40 +9,59 @@
  *   d: Healing | 1d10=
  *   => They patched up by the fire. [Kowyn/Hit Dice-1] [Talon/Hit Dice-1]
  *
- * Its line folds into the first member's header strip (`SHORT REST Party`),
- * their entries run on inside one framed panel.
+ * Its line folds into the card's header strip (`SHORT REST Party`), and
+ * all member entries + closing outcome run inside one single `SidebarItem`.
  */
 
-import { coalescePills, type SidebarItem, type SidebarPill, type SidebarRow } from "./prose-model";
+import { coalescePills, mergeItemIds, type SidebarItem, type SidebarPill, type SidebarRow } from "./prose-model";
 import type { ProseSegment } from "./prose-grouper";
 
 const isParty = (actor?: string) => /^party$/i.test(actor?.trim() ?? "");
 
-const isEmptyRow = (row: SidebarRow) =>
-  !row.actorPill && !row.scene && !row.detail && !row.content && row.pills.length === 0 && !row.economy && !row.foe;
+const isHitDieSpend = (seg: ProseSegment): seg is Extract<ProseSegment, { type: "action-group" }> =>
+  seg.type === "action-group" &&
+  !!seg.action.actor &&
+  !isParty(seg.action.actor) &&
+  /\bspends?\s+a?\s*hit\s+di(?:e|ce)\b/i.test(seg.action.text);
 
 /** Each party card's members' entries, by the card's own: what follows it, by
- *  members of the party, until anything else. */
+ *  members of the party, until anything else (also grouping consecutive member
+ *  hit-die spends when no explicit `@(Party) Short rest` header preceded them). */
 export function partyGroups(segments: ProseSegment[], isMember: (actor: string) => boolean): Map<number, number[]> {
   const out = new Map<number, number[]>();
+  const claimed = new Set<number>();
   for (let i = 0; i < segments.length; i++) {
     const seg = segments[i];
+    if (claimed.has(seg.sourceIndex)) continue;
     // One with its own outcome is done (a long rest's `=> … [Time: +8h]`):
     // who acts next isn't a part of it.
-    if (seg.type !== "action-group" || !isParty(seg.action.actor) || seg.consequences.length > 0) continue;
-    const members: number[] = [];
-    for (let j = i + 1; j < segments.length; j++) {
-      const next = segments[j];
-      if (
-        next.type !== "action-group" ||
-        !next.action.actor ||
-        isParty(next.action.actor) ||
-        !isMember(next.action.actor)
-      )
-        break;
-      members.push(next.sourceIndex);
+    if (seg.type === "action-group" && isParty(seg.action.actor) && seg.consequences.length === 0) {
+      const members: number[] = [];
+      for (let j = i + 1; j < segments.length; j++) {
+        const next = segments[j];
+        if (
+          next.type !== "action-group" ||
+          !next.action.actor ||
+          isParty(next.action.actor) ||
+          !isMember(next.action.actor)
+        )
+          break;
+        members.push(next.sourceIndex);
+        claimed.add(next.sourceIndex);
+      }
+      if (members.length > 0) out.set(seg.sourceIndex, members);
+      continue;
     }
-    if (members.length > 0) out.set(seg.sourceIndex, members);
+    if (isHitDieSpend(seg) && seg.action.actor && isMember(seg.action.actor)) {
+      const members: number[] = [];
+      for (let j = i + 1; j < segments.length; j++) {
+        const next = segments[j];
+        if (!isHitDieSpend(next) || !next.action.actor || !isMember(next.action.actor)) break;
+        members.push(next.sourceIndex);
+        claimed.add(next.sourceIndex);
+      }
+      if (members.length > 0) out.set(seg.sourceIndex, members);
+    }
   }
   return out;
 }
@@ -54,67 +73,59 @@ export function withPartyGroups(
 ): SidebarItem[] {
   const groups = partyGroups(segments, isMember);
   if (groups.size === 0) return items;
-  const role = new Map<number, "part" | "last">();
-  const heads = new Map<number, { what: string; openerPills: SidebarPill[] }>();
-  const hoisted = new Map<number, SidebarPill[]>();
-  const stripOutcome = new Set<number>();
-  const folded = new Set<number>();
+
+  const byId = new Map(items.map((it) => [it.id, it]));
+  const absorbedIds = new Set<number>();
+  const unifiedAt = new Map<number, SidebarItem>();
+
   for (const [opener, members] of groups) {
     const seg = segments.find((s) => s.sourceIndex === opener);
-    const item = items.find((x) => x.id === opener);
-    const what = seg?.type === "action-group" ? seg.action.text.trim() : "";
-    let firstId = opener;
-    // Just its line: folded into the first member's strip. With rolls or an
-    // outcome of its own, it stays — the panel's first entry.
-    if (item && item.rows.length <= 1 && what) {
-      folded.add(opener);
-      heads.set(members[0], { what, openerPills: item.rows[0]?.pills ?? [] });
-      firstId = members[0];
-    } else role.set(opener, "part");
-    members.forEach((id, k) => role.set(id, k === members.length - 1 ? "last" : "part"));
+    const openerItem = byId.get(opener);
+    const memberItems = members.map((id) => byId.get(id)).filter((x): x is SidebarItem => !!x);
+    if (memberItems.length === 0) continue;
 
-    // The party card's single outcome line (`=> … [Kowyn/Hit Dice-1] [Time: +1h]`)
-    // parses onto the last member. Hoist its pills to the panel's top strip so they
-    // don't land in the middle of the compound block between members.
-    const lastId = members[members.length - 1];
-    const earlierHaveOutcome = members.slice(0, -1).some((id) => {
-      const m = segments.find((s) => s.sourceIndex === id);
-      return m?.type === "action-group" && m.consequences.length > 0;
+    const openerIsParty = seg?.type === "action-group" && isParty(seg.action.actor);
+    const what = openerIsParty ? seg.action.text.trim() : "Short rest";
+    const foldOpener = openerIsParty && (!openerItem || openerItem.rows.length <= 1);
+
+    const parts: SidebarItem[] = foldOpener ? memberItems : [...(openerItem ? [openerItem] : []), ...memberItems];
+    if (parts.length === 0) continue;
+
+    const anchorId = openerItem ? opener : parts[0].id;
+    if (openerItem && opener !== anchorId) absorbedIds.add(opener);
+    for (const m of memberItems) if (m.id !== anchorId) absorbedIds.add(m.id);
+
+    const headLead: SidebarPill[] = what
+      ? [{ name: what, value: "Party", kind: "multiattack" }, ...(foldOpener ? (openerItem?.rows[0]?.pills ?? []) : [])]
+      : [];
+
+    const combinedRows: SidebarRow[] = [];
+    parts.forEach((part, pi) => {
+      part.rows.forEach((r, ri) => {
+        let nextRow = r;
+        if (pi === 0 && ri === 0 && headLead.length > 0) {
+          nextRow = { ...nextRow, pills: coalescePills([...headLead, ...nextRow.pills]) };
+        }
+        if (pi > 0 && ri === 0) {
+          nextRow = { ...nextRow, dividerBefore: true };
+        }
+        combinedRows.push(nextRow);
+      });
     });
-    if (lastId !== firstId && !earlierHaveOutcome) {
-      const lastItem = items.find((x) => x.id === lastId);
-      const outcomePills = lastItem ? lastItem.rows.slice(1).flatMap((r) => r.pills) : [];
-      if (outcomePills.length > 0) {
-        hoisted.set(firstId, [...(hoisted.get(firstId) ?? []), ...outcomePills]);
-        stripOutcome.add(lastId);
-      }
-    }
+
+    const allInvolved = [...(openerItem ? [openerItem] : []), ...memberItems];
+    const primary = parts[0];
+    const rest = allInvolved.filter((x) => x !== primary);
+    unifiedAt.set(anchorId, {
+      ...primary,
+      ...mergeItemIds(primary, ...rest),
+      rows: combinedRows,
+    });
   }
+
   return items.flatMap((item) => {
-    if (folded.has(item.id)) return [];
-    const g = role.get(item.id);
-    let out = g ? { ...item, group: g } : item;
-    if (stripOutcome.has(item.id) && out.rows.length > 1) {
-      const rest = out.rows
-        .slice(1)
-        .map((r) => (r.pills.length > 0 ? { ...r, pills: [] } : r))
-        .filter((r) => !isEmptyRow(r));
-      out = { ...out, rows: [out.rows[0], ...rest] };
-    }
-    const head = heads.get(item.id);
-    const extra = hoisted.get(item.id);
-    if ((head || extra) && out.rows[0]) {
-      const lead: SidebarPill[] = head
-        ? [{ name: head.what, value: "Party", kind: "multiattack" }, ...head.openerPills]
-        : [];
-      out = {
-        ...out,
-        rows: [
-          { ...out.rows[0], pills: coalescePills([...lead, ...out.rows[0].pills, ...(extra ?? [])]) },
-          ...out.rows.slice(1),
-        ],
-      };
-    }
-    return [out];
+    if (absorbedIds.has(item.id)) return [];
+    const unified = unifiedAt.get(item.id);
+    return [unified ?? item];
   });
 }

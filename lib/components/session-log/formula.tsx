@@ -174,9 +174,62 @@ function ResultView({
     );
   }
 
+  const renderLinkedText = (text: string): React.ReactNode => {
+    if (!text.includes("[[")) return text;
+    const re = /\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]/g;
+    const nodes: React.ReactNode[] = [];
+    let last = 0;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(text)) !== null) {
+      if (m.index > last) nodes.push(text.slice(last, m.index));
+      const page = m[1].trim();
+      const label = (m[2] ?? m[1]).trim();
+      const key = `${m.index}:${page}`;
+      const getApp = () =>
+        (
+          globalThis as unknown as {
+            app?: {
+              workspace?: {
+                openLinkText?: (link: string, src: string, mod: boolean) => Promise<void>;
+                trigger?: (name: string, payload: unknown) => void;
+              };
+            };
+          }
+        ).app;
+      nodes.push(
+        <a
+          key={key}
+          className="internal-link"
+          href={page}
+          data-href={page}
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            void getApp()?.workspace?.openLinkText?.(page, "", e.metaKey || e.ctrlKey);
+          }}
+          onMouseOver={(e) => {
+            getApp()?.workspace?.trigger?.("hover-link", {
+              event: e.nativeEvent,
+              source: "preview",
+              hoverParent: { hoverPopover: null },
+              targetEl: e.currentTarget,
+              linktext: page,
+              sourcePath: "",
+            });
+          }}
+        >
+          {label}
+        </a>
+      );
+      last = m.index + m[0].length;
+    }
+    if (last < text.length) nodes.push(text.slice(last));
+    return nodes;
+  };
+
   const renderStaticResult = (val: string, editable = false) => {
     const lead = splitResultLead(val);
-    if (!lead && val.length <= 65) return <span className="lonelog-formula-result">{val}</span>;
+    if (!lead && val.length <= 65) return <span className="lonelog-formula-result">{renderLinkedText(val)}</span>;
     return (
       <span
         className={`lonelog-formula-result is-long${editable ? " is-editable" : ""}`}
@@ -192,11 +245,11 @@ function ResultView({
       >
         {lead ? (
           <>
-            <strong className="lonelog-formula-result-lead">{lead.lead}</strong>
-            {lead.rest}
+            <strong className="lonelog-formula-result-lead">{renderLinkedText(lead.lead)}</strong>
+            {renderLinkedText(lead.rest)}
           </>
         ) : (
-          val
+          renderLinkedText(val)
         )}
       </span>
     );
