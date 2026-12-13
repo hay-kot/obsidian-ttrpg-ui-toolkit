@@ -248,6 +248,21 @@ describe.skipIf(!existsSync(join(VAULT, SESSION)))("the vault's GM Screen", () =
     expect(meaning.waiting[0].options).toContain("Actions");
   });
 
+  it("tests a new scene against the log's Chaos Factor, the card's own move included", async () => {
+    const ctx = boot(VAULT);
+    const screen = (await loadScreen(ctx, ctx.note(SESSION)))!;
+    // The log stands at CF 3; the card moves it to 2; a d10 of 3 is over it: an Expected Scene.
+    const played = playCard(
+      screen,
+      findCard(screen, "New Scene"),
+      "=> S01 Start [CF-2]",
+      { cf: "-1", scene: "the party walks on", n: "2", title: "On" },
+      [],
+      fixed(0.25)
+    );
+    expect(played.lines.join("\n")).toMatch(/Alterations: d10=3 vs CF -> .*Expected Scene/);
+  });
+
   it("answers a Fate Question at the log's Chaos Factor, in a copy of the session", async () => {
     const root = mkdtempSync(join(tmpdir(), "rpg-gm-real-"));
     mkdirSync(join(root, "binder"));
@@ -265,6 +280,20 @@ describe.skipIf(!existsSync(join(VAULT, SESSION)))("the vault's GM Screen", () =
     expect(value.lines[0]).toBe("? [CF:3] Is it raining?");
     expect(value.lines[1]).toMatch(/^o: Fate Chart \(Likely\) d100=\d+ -> (Yes|No)/);
     expect(value.reads[0]).toMatch(/against 35 \(Likely, Chaos Factor 3\)/);
+  });
+});
+
+describe("a session with several logs", () => {
+  it("is read and written at its last log unless --log names another", async () => {
+    const root = mkdtempSync(join(tmpdir(), "rpg-gm-logs-"));
+    mkdirSync(join(root, "binder"));
+    const fence = (line: string) => `\`\`\`rpg log\n${line}\n\`\`\`\n`;
+    writeFileSync(join(root, "binder/S.md"), `# S\n${fence("=> First day.")}\n${fence("=> Second day.")}`);
+    await gmSay(boot(root), "S", "=> Later.", { ...OPTIONS, nth: 0 });
+    await gmSay(boot(root), "S", "=> Back then.", OPTIONS);
+    const text = readFileSync(join(root, "binder/S.md"), "utf8");
+    expect(text).toContain("=> Second day.\n=> Later.");
+    expect(text).toContain("=> First day.\n=> Back then.");
   });
 });
 
@@ -316,5 +345,15 @@ describe("the GM's end of the GM link", () => {
     });
     expect(() => giveTurn(boot(root), "One", "Again.")).toThrow(/player's already/);
     expect(takeTurn(boot(root), "One").text).toMatch(/player's turn \(rev 1\)/);
+  });
+});
+
+describe("seededRng", () => {
+  it("gives the same dice for the same seed", async () => {
+    const { seededRng } = await import("./commands");
+    const a = seededRng(42);
+    const b = seededRng(42);
+    expect([a(), a(), a()]).toEqual([b(), b(), b()]);
+    expect(rollDice("1d10", undefined, seededRng(7))).toBe(rollDice("1d10", undefined, seededRng(7)));
   });
 });

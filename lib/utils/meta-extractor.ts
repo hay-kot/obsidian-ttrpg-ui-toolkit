@@ -100,14 +100,28 @@ function looksLikeMermaidFigure(source: string): boolean {
  * top-level keys. This is the reliable fallback used in reading view where
  * getSectionInfo returns null and the element contains no code HTML.
  */
-/** Lonelog lines: an action (`@(Talon)`), a question (`?`), a roll (`d:`),
- *  an outcome (`=>`), a generator (`gen:`), a tag (`[COMBAT]`), a scene (`S01`). */
-const LONELOG_LINE = /^\s*(?:@\(|\?\s|d(?:\([^)]*\))?:|=>|->|gen:|tbl:|\[|S\d|T\d|R\(|PC\()/;
+/** Unambiguous Lonelog openers: actions, questions, world events, rolls, oracles,
+ *  outcomes, generators/tables, bracket tags, `(note: ...)`/`(rule: ...)` meta lines,
+ *  turn slots `R(...)`, and `PC(...)`/`N(...)` dialogue. */
+const LONELOG_UNAMBIGUOUS =
+  /^\s*(?:@(?:[[(]|\s)|\?\s|\?\(|!\s|d(?:\([^)]*\))?:|o:|=>|->|gen:|tbl:|\[(?:#?(?:Inv|Wealth|PC|N|F|R|Clock|Track|Dial|Timer|Thread|E|L|Init|Pos|Mv|Time|Weather|Group|Mark|Enc|COMBAT|TRAVEL|RESOURCES|DUNGEON STATUS)\b|[A-Z][A-Z0-9]*\s*[:=+-?]|[^\]|/:]+\/[^\]|/:]+?\s*[=+-?]|[A-Z][a-z][A-Za-z ]*?\s*[@?+-])|\((?:note|rule|post|hook|effect-end|effect):\s|R\(|(?:PC|N)\s*\()/;
+
+/** Scene/turn headers (`S01 Title`, `### S12 Title`, `T1`, `R2`) — lonelog when under a
+ *  log YAML head or accompanied by another lonelog line below. */
+const LONELOG_SCENE_OR_TURN = /^\s*(?:(?:###\s*)?(?:T\d+-S\d+|S\d+)(?:\.\d+|[a-z])?\s+\S|[TR]\d+\s*$)/;
+
+const LONELOG_LINE = new RegExp(`${LONELOG_UNAMBIGUOUS.source}|${LONELOG_SCENE_OR_TURN.source}`);
 
 /** Whether a body reads as Lonelog — its first written line one of its kinds. */
-function looksLikeLonelog(lines: string[]): boolean {
-  const first = lines.find((l) => l.trim());
-  return !!first && LONELOG_LINE.test(first);
+function looksLikeLonelog(lines: string[], hasLogHead = false): boolean {
+  const filled = lines.filter((l) => l.trim());
+  const first = filled[0];
+  if (!first) return false;
+  if (LONELOG_UNAMBIGUOUS.test(first)) return true;
+  if (LONELOG_SCENE_OR_TURN.test(first)) {
+    return hasLogHead || filled.slice(1).some((l) => LONELOG_LINE.test(l));
+  }
+  return false;
 }
 
 export function detectMetaFromSource(source: string): string | null {
@@ -146,6 +160,9 @@ export function detectMetaFromSource(source: string): string | null {
   // are safe for classification.
   const sourceLines = source.split("\n");
   const sepLineIdx = sourceLines.findIndex((l) => l.trim() === "---");
+  if (sepLineIdx === 0 && looksLikeLonelog(sourceLines.slice(1), true)) {
+    return "log";
+  }
   if (sepLineIdx > 0 && sepLineIdx < sourceLines.length - 1) {
     const headerKeys = new Set<string>();
     const headerValues = new Map<string, string>();
@@ -163,7 +180,7 @@ export function detectMetaFromSource(source: string): string | null {
     if (
       headerKeys.size > 0 &&
       [...headerKeys].every((k) => LOG_HEAD_KEYS.has(k)) &&
-      looksLikeLonelog(sourceLines.slice(sepLineIdx + 1))
+      looksLikeLonelog(sourceLines.slice(sepLineIdx + 1), true)
     ) {
       return "log";
     }
@@ -256,6 +273,13 @@ export function detectMetaFromSource(source: string): string | null {
     }
     return "rule.content";
   }
+
+  // ── Pure-Lonelog blocks (no `---` separator) ──────────────────────────
+  // A second or standalone `rpg log` fence often has no YAML head at all and
+  // opens directly with `(note: ...)`, `=> [...]`, `? [...]`, `@(...)`, or `S12 ...`.
+  // Check before pure-YAML heuristics, since `gen:` / `o:` / `d:` lines inside
+  // the body match `topLevelKeys` and would otherwise fall through to `null`.
+  if (looksLikeLonelog(sourceLines)) return "log";
 
   // ── Pure-YAML blocks (no `---` separator) ─────────────────────────────
   // `topLevelKeys` is safe here since there's no markdown body that could

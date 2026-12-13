@@ -98,7 +98,7 @@ Stop at the first branch that settles the matter.
   `--in compendium`. Read the best hit with `rpg lookup "<note>"`.
 - A character's own numbers: `rpg character "<PC>"` (never compute a bonus
   yourself).
-- The rule gives a roll: `rpg gm roll <s> "d20+5 vs 14" --label "…" --into log`.
+- The rule gives a roll: `rpg gm roll <s> "d20+5 vs DC 14" --label "…" --into log`.
 - No rule covers it: make a ruling, write it as a `(rule: …)` line in the log
   so it holds next time.
 
@@ -148,15 +148,23 @@ rpg gm play <s> "Discover Meaning" --set question="What do the kobolds want?" --
 
 ## Where each thing is written
 
-| What                                                    | secret mode      | open mode                       |
-| ------------------------------------------------------- | ---------------- | ------------------------------- |
-| What the characters see, hear, suffer                   | log              | log                             |
-| A roll the table would see (an attack, a save, a check) | log              | log                             |
-| A roll behind the screen (does the ambush notice them?) | draft            | log                             |
-| An oracle question about what the PCs can now perceive  | log              | log                             |
-| An oracle question about hidden things                  | draft            | log, or draft if it would spoil |
-| Why you decided something                               | draft            | draft                           |
-| A ruling                                                | log, `(rule: …)` | log, `(rule: …)`                |
+| What                                                    | secret mode                        | open mode                          |
+| ------------------------------------------------------- | ---------------------------------- | ---------------------------------- |
+| What the characters see, hear, suffer                   | log                                | log                                |
+| A roll the table would see (an attack, a save, a check) | log                                | log                                |
+| A roll behind the screen (does the ambush notice them?) | draft                              | log                                |
+| An oracle question about what the PCs can now perceive  | log                                | log                                |
+| An oracle question about hidden things                  | draft                              | log, or draft if it would spoil    |
+| Why you decided something, tactical math, recaps        | draft / `rpg gm note`              | draft / `rpg gm note`              |
+| A novel house ruling not covered by a vault note        | `rpg gm note` (or brief `(rule:)`) | `rpg gm note` (or brief `(rule:)`) |
+
+Keep the `rpg log` clean as a campaign chronicle:
+
+- **Never write `(note: …)` scratchpads, tactical reminders, HP/cover recaps, pause bookmarks ("Where play stopped"), oracle interpretation commentary, or CLI/math errata into `rpg log`.** Put all GM reasoning, hidden morale triggers, and standing state recaps in `.gm/` via `rpg gm prep` / `rpg gm note`. If a tag in the current turn was mistyped, fix the tag rather than appending a `Correction:` note.
+- **Avoid textbook `(rule: …)` boxes and pasted statblocks in `rpg log`.** Link vault entities (`[[Owl]]`, `[[Sanctuary]]`, `[[Stenar]]`) instead of copying rules or statblocks into the log; keep `(effect: …)` / `(effect-end: …)` concise when tracking a temporary mechanical buff, and keep multi-paragraph rulings or contract breakdowns in `.gm/`.
+- **Keep `@(Actor)` action headers concise.** State what the actor does (`@(Party) Share out the bandits' gear`, `@[[Kowyn]].action("Thunderwave") → Stenar A, Stenar B (15-ft cube)`), never stuffing textbook save/damage rules or item-by-item loot breakdowns into the `@` header when the `d:` rolls and `[Inv:]` stow rows below already show them.
+- **Write explicit `vs DC <n>` / `vs AC <n>` thresholds and `-> <Result>` table outcomes.** Use `vs DC 14 -> Success` / `Failure` on checks and saves (never `(DC 14)` tucked inside `--label` without `vs`), `vs AC 13 -> Hit` / `Miss` on attacks, and `-> <Item or outcome>` on random table/subtable `d:` rolls (`d: Common gemstone 1 (Common Gemstones) | 1d10=10 -> [[Turquoise]]`) rather than bare numbers.
+- **Always roll `New Scene` (`Testing the Expected Scene`) against the Chaos Factor** when opening a scene rather than skipping the roll with a `(note: Not rolled…)` excuse.
 
 Lines you write yourself, with `rpg gm say <s> "<line>"` (or `--file lines.txt`,
 several lines):
@@ -253,6 +261,8 @@ what a character does:
   them with `gm roll`. Never rely on remembering an effect; if it is not an
   `(effect:)` line it will be forgotten. A character's carried-over effects go
   into a new log block with the rest of the carry-over lines.
+  Every `rpg gm` command reads and writes the note's last log block, where
+  play goes on; `--log N` picks an earlier one (from 1).
 - **What is already spent this turn.** Read the turn's log lines: a character
   that ran to the beech has used its move, and what is left is its action,
   bonus action and reaction.

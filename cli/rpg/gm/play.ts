@@ -6,10 +6,11 @@
  */
 
 import { rollTemplate } from "lib/domains/draft/draft";
-import { genNameAbove, resolveGmBody, scopedStepLines } from "lib/domains/gm/example";
+import { genNameAbove, scopedStepLines, settleCardLines } from "lib/domains/gm/example";
 import { applyChoicePick, NESTED_SEP } from "lib/domains/session-log/choice";
 import { parseLogTemplate, resolveLogTemplate } from "lib/domains/session-log/template-resolver";
 import type { Screen, ScreenCard } from "./screen";
+import { gmState } from "./state";
 
 export interface Slot {
   name: string;
@@ -167,7 +168,10 @@ export function playCard(
   const base = before.replace(/\s+$/, "");
   const baseLines = base ? base.split("\n").length : 0;
   const resolve = (own: string) => {
-    const whole = resolveGmBody(join(base, own), screen.features, screen.ctx);
+    // A check `vs CF` reads the log's Chaos Factor where it stands, the card's own move included.
+    const body = join(base, own);
+    const cf = gmState(screen, body).dials.find((d) => d.key === "CF")?.current;
+    const whole = settleCardLines(body, screen.features, screen.ctx, cf);
     return whole.split("\n").slice(baseLines).join("\n");
   };
   let own = resolve(rollTemplate(spawnPicked(screen, resolveLogTemplate(template, given)), rng));

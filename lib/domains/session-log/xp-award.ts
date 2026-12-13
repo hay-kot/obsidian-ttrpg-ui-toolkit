@@ -16,8 +16,13 @@ import { segmentTags } from "./initiative";
 /** The XP shares an entry's tags give: who, and how much. */
 export function xpShares(seg: ProseSegment): Array<{ who: string; xp: number }> {
   return segmentTags(seg).flatMap((t) =>
-    t.kind === "dial-op" && t.pc && t.name && /^xp$/i.test(t.name.trim()) && t.op === "inc" && t.amount != null
-      ? [{ who: t.pc, xp: t.amount }]
+    t.kind === "dial-op" &&
+    t.pc &&
+    t.name &&
+    /^xp$/i.test(t.name.trim()) &&
+    (t.op === "inc" || t.op === "dec") &&
+    t.amount != null
+      ? [{ who: t.pc, xp: t.op === "dec" ? -t.amount : t.amount }]
       : []
   );
 }
@@ -32,21 +37,27 @@ export function withXpAward(
   totalFor: (id: number) => number | undefined
 ): SidebarItem[] {
   return items.map((item) => {
-    const seg = segments.find((s) => s.sourceIndex === item.id);
-    const shares = seg ? xpShares(seg) : [];
+    const ids = [item.id, ...(item.sourceIds ?? [])];
+    const shares = ids.flatMap((sid) => {
+      const seg = segments.find((s) => s.sourceIndex === sid);
+      return seg ? xpShares(seg) : [];
+    });
     if (shares.length === 0) return item;
+    const fmt = (n: number) => (n < 0 ? `−${-n}` : String(n));
     const each = shares.every((s) => s.xp === shares[0].xp) ? shares[0].xp : undefined;
-    const total = totalFor(item.id) ?? shares.reduce((n, s) => n + s.xp, 0);
+    const sum = shares.reduce((n, s) => n + s.xp, 0);
+    const total = sum >= 0 ? (totalFor(item.id) ?? sum) : sum;
     const award: SidebarPill = {
       name: "XP",
-      value: `${total}${each != null ? ` — ${each} each` : ""} · ${shares.map((s) => (each != null ? s.who : `${s.who} ${s.xp}`)).join(", ")}`,
+      value: `${fmt(total)}${each != null ? ` — ${fmt(each)} each` : ""} · ${shares.map((s) => (each != null ? s.who : `${s.who} ${fmt(s.xp)}`)).join(", ")}`,
       kind: "dial",
     };
+    const isXpPill = (p: SidebarPill) => p.kind === "dial" && /(?:^|·\s*)xp$/i.test(p.name.trim());
     // Its tags' own XP pills give way to the one.
     let placed = false;
     const rows = item.rows.map((row) => {
-      if (!row.pills.some((p) => p.kind === "dial" && /^xp$/i.test(p.name))) return row;
-      const pills = row.pills.filter((p) => !(p.kind === "dial" && /^xp$/i.test(p.name)));
+      if (!row.pills.some(isXpPill)) return row;
+      const pills = row.pills.filter((p) => !isXpPill(p));
       if (!placed) {
         placed = true;
         pills.unshift(award);

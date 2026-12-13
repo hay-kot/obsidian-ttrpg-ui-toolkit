@@ -41,8 +41,9 @@ export interface BattleFrame {
   /** Everyone placed so far, where they stand after this entry. */
   placements: BattlePlacement[];
   /** Routes moved in this entry, each from where it started — `after` when
-   *  made after the action (a `[Mv:]` in its outcome, not on its line). */
-  moves: Array<{ name: string; path: Square[]; after?: boolean }>;
+   *  made after the action (a `[Mv:]` in its outcome, not on its line); `forced`
+   *  when involuntary displacement (`Pushed`, `Pulled`, `Thrown`, `Lands`). */
+  moves: Array<{ name: string; path: Square[]; after?: boolean; forced?: boolean }>;
   /** Attacks made in this entry: attacker → target (by name), the entry they
    *  were made in (where their hit or miss is read), and where both stood as
    *  it was made — after any move before it, before any after. */
@@ -219,6 +220,10 @@ export function foldBattles(segments: ProseSegment[]): Battle[] {
 
     // Who's acting: an action's actor, or whose turn a marker (`T(Talon)`) opens.
     const actor = seg.type === "action-group" ? seg.action.actor : seg.type === "turn" ? seg.actor : undefined;
+    const actionText = seg.type === "action-group" ? seg.action.text.trim() : "";
+    const segProse =
+      seg.type === "action-group" ? [actionText, ...seg.consequences.map((c) => c.conclusion ?? c.text)].join(" ") : "";
+    const isActionForced = /^(?:pushed|pulled|thrown|shoved|knocked|hurled|flung|lands?\s+prone\b)/i.test(actionText);
     const moves: BattleFrame["moves"] = [];
     const place = (tags: PersistentTag[], after: boolean) => {
       for (const tag of tags) {
@@ -237,7 +242,20 @@ export function foldBattles(segments: ProseSegment[]): Battle[] {
           if (squares.length === 0) continue;
           const from = key ? placed.get(key) : undefined;
           const name = from?.name ?? who;
-          moves.push({ name, path: from ? [from.at, ...squares] : squares, ...(after ? { after: true } : {}) });
+          const otherMoved =
+            !!actor && !!tag.who && (find(actor) ?? combatantKey(actor)) !== (key ?? combatantKey(who));
+          const forced =
+            isActionForced ||
+            (otherMoved &&
+              /\b(?:push(?:ed|es)?|pull(?:ed|s)?|throw(?:n|s)?|shov(?:ed|es)?|knock(?:ed|s)?|hurl(?:ed|s)?|flung)\b/i.test(
+                segProse
+              ));
+          moves.push({
+            name,
+            path: from ? [from.at, ...squares] : squares,
+            ...(after ? { after: true } : {}),
+            ...(forced ? { forced: true } : {}),
+          });
           placed.set(key ?? combatantKey(who), { name, at: squares[squares.length - 1] });
         }
       }

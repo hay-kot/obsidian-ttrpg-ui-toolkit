@@ -75,6 +75,7 @@ Game Master (the session's log and GM notebook are written; rpg gm guide explain
   rpg gm notebook <session>            the notebook
   rpg gm mode <session> [secret|open]  where the notebook is kept
   rpg gm reveal <session> <title>|--all  hidden prep moved into the open notebook
+  (rpg gm works on the note's last log block; --log N picks another, from 1)
 
 Encounter simulator (seedable Monte Carlo over party notes and bestiary notes; rpg sim --help):
   rpg sim plan [<theme words>] [--habitat H] [--tag T]… [--limit N]
@@ -197,7 +198,7 @@ async function main(): Promise<number> {
       pick: values.pick ?? [],
       into: values.into,
       dry: values.dry,
-      nth: Number(values.log ?? 1),
+      nth: Number(values.log ?? 0),
       label: values.label,
       resist: values.resist,
       when: values.when,

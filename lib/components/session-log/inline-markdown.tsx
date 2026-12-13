@@ -16,27 +16,33 @@ export interface InlineMarkdownProps {
   source: string;
   sourcePath: string;
   className?: string;
+  /** Actor name/page already displayed ahead of this text (e.g. `row.actorPill`),
+   *  so an inline `.action(...)` call for the same actor omits a duplicate `@` badge. */
+  alreadyShownActors?: string[];
 }
 
 /** Markdown that needs Obsidian's renderer: wikilinks, embeds, or inline formatting. */
 const NEEDS_RENDER = /\[\[|!\[|`|\*|_|~~|==|\[[^\]]*\]\(/;
 
-export function InlineMarkdown({ source, sourcePath, className }: InlineMarkdownProps) {
+export function InlineMarkdown({ source, sourcePath, className, alreadyShownActors }: InlineMarkdownProps) {
   // An action called on its actor's page (`@[[Kobold, Elite]].action(…)`) is
   // drawn here, not by Obsidian — which would read its `[[…]]` as a plain link.
   const calls = findActionCalls(source);
   if (calls.length > 0) {
     const parts: React.ReactNode[] = [];
     // The actor shows once a line: a second action of theirs (`… with Mystic
-    // Mark`) is named alone.
-    const shown = new Set<string>();
+    // Mark`, or `Ready @[[Jacqui]].action(…)` after `row.actorPill`) is named alone.
+    const shown = new Set<string>((alreadyShownActors ?? []).filter(Boolean).map((s) => s.toLowerCase()));
     let at = 0;
     calls.forEach((call, i) => {
       const before = source.slice(at, call.start);
       if (before) parts.push(<InlineMarkdown key={`t${i}`} source={before} sourcePath={sourcePath} />);
-      const key = call.page.toLowerCase();
-      parts.push(<ActionCallView key={`c${i}`} call={call} sourcePath={sourcePath} showActor={!shown.has(key)} />);
-      shown.add(key);
+      const pageKey = call.page.toLowerCase();
+      const labelKey = call.label.toLowerCase();
+      const hideActor = shown.has(pageKey) || shown.has(labelKey);
+      parts.push(<ActionCallView key={`c${i}`} call={call} sourcePath={sourcePath} showActor={!hideActor} />);
+      shown.add(pageKey);
+      shown.add(labelKey);
       at = call.end;
     });
     const rest = source.slice(at);

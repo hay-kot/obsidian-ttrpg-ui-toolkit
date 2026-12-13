@@ -30,7 +30,7 @@ describe("partyGroups", () => {
 });
 
 describe("withPartyGroups", () => {
-  it("hoists shared outcome pills from the last member up to the party block's top strip", () => {
+  it("merges a party short rest and all member hit-die spends into one unified card", () => {
     const segs = segments([
       "@(Party) Short rest",
       "@(Kowyn) Spends a hit die",
@@ -40,22 +40,22 @@ describe("withPartyGroups", () => {
       "=> Once we were sure the fight was done. [Kowyn/Hit Dice-1] [Talon/Hit Dice-1] [Time: +1h]",
     ]);
     const items = withPartyGroups(buildSidebarItems(segs), segs, party);
-    expect(items).toHaveLength(2);
-    expect(items.map((i) => i.group)).toEqual(["part", "last"]);
-    expect(items[0].rows.flatMap((r) => r.pills)).toEqual([
-      { name: "Short rest", value: "Party", kind: "multiattack" },
+    expect(items).toHaveLength(1);
+    expect(items[0].rows[0].pills).toEqual([{ name: "Short rest", value: "Party", kind: "multiattack" }]);
+    // Second member step starts with a visual sub-divider inside the unified card.
+    const talonRow = items[0].rows.find((r) => r.actorPill?.label === "Talon");
+    expect(talonRow?.dividerBefore).toBe(true);
+    // Closing outcome row holds both prose and the coalesced rest pills for the card's footer.
+    const lastRow = items[0].rows[items[0].rows.length - 1];
+    expect(lastRow.content).toBe("Once we were sure the fight was done.");
+    expect(lastRow.pills).toEqual([
       { name: "Time", value: "+1h", kind: "time" },
-      { name: "Hit Dice", kind: "dial" },
-      { name: "Hit Dice", kind: "dial" },
+      { name: "Hit Dice", value: "−1 each · Kowyn, Talon", kind: "dial" },
     ]);
-    // Last member keeps its outcome prose, with no duplicate tag strip in the middle.
-    expect(items[1].rows.flatMap((r) => r.pills)).toEqual([]);
-    expect(items[1].rows[items[1].rows.length - 1].content).toBe("Once we were sure the fight was done.");
   });
 
-  it("drops a tag-only outcome row on the last member once its pills are hoisted", () => {
+  it("merges consecutive member hit-die spends even without an explicit @(Party) opener", () => {
     const segs = segments([
-      "@(Party) Short rest",
       "@(Kowyn) Spends a hit die",
       "d: Healing | 1d8+2=9",
       "@(Talon) Spends a hit die",
@@ -63,17 +63,12 @@ describe("withPartyGroups", () => {
       "=> [Kowyn/Hit Dice-1] [Talon/Hit Dice-1] [Time: +1h]",
     ]);
     const items = withPartyGroups(buildSidebarItems(segs), segs, party);
-    expect(items[0].rows.flatMap((r) => r.pills).map((p) => p.name)).toEqual([
-      "Short rest",
-      "Time",
-      "Hit Dice",
-      "Hit Dice",
-    ]);
-    expect(items[1].rows).toHaveLength(2);
-    expect(items[1].rows.flatMap((r) => r.pills)).toEqual([]);
+    expect(items).toHaveLength(1);
+    expect(items[0].rows[0].pills.map((p) => p.name)).toEqual(["Short rest"]);
+    expect(items[0].rows.flatMap((r) => r.pills).map((p) => p.name)).toEqual(["Short rest", "Time", "Hit Dice"]);
   });
 
-  it("keeps per-member outcome pills on each member when earlier members have their own outcomes", () => {
+  it("combines multiple member steps with individual time outcomes into one card", () => {
     const segs = segments([
       "@(Party) Prepares",
       "@(Kowyn) Brews",
@@ -82,7 +77,7 @@ describe("withPartyGroups", () => {
       "=> Clear. [Time: +20m]",
     ]);
     const items = withPartyGroups(buildSidebarItems(segs), segs, party);
-    expect(items[0].rows.flatMap((r) => r.pills).map((p) => p.value)).toEqual(["Party", "+10m"]);
-    expect(items[1].rows.flatMap((r) => r.pills).map((p) => p.value)).toEqual(["+20m"]);
+    expect(items).toHaveLength(1);
+    expect(items[0].rows.flatMap((r) => r.pills).map((p) => p.value)).toEqual(["Party", "+10m", "+20m"]);
   });
 });

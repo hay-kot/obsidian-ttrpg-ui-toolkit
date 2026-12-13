@@ -1,7 +1,7 @@
 # Overworld Hex Maps — Design
 
 > **Status:** phases 0–4 BUILT (2026-10-15), 4b bases and height lift BUILT (2026-10-16); phase 5 (editing on the map) designed 2026-10-16 in §13, building; hex travel and hex battles unplanned. Ports the
-> [hex-map-editor](~/src/github.com/ddspog/hex-map-editor) prototype into the
+> `hex-map-editor` (`~/src/github.com/ddspog/hex-map-editor`) prototype into the
 > plugin as `rpg map` with `grid: hex`, for **overworld** maps — territory,
 > realms, regions, villages, roads and rivers — not battle maps. Supersedes the
 > hex half of `plan.md` Part 8 where they disagree (§11).
@@ -1473,7 +1473,7 @@ Forest]]" }` in Worthallow Forest). Wherever that map is imported, the
   the selected region (Alt-click or Pick takes a hex's innermost); the panel
   below sets its marking (Both / Outline / Fill / None), colours, note,
   parent and name. For an imported region, **Shown** picks
-  "As in <its map>" (this map's declaration dropped, the fields locked: edit
+  "As in \<its map\>" (this map's declaration dropped, the fields locked: edit
   it in its own map) or "Changed here" (this map's `override: true`, its
   fields going over the import's). **Remove region** (this map's own) takes
   its declaration and its tags on this map's hexes off, one undo step; for an

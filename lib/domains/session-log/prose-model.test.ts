@@ -7,6 +7,7 @@ import { resolveListOps } from "lib/domains/lonelog/list-ops";
 import {
   assembleProse,
   buildSidebarItems,
+  coalescePills,
   withActorRefs,
   withActorPages,
   withCombatantRolls,
@@ -541,7 +542,7 @@ describe("Chaos Factor — move the dial with [CF±1], the rest follows", () => 
 
   it("counts an op on a line grouped under an action", () => {
     const items = build(["@(Talon) Walk", "=> Fine", "[CF-1]", "? Does S02 occur?", "  Alterations: d10=8 vs CF"]);
-    expect(cfPill(items[0])).toBe("4");
+    expect(cfPill(items[0])).toBe("5 → 4");
     expect(detailCF(items[1])).toBe(4);
   });
 
@@ -585,7 +586,7 @@ describe("Chaos Factor — an op on the question moves the dial before it is ask
     const decl = { CF: { key: "CF", name: "Chaos Factor", min: 1, max: 9, default: 5 } };
     const [oracle] = buildSidebarItems(groupIntoProse(entries), resolveDialOps(entries, decl), undefined, { CF: 5 });
     const pills = oracle.rows.flatMap((r) => r.pills).map((p) => `${p.name}:${p.value}`);
-    expect(pills).toEqual(["Chaos Factor:4"]);
+    expect(pills).toEqual(["Chaos Factor:5 → 4"]);
     expect(oracle.rows.find((r) => r.detail)?.vars).toEqual({ CF: 4 });
   });
 });
@@ -756,11 +757,17 @@ describe("an action's actor, once", () => {
   });
 });
 
-describe("bookkeeping lines stay out of view", () => {
-  it("hides an entry's tag-only [Inv:] line, while the checklist still counts it", () => {
+describe("stowed items with implicit actor ownership", () => {
+  it("renders an action's tag-only [Inv:] line once as a stowed Package row for the actor", () => {
     const body = "@(Talon) Received [[Kowyn's Bag]] from Kobold.\n=> And I began to think.\n=> [Inv:[[Kowyn's Bag]]+1]";
     const [item] = buildSidebarItems(groupIntoProse(parseLonelog(body)));
-    expect(item.rows.map((r) => r.content)).toEqual(["Received [[Kowyn's Bag]] from Kobold.", "And I began to think."]);
+    expect(item.rows.map((r) => r.content)).toEqual([
+      "Received [[Kowyn's Bag]] from Kobold.",
+      "And I began to think.",
+      "+1 [[Kowyn's Bag]]",
+    ]);
+    expect(item.rows[2]).toMatchObject({ detail: true, label: "Talon", icon: { lucide: "Package" } });
+    expect(item.rows.flatMap((r) => r.pills)).toEqual([]);
     expect(item.rows[0].actorPill).toEqual({ label: "Talon" });
   });
 });
@@ -824,7 +831,7 @@ describe("mergeSidebarItems", () => {
     expect(items[0].rows[0].icon).toBeNull();
   });
 
-  it("merges end-of-scene list bookkeeping into the following Start Scene block", () => {
+  it("merges leading carryover list bookkeeping into the opening Start Scene block", () => {
     const body = [
       "=> [Threads+ Hunt the beast; Shelter Kowyn]",
       "=> [Characters+ Kowyn's kobold cult; Marcel]",
@@ -850,7 +857,7 @@ describe("mergeSidebarItems", () => {
     expect(items[0].rows.flatMap((r) => r.pills).map((p) => [p.name, p.value])).toEqual([
       ["Threads", "+Hunt the beast, Shelter Kowyn (2)"],
       ["Characters", "+Kowyn's kobold cult, Marcel (2)"],
-      ["Chaos Factor", "4"],
+      ["Chaos Factor", "5 → 4"],
     ]);
     const [threadsPill] = items[0].rows.flatMap((r) => r.pills);
     expect(threadsPill).toMatchObject({
@@ -861,7 +868,7 @@ describe("mergeSidebarItems", () => {
     expect(items[0].rows.some((r) => r.scene?.number === "02")).toBe(true);
   });
 
-  it("merges end-of-scene bookkeeping into a scene-test oracle split from Start Scene by a note", () => {
+  it("joins a scene-test oracle split from Start Scene by a note into one scene-opener card", () => {
     const body = [
       "=> [Characters+ Egil Hawthorne; Pip]",
       '? [CF+1] Does the "A night at Egil\'s hut" scene happen as expected?',
@@ -879,11 +886,10 @@ describe("mergeSidebarItems", () => {
       resolveListOps(entries, listDecls),
       { CF: 5 }
     );
-    expect(items).toHaveLength(3);
+    expect(items).toHaveLength(1);
     expect(items[0].kind).toBe("oracle");
     expect(items[0].rows.flatMap((r) => r.pills).map((p) => p.name)).toEqual(["Characters", "Chaos Factor"]);
-    expect(items[1].kind).toBe("meta");
-    expect(items[2].rows[0].scene?.number).toBe("05");
+    expect(items[0].rows.some((r) => r.scene?.number === "05")).toBe(true);
   });
 
   it("coalesces consecutive mid-scene bookkeeping lines into one block", () => {
@@ -965,9 +971,108 @@ describe("mergeSidebarItems", () => {
     expect(items[0].kind).toBe("world-event");
     expect(items[0].rows.flatMap((r) => r.pills).map((p) => [p.name, p.value])).toEqual([
       ["Characters", "+Stenar (1)"],
-      ["Chaos Factor", "6"],
+      ["Chaos Factor", "5 → 6"],
     ]);
     expect(items[0].rows.some((r) => r.content === "Keyed Scene: Encounter · Deadly Fight")).toBe(true);
     expect(items[0].rows.some((r) => r.scene?.number === "04" && r.scene?.name === "Stones in the Combe")).toBe(true);
+  });
+
+  it("keeps end-of-scene list updates off the next scene's card, prevents cross-actor hijacking, and batches numbered loot rolls", () => {
+    const body = [
+      "@(Lilith) Pays Wenna 24 sp",
+      "=> Lilith paid at the stairs. [Lilith/SP-17] [Lilith/GP-1] [Lilith/SP+3]",
+      "=> Kowyn shifted into an owl. [Kowyn/Wild Shape-1]",
+      "=> [Threads+ Give Egil's message]",
+      '? [CF-1] Does the "Next morning" scene happen as expected?',
+      "gen: Testing the Expected Scene",
+      "  Alterations: d10=8 vs CF -> Expected Scene",
+      "=> S02 Next Morning",
+      "d: Common gemstone 1 (Common Gemstones table) | 1d10=10",
+      "d: Common gemstone 2 (Common Gemstones table) | 1d10=9",
+      "d: Common gemstone 3 (Common Gemstones table) | 1d10=7",
+      "=> Harold named three gemstones out of his palm.",
+      "=> He paused and rubbed his hands.",
+    ].join("\n");
+    const entries = parseLonelog(body);
+    const dialDecl = { CF: { key: "CF", name: "Chaos Factor", default: 5, min: 1, max: 9 } };
+    const listDecls = { Threads: { name: "Threads", default: "New Thread", entries: [] } };
+    const items = buildSidebarItems(
+      groupIntoProse(entries),
+      resolveDialOps(entries, dialDecl),
+      resolveListOps(entries, listDecls),
+      { CF: 5 }
+    );
+    // 1) Lilith's payment sums SP (-17 + 3 = -14) and does NOT hijack Kowyn's Wild Shape.
+    expect(items[0].rows.flatMap((r) => r.pills).map((p) => [p.name, p.value])).toEqual([
+      ["Lilith · SP", "−14"],
+      ["Lilith · GP", "−1"],
+    ]);
+    // 2) End-of-scene Threads folds into the footer of Kowyn's card in S01 rather than hoisting onto S02.
+    expect(items[1].rows.flatMap((r) => r.pills).map((p) => [p.name, p.value])).toEqual([
+      ["Kowyn · Wild Shape", "−1"],
+      ["Threads", "+Give Egil's message (1)"],
+    ]);
+    expect(items[2].kind).toBe("oracle");
+    expect(items[2].rows.flatMap((r) => r.pills).map((p) => [p.name, p.value])).toEqual([["Chaos Factor", "5 → 4"]]);
+    // 3) 3 numbered gemstone rolls + summary outcome collapse into 1 haul card, and pure prose `=> He paused...` is omitted.
+    expect(items).toHaveLength(4);
+    expect(items[3].kind).toBe("roll");
+    expect(items[3].rows.map((r) => r.content)).toEqual([
+      "Common Gemstones table ×3 | 1d10=10; 1d10=9; 1d10=7",
+      "Harold named three gemstones out of his palm.",
+    ]);
+  });
+
+  it("sums relative TIME advances, omits clamped no-op [CF-1], batches 2+ result rolls, joins prompts with oracles, and omits zero-mechanic @ cards", () => {
+    const body = [
+      "S01 Inn",
+      "@(Kowyn) Slips into the bag without a word",
+      "=> Only the open bag lay by Lilith's feet.",
+      "@(Party) Rest at the inn",
+      "=> Bread and stew. [Time: +1h]",
+      "=> Slept past noon. [Time: +4h]",
+      "N(Wenna): Morning.",
+      "[CF=1]",
+      "N(Wenna): Safe travels.",
+      "=> [CF-1]",
+      "@(Party) Ask Harold if they can speak with Bram",
+      "? Is Bram fit to talk?",
+      "o: Fate Chart (Likely) d100=24 -> Yes",
+      "=> Harold eased a little.",
+      "N(Harold): Offering. Nell, the box.",
+      "d: Common art object 1 (Common Art Objects) | 1d10=8 -> Carnelian earrings",
+      "d: Common art object 2 (Common Art Objects) | 1d10=3 -> Embroidered silk scarf",
+      "=> A pair of earrings and a scarf.",
+      '@(Talon) @[[Talon Pallton|Talon]].action("Longbow") → Kobold, Tinkerer',
+      "d: Attack | d20+6=14 vs AC 12 -> Hit",
+      "=> The arrow struck true. [F:Fat Kobold, A|-marked] [F:Kobold, Tinkerer|+marked]",
+    ].join("\n");
+    const entries = parseLonelog(body);
+    const dialDecl = { CF: { key: "CF", name: "Chaos Factor", default: 5, min: 1, max: 9 } };
+    const items = buildSidebarItems(groupIntoProse(entries), resolveDialOps(entries, dialDecl), undefined, { CF: 5 });
+
+    // Zero-mechanic `@(Kowyn) Slips...` and clamped no-op `=> [CF-1]` are omitted!
+    expect(items).toHaveLength(5);
+    // 1) Rest at the inn coalesces +1h + +4h -> +5h
+    expect(coalescePills(items[0].rows.flatMap((r) => r.pills))).toEqual([
+      { name: "Time", value: "+5h", kind: "time" },
+    ]);
+    // 2) Explicit `[CF=1]` stays while clamped `[CF-1]` disappears
+    expect(items[1].rows.flatMap((r) => r.pills).map((p) => [p.name, p.value])).toEqual([["Chaos Factor", "1"]]);
+    // 3) `@(Party) Ask Harold...` joins with `? Is Bram fit to talk?`
+    expect(items[2].kind).toBe("oracle");
+    expect(items[2].rows[0].content).toContain("Ask Harold");
+    expect(items[2].rows.some((r) => r.content.includes("Is Bram fit to talk?"))).toBe(true);
+    // 4) 2+ numbered subtable rolls with `-> Result` collapse into one batch row
+    expect(items[3].rows[0].content).toBe(
+      "Common Art Objects ×2 | 1d10=8 → Carnelian earrings; 1d10=3 → Embroidered silk scarf"
+    );
+    // 5) Off-target `-marked` goes to pills while target `+marked` attaches as an inflict
+    expect(items[4].rows.flatMap((r) => r.inflicts ?? [])).toEqual([{ add: true, condition: "marked" }]);
+    expect(items[4].rows.flatMap((r) => r.pills)).toContainEqual({
+      name: "Fat Kobold, A",
+      value: "−marked",
+      kind: "foe",
+    });
   });
 });
