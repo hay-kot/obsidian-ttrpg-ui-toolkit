@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { combatTrailKey, headTrailKey, logTrails, nodeTrailKey, TRAIL_START } from "./log-trails";
+import { combatTrailKey, entryWords, headTrailKey, logTrails, nodeTrailKey, TRAIL_START } from "./log-trails";
 import type { ProseScene, SidebarItem } from "./prose-model";
 
 const item = (id: number): SidebarItem => ({ id, kind: "action", rows: [] });
@@ -93,5 +93,51 @@ describe("logTrails", () => {
   it("puts everything at the top when there is no prose", () => {
     const m = logTrails([], [1, 2].map(item));
     expect(ids(m, TRAIL_START)).toEqual([1, 2]);
+  });
+
+  it("summarizes scene checks, oracle answers, roll outcomes, and tag-only pill cards in entryWords", () => {
+    expect(
+      entryWords({
+        id: 1,
+        kind: "oracle",
+        rows: [
+          { icon: { glyph: "?" }, content: 'Does the "Wenna\'s, the Hunt Talk" scene happen?', pills: [] },
+          { icon: null, detail: true, content: "d10=4 vs CF -> Expected Scene", pills: [] },
+          {
+            icon: { lucide: "CornerDownRight" },
+            content: 'Start Scene(14): "Wenna\'s"',
+            pills: [],
+            scene: { original: "S14 Wenna's", number: "14", name: "Wenna's", hadS: true },
+          },
+        ],
+      })
+    ).toBe("Expected Scene");
+
+    expect(
+      entryWords({
+        id: 2,
+        kind: "oracle",
+        rows: [
+          { icon: { glyph: "?" }, content: "Is Bram fit to talk?", pills: [] },
+          { icon: { lucide: "Dices" }, content: "d100=24 → Yes", pills: [] },
+        ],
+      })
+    ).toBe("Is Bram fit → Yes");
+
+    expect(
+      entryWords({
+        id: 3,
+        kind: "consequence",
+        rows: [
+          {
+            icon: null,
+            content: "",
+            pills: [
+              { name: "Characters", value: "+Nell, Bram (17)", kind: "list", items: ["Nell", "Bram"], listOp: "+" },
+            ],
+          },
+        ],
+      })
+    ).toBe("+2 characters");
   });
 });

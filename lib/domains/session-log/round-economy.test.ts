@@ -253,4 +253,24 @@ describe("a round's economy", () => {
       ["action", false, "Short rest"],
     ]);
   });
+
+  it("reconciles turn-end self -prone onto an earlier Stands up step in the same turn card", () => {
+    const segs = segments([
+      "[COMBAT]",
+      "T3",
+      "R(Kowyn)",
+      "@(Kowyn) Stands up",
+      '@(Kowyn) @[[Kowyn]].action("Magnetobolt º") → Stenar B',
+      "d: Attack | 2d20kh1+6=[4,16]=22 vs 13 -> Success",
+      "d: Force damage | 1d6=5",
+      "d: Stenar B · STR save (Magnetobolt) | d20+2=10 vs 14 -> Failure",
+      "=> Kowyn scrambled up and yanked it flat. [PC:Kowyn|-prone] [F:Stenar B|+prone]",
+    ]);
+    const items = withRoundEconomy(buildSidebarItems(segs), roundEconomies(segs, kindOf));
+    const turnCard = items.find((i) => i.kind === "turn")!;
+    const standRow = turnCard.rows.find((r) => r.content === "Stands up")!;
+    const magRow = turnCard.rows.find((r) => r.content.includes("Magnetobolt"))!;
+    expect(standRow.inflicts).toEqual([{ add: false, condition: "prone" }]);
+    expect(magRow.inflicts).toBeUndefined();
+  });
 });

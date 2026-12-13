@@ -278,10 +278,13 @@ function parseLine(line: string): LonelogEntry | null {
   // strips to "", so it never reaches prose).
   if (line.startsWith("[")) {
     const isKnownTagLine =
-      /^\[(?:#)?(?:Inv|Wealth|PC|N|F|R|Clock|Track|Dial|Timer|Thread|E|L|Init|Pos|Mv|Group|Mark|Enc):/.test(line);
+      /^\[(?:#)?(?:Inv|Wealth|PC|N|F|Faction|Party|R|Clock|Track|Dial|Timer|Thread|E|L|Init|Pos|Mv|Time|Weather|Group|Mark|Enc):/.test(
+        line
+      );
     const isDialOpLine = /^\[[A-Z][A-Z0-9]*(?:[:=+-]\s*\d+|\?)\]/.test(line);
-    const isPcOpLine = /^\[[^\]|/:]+\/[^\]|/:]+?\s*(?:[=+-]\s*\d+|\?)\]$/.test(line);
-    if (isKnownTagLine || isDialOpLine || isPcOpLine) {
+    const isPcOpLine = /^\[[^\]|/:]+\/[^\]|/:]+?\s*(?:[=+-]\s*\d+|\?)\]/.test(line);
+    const isListOpLine = /^\[[A-Z][a-z][A-Za-z ]*?\s*(?:@\s*[^\][]*|[+-]\s*[^\][]+|\?)\]/.test(line);
+    if (isKnownTagLine || isDialOpLine || isPcOpLine || isListOpLine) {
       const tags = extractTags(line);
       if (tags.length > 0) {
         return { type: "consequence", text: line, tags, conclusion: stripTags(line) };

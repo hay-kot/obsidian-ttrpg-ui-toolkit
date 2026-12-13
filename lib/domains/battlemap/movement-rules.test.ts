@@ -119,4 +119,53 @@ describe("a move an effect grants", () => {
     ].flat();
     expect([c.offTurn, c.allowance]).toEqual([true, undefined]);
   });
+
+  it("recognizes reaction teleports and involuntary forced displacement without warnings", () => {
+    expect(
+      parseMoveGrant(
+        "Rock Step",
+        "When a friendly stenar is moved, this stenar can teleport to an unoccupied space within 5 feet of it."
+      )
+    ).toEqual({
+      limit: "unlimited",
+      noProvoke: true,
+      from: "Rock Step",
+      teleportOrForced: true,
+    });
+    expect(parseMoveGrant("Misty Step", "Briefly surrounded by silvery mist, you teleport up to 30 feet.")).toEqual({
+      limit: 30,
+      noProvoke: true,
+      from: "Misty Step",
+      teleportOrForced: true,
+    });
+
+    const segs = groupIntoProse(
+      parseLonelog(
+        [
+          "[Init: Kowyn 14 @K8; Stenar A 3 @J7; Stenar B 4 @J8]",
+          "[COMBAT: [[The Combe]]]",
+          "T2",
+          "R(Kowyn)",
+          "@(Stenar A) [Mv: I4] Pushed 10 ft",
+        ].join("\n")
+      )
+    );
+    const [b] = foldBattles(segs);
+    const checks = [
+      ...checkMoves(
+        b,
+        undefined,
+        (n) => ({ speed: 30, reach: 5, foe: /stenar/i.test(n) }),
+        (n) => ({ dashed: false, disengaged: false, start: 0, current: /kowyn/i.test(n) })
+      ).values(),
+    ].flat();
+    expect(checks).toHaveLength(1);
+    expect(checks[0]).toMatchObject({
+      name: "Stenar A",
+      granted: "forced",
+      provokes: [],
+    });
+    expect(checks[0].offTurn).toBeUndefined();
+    expect(checks[0].allowance).toBeUndefined();
+  });
 });

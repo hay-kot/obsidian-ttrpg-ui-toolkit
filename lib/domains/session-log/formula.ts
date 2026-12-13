@@ -733,13 +733,37 @@ export function foldDiceBreakdown(text: string): string {
   return at.test(body) ? body.replace(at, `$1$2[${list}]=`) : body;
 }
 
+/** Extract a trailing `(DC N)` or `(DC N; ...)` from a check label when `vs` was omitted. */
+function extractLabelDc(label: string): { label: string | undefined; dc: number } | null {
+  // Exact trailing `(DC 12)`
+  const exact = label.match(/^(.*?)\s*\(\s*DC\s*(\d+)\s*\)\s*$/i);
+  if (exact) {
+    const cleaned = exact[1].trim();
+    return { label: cleaned || undefined, dc: parseInt(exact[2], 10) };
+  }
+  // Leading `DC 13; ...` or trailing `...; DC 13` inside a trailing parenthetical
+  const leadingInParen = label.match(/^(.*?)\(\s*DC\s*(\d+)\s*[;:,]\s*([^()]+)\)\s*$/i);
+  if (leadingInParen) {
+    const prefix = leadingInParen[1].trim();
+    const rest = leadingInParen[3].trim();
+    return { label: prefix ? `${prefix} (${rest})` : `(${rest})`, dc: parseInt(leadingInParen[2], 10) };
+  }
+  const trailingInParen = label.match(/^(.*?)\(\s*([^()]+?)\s*[;,]\s*DC\s*(\d+)\s*\)\s*$/i);
+  if (trailingInParen) {
+    const prefix = trailingInParen[1].trim();
+    const rest = trailingInParen[2].trim();
+    return { label: prefix ? `${prefix} (${rest})` : `(${rest})`, dc: parseInt(trailingInParen[3], 10) };
+  }
+  return null;
+}
+
 export function parseFormula(text: string, ctx?: FormulaContext): Formula | null {
   const trimmed = foldDiceBreakdown(text.trim());
   if (!trimmed) return null;
 
   const arrowParts = trimmed.split(/\s*(?:->|→)\s*/);
   let checkText = arrowParts[0];
-  const result = arrowParts.length > 1 ? arrowParts.slice(1).join(" → ").trim() : null;
+  let result = arrowParts.length > 1 ? arrowParts.slice(1).join(" → ").trim() : null;
 
   // `Stealth | d20+5=18` — the name of the check, divided from the formula. Taken
   // off before anything else, so the rest parses exactly as an unlabelled line
@@ -784,13 +808,43 @@ export function parseFormula(text: string, ctx?: FormulaContext): Formula | null
   const vsParts = checkText.split(/\s+vs\.?\s+/i);
   if (vsParts.length === 2) {
     const left = parseTerm(vsParts[0], ctx);
-    const right = parseTerm(vsParts[1], ctx);
+    let right = parseTerm(vsParts[1], ctx);
+    if (left.kind === "dice" && right.kind === "text" && /^\d+$/.test(right.text) && !/\bparry\b/i.test(label ?? "")) {
+      const isAttackLabel = /\battack\b/i.test(label ?? "");
+      right = {
+        kind: "threshold",
+        label: isAttackLabel ? "AC" : "DC",
+        value: parseInt(right.text, 10),
+        raw: right.text,
+        inferred: true,
+      };
+    }
+    if (right.kind === "threshold" && right.label === "AC" && result) {
+      if (/^success$/i.test(result)) result = "Hit";
+      else if (/^fail(?:ure)?$/i.test(result)) result = "Miss";
+    }
     const lv = comparableValue(left);
     const rv = comparableValue(right);
     const winner = lv != null && rv != null && lv !== rv ? (lv > rv ? "left" : "right") : null;
     check = { kind: "contest", left, right, winner };
   } else {
-    check = { kind: "single", term: parseTerm(checkText, ctx) };
+    const left = parseTerm(checkText, ctx);
+    const labelDc = left.kind === "dice" && label ? extractLabelDc(label) : null;
+    if (labelDc) {
+      label = labelDc.label;
+      const right: ThresholdTerm = {
+        kind: "threshold",
+        label: "DC",
+        value: labelDc.dc,
+        raw: `DC ${labelDc.dc}`,
+        inferred: true,
+      };
+      const lv = comparableValue(left);
+      const winner = lv != null && lv !== right.value ? (lv > right.value ? "left" : "right") : null;
+      check = { kind: "contest", left, right, winner };
+    } else {
+      check = { kind: "single", term: left };
+    }
   }
 
   // Only a formula if it carries a recognizable dice/threshold token; otherwise

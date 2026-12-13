@@ -14,6 +14,7 @@
 import * as React from "react";
 import { Lucide } from "lib/ui/primitives/Lucide";
 import { ActorPill } from "./action-call";
+import { combatantKey } from "lib/domains/session-log/initiative";
 import { InlineMarkdown } from "./inline-markdown";
 import { ChoiceOnlyView, ChoiceSelect, DieChip, FormulaView, WordPicker, type DieEditContext } from "./formula";
 import {
@@ -517,7 +518,7 @@ function RowContent({
         ) : (
           <FormulaView formula={formulas[0]} edit={rollEdit} />
         )}
-        {row.leaves && <TargetLeft leaves={row.leaves} sourcePath={sourcePath} />}
+        {row.leaves && <TargetLeft leaves={row.leaves} extraLeaves={row.extraLeaves} sourcePath={sourcePath} />}
         {row.inflicts && <Inflicts changes={row.inflicts} />}
       </>
     );
@@ -525,6 +526,16 @@ function RowContent({
   const shownActors = row.actorPill
     ? [row.actorPill.label, ...(row.actorPill.page ? [row.actorPill.page] : [])]
     : undefined;
+  const isActionHeader =
+    !row.detail &&
+    !row.scene &&
+    !row.rule &&
+    (!!row.actorPill ||
+      (!!row.icon && "glyph" in row.icon && row.icon.glyph === "@") ||
+      /^@?\[\[[^\]]+\]\]\.\w+\(/.test(row.content));
+  const qualifierMatch = isActionHeader ? row.content.match(/^(.*\S)\s+(\([^()]+\))\s*$/) : null;
+  const mainContent = qualifierMatch ? qualifierMatch[1] : row.content;
+  const qualifier = qualifierMatch ? qualifierMatch[2] : undefined;
   return (
     <>
       {row.actorPill && (
@@ -533,7 +544,15 @@ function RowContent({
         </>
       )}
       {row.label && <span className="lonelog-row-label">{row.label}</span>}
-      {row.content && <InlineMarkdown source={row.content} sourcePath={sourcePath} alreadyShownActors={shownActors} />}
+      {mainContent && <InlineMarkdown source={mainContent} sourcePath={sourcePath} alreadyShownActors={shownActors} />}
+      {qualifier && (
+        <>
+          {" "}
+          <span className="lonelog-action-qualifier">
+            <InlineMarkdown source={qualifier} sourcePath={sourcePath} alreadyShownActors={shownActors} />
+          </span>
+        </>
+      )}
       {row.inflicts && <Inflicts changes={row.inflicts} />}
       {row.economy && <RoundTally economy={row.economy} />}
     </>
@@ -603,16 +622,29 @@ function Inflicts({ changes }: { changes: Array<ConditionChange & { who?: string
   );
 }
 
-/** What a damage row left its target with: `→ Fat Kobold, A KO` — the target a
- *  link (as the log wrote it), its health after it. */
-function TargetLeft({ leaves, sourcePath }: { leaves: { target: string; left: string }; sourcePath: string }) {
+/** What a damage row left its target(s) with: `→ Fat Kobold, A KO` (and `· Stenar B 15/21 HP` for AoE). */
+function TargetLeft({
+  leaves,
+  extraLeaves,
+  sourcePath,
+}: {
+  leaves: { target: string; left: string };
+  extraLeaves?: Array<{ target: string; left: string }>;
+  sourcePath: string;
+}) {
+  const all = [leaves, ...(extraLeaves ?? [])];
   return (
     <span className="lonelog-row-leaves">
       <span className="lonelog-row-leaves-arrow" aria-hidden="true">
         →
       </span>{" "}
-      <InlineMarkdown source={leaves.target} sourcePath={sourcePath} className="lonelog-row-leaves-target" />{" "}
-      <span className={`lonelog-row-leaves-left${leaves.left === "KO" ? " is-ko" : ""}`}>{leaves.left}</span>
+      {all.map((entry, idx) => (
+        <React.Fragment key={`${entry.target}:${idx}`}>
+          {idx > 0 && <span className="lonelog-row-leaves-sep"> · </span>}
+          <InlineMarkdown source={entry.target} sourcePath={sourcePath} className="lonelog-row-leaves-target" />{" "}
+          <span className={`lonelog-row-leaves-left${entry.left === "KO" ? " is-ko" : ""}`}>{entry.left}</span>
+        </React.Fragment>
+      ))}
     </span>
   );
 }
@@ -695,14 +727,26 @@ export function SidebarEntry({
   const inlineByRow = new Map<number, SidebarPill[]>();
 
   if (!isPurePillsCard) {
+    // Suppress footer/top `[PC:Name|HP±N]` pills when an inline `→ Name X/Y HP` badge
+    // already renders on a damage/healing roll row in the same card.
+    const leavesActors = new Set<string>();
+    for (const r of item.rows) {
+      if (r.leaves) leavesActors.add(combatantKey(r.leaves.target));
+      for (const ex of r.extraLeaves ?? []) leavesActors.add(combatantKey(ex.target));
+    }
+    const isDuplicateHpPill = (p: SidebarPill): boolean =>
+      !!p.hpActor && leavesActors.size > 0 && leavesActors.has(combatantKey(p.hpActor));
+
     const topDialKeys = new Set<string>();
     item.rows.forEach((row, ri) => {
       for (const p of row.pills) {
+        if (isDuplicateHpPill(p)) continue;
         if (isTopFramingPill(p, ri) && p.dialKey && !p.pcOp) topDialKeys.add(p.dialKey.toUpperCase());
       }
     });
     item.rows.forEach((row, ri) => {
       for (const p of row.pills) {
+        if (isDuplicateHpPill(p)) continue;
         const matchesTopDial = !!p.dialKey && !p.pcOp && topDialKeys.has(p.dialKey.toUpperCase());
         if (isTopFramingPill(p, ri) || matchesTopDial) {
           topRaw.push(p);

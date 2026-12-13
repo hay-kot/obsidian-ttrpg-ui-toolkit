@@ -338,6 +338,75 @@ export function withRoundEconomy(items: SidebarItem[], economies: Map<number, Ro
       if (child.kind === "action" || child.kind === "roll") seenAction = true;
     }
 
+    // Reconcile turn-end self `-prone` onto an earlier `Stands up` step in the same turn card.
+    const standIdx = bodyRows.findIndex(
+      (r) =>
+        !r.detail &&
+        !r.rollable &&
+        r.actor &&
+        entry.tally &&
+        sameActor(r.actor, entry.tally.owner) &&
+        /^(?:stands?\s+up|gets?\s+up|rises?)\b/i.test(r.content.trim())
+    );
+    if (standIdx >= 0 && entry.tally) {
+      const liftedProne: NonNullable<SidebarRow["inflicts"]> = [];
+      for (let ri = 0; ri < bodyRows.length; ri++) {
+        if (ri === standIdx || !bodyRows[ri].inflicts?.length) continue;
+        const kept: NonNullable<SidebarRow["inflicts"]> = [];
+        for (const inf of bodyRows[ri].inflicts!) {
+          const isSelfProneLift =
+            !inf.add && inf.condition.toLowerCase() === "prone" && (!inf.who || sameActor(inf.who, entry.tally.owner));
+          if (isSelfProneLift)
+            liftedProne.push({ add: false, condition: inf.condition, ...(inf.from ? { from: inf.from } : {}) });
+          else kept.push(inf);
+        }
+        if (kept.length !== bodyRows[ri].inflicts!.length) {
+          bodyRows[ri] = { ...bodyRows[ri], inflicts: kept.length > 0 ? kept : undefined };
+        }
+      }
+      if (liftedProne.length > 0) {
+        const existing = bodyRows[standIdx].inflicts ?? [];
+        const mergedInflicts = [...existing];
+        for (const lp of liftedProne) {
+          if (!mergedInflicts.some((x) => !x.add && x.condition.toLowerCase() === "prone")) {
+            mergedInflicts.push(lp);
+          }
+        }
+        bodyRows[standIdx] = { ...bodyRows[standIdx], inflicts: mergedInflicts };
+      }
+    }
+
+    // Reconcile turn-end target `+condition` onto an earlier failed save in the same turn card
+    // when the later strike itself had no save (e.g. `Trip` STR save followed by `Glaive` + `[F:...|+prone]`).
+    for (let ri = 0; ri < bodyRows.length; ri++) {
+      const row = bodyRows[ri];
+      if (!row.inflicts?.length || /\bsave\b/i.test(row.content.split("|")[0] ?? "")) continue;
+      const kept: NonNullable<SidebarRow["inflicts"]> = [];
+      for (const inf of row.inflicts) {
+        if (!inf.add) {
+          kept.push(inf);
+          continue;
+        }
+        const saveIdx = bodyRows.findIndex(
+          (sr, si) =>
+            si < ri && !!sr.rollable && /\bsave\b/i.test(sr.content.split("|")[0] ?? "") && /\bfail/i.test(sr.content)
+        );
+        if (saveIdx >= 0) {
+          const prev = bodyRows[saveIdx].inflicts ?? [];
+          if (
+            !prev.some((x) => x.add && x.condition.toLowerCase() === inf.condition.toLowerCase() && x.who === inf.who)
+          ) {
+            bodyRows[saveIdx] = { ...bodyRows[saveIdx], inflicts: [...prev, inf] };
+          }
+        } else {
+          kept.push(inf);
+        }
+      }
+      if (kept.length !== row.inflicts.length) {
+        bodyRows[ri] = { ...bodyRows[ri], inflicts: kept.length > 0 ? kept : undefined };
+      }
+    }
+
     out.push({
       ...mergeItemIds(entry.turn, ...entry.children),
       kind: "turn",

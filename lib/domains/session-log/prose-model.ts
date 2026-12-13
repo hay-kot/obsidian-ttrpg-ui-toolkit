@@ -13,7 +13,7 @@
  */
 
 import { encounterTagsIn } from "./prepared-encounter";
-import { actionTarget, leadingActionCall } from "./action-call";
+import { actionTarget, findActionCalls, leadingActionCall } from "./action-call";
 import { parseSceneMarker } from "lib/domains/lonelog/parser";
 import { stripTags } from "lib/domains/lonelog/tag-extractor";
 import { answerFateCheck, answerFateQuestion, fateCheckModifier, fateThreshold } from "lib/domains/gm/fate-chart";
@@ -367,6 +367,8 @@ export interface SidebarPill {
   dialFilling?: boolean;
   dialPlaceholder?: boolean;
   pcOp?: { pc: string; resource: string; delta?: number; set?: number };
+  /** Actor name when this pill represents a `[PC:Name|HP…]` change (suppressed if `leaves` already shows it). */
+  hpActor?: string;
 }
 
 /**
@@ -441,6 +443,8 @@ export interface SidebarRow {
   /** What a damage row left its target with: the target as the log wrote it
    *  (its link — `Fat [[Kobold, A]]`) and its health after (`6/9 HP`, `KO`). */
   leaves?: { target: string; left: string };
+  /** Additional target health outcomes on multi-target AoE damage/healing rows. */
+  extraLeaves?: Array<{ target: string; left: string }>;
   /** What the entry did to its target's conditions (`+pinned` from Icicle
    *  Javelin º), shown on its attack/save/effect row — the target's own row
    *  would only repeat the action line. */
@@ -618,7 +622,15 @@ function tagPill(tag: PersistentTag): SidebarPill {
     case "pc": {
       const nonCond = tag.changes.filter((c) => !conditionChange(c)).map(shownName);
       if (nonCond.length === 0 && tag.changes.length > 0) return { name: "", kind: tag.kind };
-      return { name: shownName(tag.name), value: nonCond.length ? nonCond.join(", ") : undefined, kind: tag.kind };
+      const pcName = shownName(tag.name);
+      if (nonCond.length === 1) {
+        const hpM = nonCond[0].match(/^HP\s*([+-]?)\s*(\d+(?:\s*\/\s*\d+)?)$/i);
+        if (hpM) {
+          const val = hpM[1] === "-" ? `−${hpM[2]}` : hpM[1] === "+" ? `+${hpM[2]}` : hpM[2];
+          return { name: `${pcName} · HP`, value: val, kind: tag.kind, hpActor: pcName };
+        }
+      }
+      return { name: pcName, value: nonCond.length ? nonCond.join(", ") : undefined, kind: tag.kind };
     }
     case "clock":
     case "event":
@@ -1392,7 +1404,7 @@ export function buildSidebarItems(
         const defaultOwner = cleanActor && !/^party$/i.test(cleanActor) ? cleanActor : undefined;
         const preMoves = movePills((seg.action.tags ?? []).filter((t) => !(t.kind === "move" && t.after)));
         const postMoves = movePills((seg.action.tags ?? []).filter((t) => t.kind === "move" && t.after));
-        const rollRows = seg.rolls.map(rollRow);
+        const rollRows = collapseNumberedBatchRolls(seg.rolls.map(rollRow));
         const contRows = continuationRows(extras);
         const consRows = seg.consequences
           .filter(isShown)
@@ -1438,7 +1450,7 @@ export function buildSidebarItems(
               content: seg.entry.tags.length > 0 ? stripTags(seg.entry.text) : seg.entry.text,
               pills: seg.entry.tags.map(tagPill).filter((p) => p.name),
             },
-            ...seg.rolls.map(rollRow),
+            ...collapseNumberedBatchRolls(seg.rolls.map(rollRow)),
             ...continuationRows(extras),
             ...seg.consequences
               .filter(isShown)
@@ -1494,7 +1506,7 @@ export function buildSidebarItems(
             pills: [],
           });
         }
-        rows.push(...seg.rolls.map(rollRow));
+        rows.push(...collapseNumberedBatchRolls(seg.rolls.map(rollRow)));
         rows.push(...continuationRows(extras));
         rows.push(
           ...seg.consequences
@@ -1648,12 +1660,16 @@ export function buildSidebarItems(
       if (!ops || ops.length === 0) continue;
       let oi = 0;
       for (const row of item.rows) {
-        row.pills = row.pills.map((p) => {
-          if (!p.dialPlaceholder || oi >= ops.length) return p;
-          if (ops[oi].key.toLowerCase() !== (p.dialKey ?? "").toLowerCase()) return p;
-          return dialOpPill(ops[oi++]);
+        row.pills = row.pills.flatMap((p) => {
+          if (!p.dialPlaceholder || oi >= ops.length) return [p];
+          if (ops[oi].key.toLowerCase() !== (p.dialKey ?? "").toLowerCase()) return [p];
+          const r = ops[oi++];
+          // Omit clamped no-op session dial deltas (e.g. `[CF-1]` when CF is already at floor 1).
+          if ((r.op === "inc" || r.op === "dec") && !r.pc && !r.filling && r.prev === r.current) return [];
+          return [dialOpPill(r)];
         });
       }
+      item.rows = item.rows.filter((r) => saysSomething(r) || r.detail || !!r.economy || !!r.foe);
     }
   }
 
@@ -1741,13 +1757,13 @@ export function buildSidebarItems(
         ]
       : [];
 
-    const allConds: Array<ConditionChange & { bearer: string }> = [];
+    const allConds: Array<ConditionChange & { bearer: string; tagKind: "pc" | "foe" }> = [];
     for (const tag of segAllTags) {
       if (tag.kind !== "foe" && tag.kind !== "pc") continue;
       const list = tag.kind === "pc" ? tag.changes : tag.tags;
       for (const raw of list) {
         const ch = conditionChange(raw);
-        if (ch) allConds.push({ ...ch, bearer: shownName(tag.name) });
+        if (ch) allConds.push({ ...ch, bearer: shownName(tag.name), tagKind: tag.kind });
       }
     }
 
@@ -1762,7 +1778,12 @@ export function buildSidebarItems(
             combatantKey(f.name) !== combatantKey(caller) && matchActor(caller, [{ name: combatantKey(f.name) }]) < 0
         )
       : all;
-    const target = item.kind === "action" ? actionTarget(item.rows[0].content) : undefined;
+    const target =
+      item.kind === "action"
+        ? actionTarget(item.rows[0].content)
+            ?.replace(/\s*\([^()]*\)\s*$/, "")
+            .trim()
+        : undefined;
     const isTarget = (name: string) => !!target && combatantKey(name) === combatantKey(target);
     const tagsOf = (name: string) =>
       (segHere ? segmentFoes(segHere) : []).filter((t) => combatantKey(t.name) === combatantKey(name));
@@ -1778,33 +1799,52 @@ export function buildSidebarItems(
     if (named) item.rows[0] = { ...item.rows[0], targetAs: named.name };
 
     // Place inline condition chips on the exact roll/action/outcome row that caused them:
-    //   - PC conditions (`[PC:Kowyn|+prone]`, `[PC:Jacqui|+sanctuary]`) ALWAYS attach inline;
-    //   - Foe conditions attach inline when the foe is the action's target or the actor itself
-    //     (multi-foe untargeted effects still keep their per-foe detail rows when needed).
+    //   - PC conditions (`[PC:Kowyn|+prone]`, `[PC:Jacqui|+sanctuary]`) attach inline;
+    //   - Foe conditions attach inline when the foe is the action's target or the actor itself;
+    //   - Off-target expired condition removals (`[F:Fat Kobold, A|-marked]` when attacking
+    //     another target) drop into footer pills instead of cluttering the `@` action header.
     const distinctBearers = new Set(allConds.map((c) => combatantKey(c.bearer)));
     for (const c of allConds) {
-      const isFoeUntargeted =
-        foes.some((f) => combatantKey(f.name) === combatantKey(c.bearer)) &&
-        !isTarget(c.bearer) &&
-        (!caller || combatantKey(caller) !== combatantKey(c.bearer));
+      const bearerKey = combatantKey(c.bearer);
+      const isCaller = !!caller && combatantKey(caller) === bearerKey;
+      const isFoeUntargeted = foes.some((f) => combatantKey(f.name) === bearerKey) && !isTarget(c.bearer) && !isCaller;
       if (isFoeUntargeted) continue;
 
       const labelOf = (r: SidebarRow) => r.content.split("|")[0] ?? "";
       const rollIdxs = item.rows.map((r, i) => (r.rollable ? i : -1)).filter((i) => i >= 0);
-      const bearerKey = combatantKey(c.bearer);
       const namedSave = rollIdxs.find(
         (i) => /\bsave\b/i.test(labelOf(item.rows[i])) && combatantKey(labelOf(item.rows[i])).includes(bearerKey)
       );
       const anySave =
         distinctBearers.size === 1 ? rollIdxs.find((i) => /\bsave\b/i.test(labelOf(item.rows[i]))) : undefined;
+
+      // Off-target expired condition removal (`Fat Kobold, A · −marked` while attacking `Kobold, Tinkerer`):
+      // emit as a footer pill on the consequence/last row rather than pinning onto row 0.
+      if (!c.add && !isTarget(c.bearer) && !isCaller && namedSave == null && anySave == null) {
+        const lastIdx = item.rows.length - 1;
+        const expiredPill: SidebarPill = {
+          name: c.bearer,
+          value: `−${c.condition}`,
+          kind: c.tagKind,
+        };
+        item.rows[lastIdx] = { ...item.rows[lastIdx], pills: [...item.rows[lastIdx].pills, expiredPill] };
+        continue;
+      }
+
+      const standRowIdx =
+        isCaller && !c.add && c.condition.toLowerCase() === "prone"
+          ? item.rows.findIndex(
+              (r) => !r.detail && !r.rollable && /\b(?:stands?\s+up|gets?\s+up|rises?)\b/i.test(r.content)
+            )
+          : -1;
       const attackIdx = isTarget(c.bearer)
         ? (rollIdxs.find((i) => /attack/i.test(labelOf(item.rows[i]))) ?? rollIdxs[rollIdxs.length - 1])
         : undefined;
-      const at = namedSave ?? anySave ?? attackIdx ?? 0;
+      const at = standRowIdx >= 0 ? standRowIdx : (namedSave ?? anySave ?? attackIdx ?? 0);
+      const callerTargetsSomeoneElse = isCaller && !c.add && !!target && !isTarget(c.bearer) && standRowIdx < 0;
       const rowContextNamesBearer =
-        isTarget(c.bearer) ||
-        (!!caller && combatantKey(caller) === bearerKey) ||
-        combatantKey(labelOf(item.rows[at])).includes(bearerKey);
+        !callerTargetsSomeoneElse &&
+        (isTarget(c.bearer) || isCaller || combatantKey(labelOf(item.rows[at])).includes(bearerKey));
       const chip: ConditionChange & { who?: string } = {
         add: c.add,
         condition: c.condition,
@@ -1833,14 +1873,21 @@ export function buildSidebarItems(
     item.rows.splice(1, 0, ...rows);
   }
 
+  // Drop items whose rows all emptied out (e.g. a clamped no-op `[CF-1]` at floor 1).
+  const nonEmptyItems = items.filter((it) => it.rows.length > 0);
+
   // Structural markers (`[COMBAT]`, `[/COMBAT]`, `[TRAVEL]`, `[/TRAVEL]`, `S##`) emit no
   // sidebar item of their own, so record which sidebar items sit immediately after one —
-  // `mergeSidebarItems` never merges across a fight/journey/scene boundary.
+  // `mergeSidebarItems` never merges across a fight/journey/scene boundary — and which
+  // items fall inside `[COMBAT]`…`[/COMBAT]`.
   const boundaryIds = new Set<number>();
+  const inCombatIds = new Set<number>();
   {
     let crossedBoundary = false;
-    const itemById = new Set(items.map((it) => it.id));
+    let inCombat = false;
+    const itemById = new Set(nonEmptyItems.map((it) => it.id));
     for (const seg of segments) {
+      if (seg.type === "combat-start" || seg.type === "round") inCombat = true;
       if (
         seg.type === "combat-start" ||
         seg.type === "combat-end" ||
@@ -1849,16 +1896,43 @@ export function buildSidebarItems(
         seg.type === "scene"
       ) {
         crossedBoundary = true;
+        if (seg.type === "combat-end") inCombat = false;
         continue;
       }
       if (itemById.has(seg.sourceIndex)) {
         if (crossedBoundary) boundaryIds.add(seg.sourceIndex);
+        if (inCombat) inCombatIds.add(seg.sourceIndex);
         crossedBoundary = false;
       }
     }
   }
 
-  return mergeSidebarItems(items, segments.length > 1, boundaryIds);
+  return mergeSidebarItems(nonEmptyItems, segments.length > 1, boundaryIds, inCombatIds);
+}
+
+/** Parse a relative time advance (`+1h`, `+4h`, `+0.25h`, `+30min`, `+1d 2h`) into minutes. */
+function parseRelativeTimeMinutes(raw: string | undefined): { minutes: number; hadDays: boolean } | null {
+  if (!raw) return null;
+  const m = raw
+    .trim()
+    .match(
+      /^\+\s*(?:(\d+(?:\.\d+)?)\s*d)?\s*(?:(\d+(?:\.\d+)?)\s*h(?:rs?)?)?\s*(?:(\d+(?:\.\d+)?)\s*m(?:in(?:s)?)?)?$/i
+    );
+  if (!m || (!m[1] && !m[2] && !m[3])) return null;
+  const days = m[1] ? parseFloat(m[1]) : 0;
+  const hours = m[2] ? parseFloat(m[2]) : 0;
+  const mins = m[3] ? parseFloat(m[3]) : 0;
+  const total = Math.round(days * 1440 + hours * 60 + mins);
+  return total > 0 ? { minutes: total, hadDays: !!m[1] } : null;
+}
+
+function formatRelativeTimeMinutes(total: number, hadDays: boolean): string {
+  if (hadDays && total >= 1440 && total % 1440 === 0) return `+${total / 1440}d`;
+  const h = Math.floor(total / 60);
+  const m = Math.round(total % 60);
+  if (h > 0 && m > 0) return `+${h}h ${m}m`;
+  if (h > 0) return `+${h}h`;
+  return `+${m}m`;
 }
 
 /**
@@ -1994,10 +2068,29 @@ export function coalescePills(pills: SidebarPill[]): SidebarPill[] {
     step2.push(p);
   });
 
-  // 4. Merge same-list `list` add/remove blocks and drop exact duplicate pills.
+  // 4. Sum multiple relative `TIME +…` advances (`+1h` + `+4h` → `+5h`) in the same strip.
+  const relTimes = step2
+    .map((p, idx) => ({ idx, parsed: p.kind === "time" ? parseRelativeTimeMinutes(p.value) : null }))
+    .filter((x): x is { idx: number; parsed: { minutes: number; hadDays: boolean } } => x.parsed != null);
+  const step3: SidebarPill[] =
+    relTimes.length >= 2
+      ? (() => {
+          const totalMin = relTimes.reduce((s, x) => s + x.parsed.minutes, 0);
+          const hadDays = relTimes.some((x) => x.parsed.hadDays);
+          const firstTimeIdx = relTimes[0].idx;
+          const skipTimeIdxs = new Set(relTimes.slice(1).map((x) => x.idx));
+          return step2.flatMap((p, idx) => {
+            if (skipTimeIdxs.has(idx)) return [];
+            if (idx === firstTimeIdx) return [{ ...p, value: formatRelativeTimeMinutes(totalMin, hadDays) }];
+            return [p];
+          });
+        })()
+      : step2;
+
+  // 5. Merge same-list `list` add/remove blocks and drop exact duplicate pills.
   const out: SidebarPill[] = [];
   const seenExact = new Set<string>();
-  for (const p of step2) {
+  for (const p of step3) {
     if (p.kind === "list" && p.listOp && p.items?.length) {
       const existing = out.find(
         (x) => x.kind === "list" && x.listOp === p.listOp && x.name.toLowerCase() === p.name.toLowerCase()
@@ -2127,8 +2220,8 @@ function isAttachedRuleOrEffect(prev: SidebarItem | undefined, item: SidebarItem
   return false;
 }
 
-/** Collapse runs of 3+ numbered identical-subtable `d:` rows (`Common gemstone 1 (...) | 1d10=10`
- *  .. `Common gemstone 7 (...) | 1d10=4`) into one compact multi-die batch row. */
+/** Collapse runs of 2+ numbered identical-subtable `d:` rows (`Common gemstone 1 (...) | 1d10=10`
+ *  .. `Common gemstone 7 (...) | 1d10=4`, with optional `→ Result`) into one compact multi-die batch row. */
 function collapseNumberedBatchRolls(rows: SidebarRow[]): SidebarRow[] {
   const parseNumbered = (row: SidebarRow): { base: string; table?: string; expr: string } | null => {
     if (!row.rollable || row.detail || row.pills.length > 0) return null;
@@ -2136,7 +2229,7 @@ function collapseNumberedBatchRolls(rows: SidebarRow[]): SidebarRow[] {
     if (bar <= 0) return null;
     const head = row.content.slice(0, bar).trim();
     const expr = row.content.slice(bar + 1).trim();
-    if (!/^\d*d\d+=\d+$/i.test(expr)) return null;
+    if (!/^\d*d\d+=\d+(?:\s*(?:->|→)\s*[^;]+)?$/i.test(expr)) return null;
     const m = head.match(/^(.+?)\s+\d+(?:\s*\(([^)]+)\))?$/);
     if (!m) return null;
     return { base: m[1].trim(), table: m[2]?.trim(), expr };
@@ -2160,7 +2253,7 @@ function collapseNumberedBatchRolls(rows: SidebarRow[]): SidebarRow[] {
       run.push({ row: rows[j], parsed: next });
       j++;
     }
-    if (run.length >= 3) {
+    if (run.length >= 2) {
       const batchTitle = `${first.table || first.base} ×${run.length}`;
       const formulas = run.map((r, k) => (k === 0 ? `${batchTitle} | ${r.parsed.expr}` : r.parsed.expr)).join("; ");
       out.push({
@@ -2185,27 +2278,72 @@ function isSceneSetupTail(item: SidebarItem): boolean {
   );
 }
 
+/** True when an `action` item carries zero mechanical content (only its `@` header and
+ *  plain prose `=>` lines, with no rolls, pills, moves, feature calls, rules/effects, or stow rows). */
+function isZeroMechanicAction(item: SidebarItem): boolean {
+  if (item.kind !== "action" || item.rows.length === 0) return false;
+  const r0 = item.rows[0];
+  if (leadingActionCall(r0.content) || findActionCalls(r0.content).length > 0) return false;
+  for (let i = 0; i < item.rows.length; i++) {
+    const r = item.rows[i];
+    if (r.rollable || r.detail || r.rule || r.scene || r.economy || r.foe || r.leaves || r.extraLeaves) return false;
+    if (r.pills.length > 0 || (r.inflicts && r.inflicts.length > 0)) return false;
+    if (i > 0) {
+      const isPlainOutcome = !!r.icon && "lucide" in r.icon && r.icon.lucide === "CornerDownRight";
+      if (!isPlainOutcome) return false;
+    }
+  }
+  return true;
+}
+
+/** Whether a `consequence` item's PC-scoped pills belong exclusively to a different PC than `actionActor`. */
+function consequenceBelongsToOtherPc(actionActor: string | undefined, cons: SidebarItem): boolean {
+  if (!actionActor || /^party$/i.test(actionActor.trim()) || actionActor.includes(",")) return false;
+  const pcOwners = cons.rows
+    .flatMap((r) => r.pills)
+    .flatMap((p) => (p.pcOp ? [p.pcOp.pc] : p.hpActor ? [p.hpActor] : []));
+  if (pcOwners.length === 0) return false;
+  return pcOwners.every((who) => combatantKey(who) !== combatantKey(actionActor));
+}
+
+const itemHasProseConsequence = (it: SidebarItem): boolean =>
+  it.rows.some(
+    (r) => !!r.icon && "lucide" in r.icon && r.icon.lucide === "CornerDownRight" && !r.scene && !!r.content.trim()
+  );
+
 /**
  * Coalesce adjacent setup, scene-openers, exploration check beats, batch table loops,
  * and bookkeeping items so single game beats share one sidebar card:
  *   1. `[Group: …]` + `[Pos: …]` → one card.
  *   2. Scene-test `oracle` split from `=> S## Title` by setup rolls/notes → one scene-opener card
  *      (including immediate post-scene `[Weather: ...]` / `[CF...]` setup tags).
- *   3. Standalone/paired `d:` rolls + attached rules/effects + trailing `=>` outcome → one beat card
- *      (collapsing 3+ numbered subtable rolls into one horizontal batch row).
+ *   2b. Prompt `@` action + immediately following `?` oracle(s) → one card.
+ *   3. Standalone/paired `d:` rolls + attached rules/effects + trailing `=>` outcome (or `?` oracle) → one beat card
+ *      (collapsing 2+ numbered subtable rolls into one horizontal batch row).
  *   4. Consecutive `tbl:` rolls on the same table + `=>` outcomes → one haul/table card.
- *   5. Dieless `@` action split from its actor's `d:` roll / `=>` outcome by dialogue → one beat card.
+ *   5. `@` action split from its `d:` roll / `=>` outcome by dialogue → one beat card; omit zero-mechanic `@` cards.
  *   6. Carryover bookkeeping at start of log merges into the opening scene card; end-of-scene
- *      `[Threads+]`/`[Characters+]` coalesce together at the end of their own scene.
- *   7. Unmerged pure-prose `standalone-consequence` lines omit from multi-segment sidebars.
+ *      `[Threads+]`/`[Characters+]` fold into the footer of the preceding same-scene card.
  */
 function mergeSidebarItems(
   items: SidebarItem[],
   dropPureProse = false,
-  boundaryIds: Set<number> = new Set()
+  rawBoundaryIds: Set<number> = new Set(),
+  inCombatIds: Set<number> = new Set()
 ): SidebarItem[] {
+  const boundaryIds = new Set(rawBoundaryIds);
   const hasBoundary = (it: SidebarItem) => boundaryIds.has(it.id);
   const grouped: SidebarItem[] = [];
+
+  /** Find the latest non-`pureProse` item in `grouped` when no boundary sits after it. */
+  const findPrevSubstantiveIdx = (cur: SidebarItem): number => {
+    if (hasBoundary(cur)) return -1;
+    for (let k = grouped.length - 1; k >= 0; k--) {
+      if (!(dropPureProse && grouped[k].pureProse)) return k;
+      if (hasBoundary(grouped[k])) return -1;
+    }
+    return -1;
+  };
 
   for (let i = 0; i < items.length; i++) {
     const cur = items[i];
@@ -2267,9 +2405,53 @@ function mergeSidebarItems(
       continue;
     }
 
+    // 2b. Roll-less, prose-less `@` prompt action (`@(Party) Ask Harold...`) immediately followed
+    //     by 1+ non-scene `?` oracle cards → join into one prompt + oracle card.
+    if (
+      cur.kind === "action" &&
+      !inCombatIds.has(cur.id) &&
+      cur.rows.length === 1 &&
+      isZeroMechanicAction(cur) &&
+      i + 1 < items.length &&
+      !hasBoundary(items[i + 1]) &&
+      items[i + 1].kind === "oracle" &&
+      !isSceneStartItem(items, i + 1)
+    ) {
+      let card: SidebarItem = { ...cur, kind: "oracle", rows: [...cur.rows] };
+      let j = i + 1;
+      while (j < items.length && !hasBoundary(items[j]) && items[j].kind === "oracle" && !isSceneStartItem(items, j)) {
+        const hadProse = itemHasProseConsequence(card);
+        if (hadProse) break;
+        card = { ...card, ...mergeItemIds(card, items[j]), rows: [...card.rows, ...items[j].rows] };
+        j++;
+        // Also absorb a trailing bookkeeping/consequence line directly attached to the chained oracles
+        // (e.g. `=> [Characters+ Doon; Gilta]` followed by `=> I walked out...`).
+        while (
+          !itemHasProseConsequence(card) &&
+          j < items.length &&
+          !hasBoundary(items[j]) &&
+          items[j].kind === "consequence" &&
+          !items[j].rows.some((r) => !!r.scene) &&
+          !isGroupSetupItem(items[j]) &&
+          !isPositionItem(items[j])
+        ) {
+          card = {
+            ...card,
+            ...mergeItemIds(card, items[j]),
+            rows: [...card.rows, ...(isBookkeepingItem(items[j]) ? items[j].rows.map(stripRowIcon) : items[j].rows)],
+            pureProse: undefined,
+          };
+          j++;
+        }
+      }
+      i = j - 1;
+      grouped.push(card);
+      continue;
+    }
+
     // 3. Standalone / paired `d:` check & hoard-roll beats (outside combat `R(...)` turns, which
     //    `withRoundEconomy` groups by combatant).
-    if (cur.kind === "roll") {
+    if (cur.kind === "roll" && !inCombatIds.has(cur.id)) {
       const merged: SidebarItem[] = [cur];
       const rows: SidebarRow[] = [...cur.rows];
       let j = i + 1;
@@ -2310,30 +2492,66 @@ function mergeSidebarItems(
           }
           break;
         }
+        // Lead-in check with no prose consequence of its own (`d: Jacqui: Insight...`) followed
+        // immediately by the `?` oracle question(s) it unlocks → join into one card.
+        if (!itemHasProseConsequence(card) && next.kind === "oracle" && !isSceneStartItem(items, j)) {
+          card = { ...card, kind: "oracle", ...mergeItemIds(card, next), rows: [...card.rows, ...next.rows] };
+          j++;
+          while (
+            !itemHasProseConsequence(card) &&
+            j < items.length &&
+            !hasBoundary(items[j]) &&
+            items[j].kind === "oracle" &&
+            !isSceneStartItem(items, j)
+          ) {
+            card = { ...card, ...mergeItemIds(card, items[j]), rows: [...card.rows, ...items[j].rows] };
+            j++;
+          }
+          break;
+        }
         break;
       }
       i = j - 1;
-      // If the immediately preceding grouped item is a roll-less `action` by the same actor
-      // (split across spoken dialogue, e.g. `@(Jacqui) Presents us...` -> dialogue -> `d: Jacqui · Persuasion`),
-      // fold this roll beat directly into that action card!
-      const prev = !hasBoundary(cur) ? grouped[grouped.length - 1] : undefined;
+      // If the preceding substantive grouped item is a roll-less `action` split across spoken dialogue
+      // (`@(Jacqui) Presents us...` -> dialogue/prose -> `d: Jacqui · Persuasion`, or `@(Party) Asks Harold...`
+      // -> dialogue -> `d: Harold's account...`), fold this roll beat directly into that action card!
+      const prevIdx = findPrevSubstantiveIdx(cur);
+      const prev = prevIdx >= 0 ? grouped[prevIdx] : undefined;
       const prevActor = prev?.kind === "action" ? prev.rows[0]?.actor : undefined;
       const rollActor =
         card.rows[0]?.actor ?? card.rows[0]?.content.match(/^([A-Z][\w' -]{1,20})\s*(?:·|:)/)?.[1]?.trim();
       const prevHasRoll = prev?.rows.some((r) => r.rollable);
-      if (
-        prev &&
-        prev.kind === "action" &&
-        !prevHasRoll &&
-        prevActor &&
-        rollActor &&
-        combatantKey(prevActor) === combatantKey(rollActor)
-      ) {
-        grouped[grouped.length - 1] = {
+      const prevUnresolved = !!prev && prev.kind === "action" && !prevHasRoll && isZeroMechanicAction(prev);
+      const sameOrPartyActor =
+        !!prevActor &&
+        (/^party$/i.test(prevActor.trim()) || !rollActor || combatantKey(prevActor) === combatantKey(rollActor));
+      if (prev && prevIdx >= 0 && prevUnresolved && sameOrPartyActor) {
+        // Keep pooling subsequent rolls/consequences in the same party questioning beat (e.g. Harold's 3 rolls).
+        let combined: SidebarItem = {
           ...prev,
           ...mergeItemIds(prev, card),
           rows: [...prev.rows, ...card.rows],
         };
+        while (
+          /^party$/i.test(prevActor!.trim()) &&
+          i + 1 < items.length &&
+          !hasBoundary(items[i + 1]) &&
+          (items[i + 1].kind === "roll" ||
+            (items[i + 1].kind === "consequence" &&
+              !items[i + 1].rows.some((r) => !!r.scene) &&
+              !isBookkeepingItem(items[i + 1]) &&
+              !isGroupSetupItem(items[i + 1]) &&
+              !isPositionItem(items[i + 1])))
+        ) {
+          i++;
+          if (dropPureProse && items[i].pureProse) continue;
+          combined = {
+            ...combined,
+            ...mergeItemIds(combined, items[i]),
+            rows: [...combined.rows, ...items[i].rows],
+          };
+        }
+        grouped[prevIdx] = combined;
       } else {
         grouped.push(card);
       }
@@ -2377,8 +2595,9 @@ function mergeSidebarItems(
     // 5. Fold attached `(rule:)` / `(effect:)` summaries into the preceding card, AND if an `action`
     //    was split from its `=>` consequence by that rule or by spoken dialogue (`@(Kowyn) Mourns...`
     //    -> `N(Egil): ...` -> `=> Kowyn slipped out... [Luck+1]`), reunite the consequence with the action!
-    const prev = !hasBoundary(cur) ? grouped[grouped.length - 1] : undefined;
-    if (isAttachedRuleOrEffect(prev, cur)) {
+    const prevIdx = findPrevSubstantiveIdx(cur);
+    const prev = prevIdx >= 0 ? grouped[prevIdx] : undefined;
+    if (isAttachedRuleOrEffect(prev, cur) && prevIdx >= 0) {
       let updated: SidebarItem = { ...prev!, ...mergeItemIds(prev!, cur), rows: [...prev!.rows, ...cur.rows] };
       if (
         i + 1 < items.length &&
@@ -2396,20 +2615,26 @@ function mergeSidebarItems(
           pureProse: undefined,
         };
       }
-      grouped[grouped.length - 1] = updated;
+      grouped[prevIdx] = updated;
       continue;
     }
+    const prevHasConsequence =
+      !!prev && prev.rows.some((r) => !!r.icon && "lucide" in r.icon && r.icon.lucide === "CornerDownRight");
     if (
       prev?.kind === "action" &&
-      prev.rows.length === 1 &&
+      prevIdx >= 0 &&
+      !inCombatIds.has(prev.id) &&
+      (!prevHasConsequence || isZeroMechanicAction(prev)) &&
       !prev.rows[0].pills.some((p) => p.kind === "move") &&
       cur.kind === "consequence" &&
+      !(dropPureProse && cur.pureProse) &&
       !cur.rows.some((r) => !!r.scene) &&
       !isBookkeepingItem(cur) &&
       !isGroupSetupItem(cur) &&
-      !isPositionItem(cur)
+      !isPositionItem(cur) &&
+      !consequenceBelongsToOtherPc(prev.rows[0]?.actor, cur)
     ) {
-      grouped[grouped.length - 1] = {
+      grouped[prevIdx] = {
         ...prev,
         ...mergeItemIds(prev, cur),
         rows: [...prev.rows, ...cur.rows],
@@ -2421,27 +2646,56 @@ function mergeSidebarItems(
     grouped.push(cur);
   }
 
-  // Pass 2: coalesce consecutive bookkeeping items; attach to the following scene-start card ONLY
-  // when at the very start of the log (carryover header) or when pure dial/weather scene setup
-  // (keeping end-of-previous-scene `[Threads+]`/`[Characters+]` at the end of their own scene).
+  // Filter unmerged `pureProse` consequences and zero-mechanic narrative `@` cards in multi-segment
+  // logs (keeping combat actions and 1-row `@(Party)` group openers for `withPartyGroups`), propagating boundaries.
+  const filteredGrouped: SidebarItem[] = [];
+  {
+    let carryBoundary = false;
+    for (const it of grouped) {
+      const isPartyGroupOpener =
+        it.kind === "action" && it.rows.length === 1 && /^party$/i.test((it.rows[0]?.actor ?? "").trim());
+      const dropIt =
+        dropPureProse &&
+        (!!it.pureProse || (!inCombatIds.has(it.id) && !isPartyGroupOpener && isZeroMechanicAction(it)));
+      if (dropIt) {
+        if (boundaryIds.has(it.id)) carryBoundary = true;
+        continue;
+      }
+      if (carryBoundary) {
+        boundaryIds.add(it.id);
+        carryBoundary = false;
+      }
+      filteredGrouped.push(it);
+    }
+  }
+
+  // Pass 2: coalesce consecutive bookkeeping items; attach to the following scene-start card
+  // when at the very start of the log (carryover header) or when pure dial/weather scene setup;
+  // fold trailing scene-end `[Threads+]`/`[Characters+]` updates into the footer of the
+  // immediately preceding visible card in the same scene (never across a scene boundary).
   const merged: SidebarItem[] = [];
-  for (let i = 0; i < grouped.length; i++) {
-    if (!isBookkeepingItem(grouped[i])) {
-      merged.push(grouped[i]);
+  for (let i = 0; i < filteredGrouped.length; i++) {
+    if (!isBookkeepingItem(filteredGrouped[i])) {
+      merged.push(filteredGrouped[i]);
       continue;
     }
-    const startIdx = i;
     const pending: SidebarItem[] = [];
-    while (i < grouped.length && isBookkeepingItem(grouped[i])) {
-      pending.push(grouped[i]);
+    while (
+      i < filteredGrouped.length &&
+      (pending.length === 0 || !hasBoundary(filteredGrouped[i])) &&
+      isBookkeepingItem(filteredGrouped[i])
+    ) {
+      pending.push(filteredGrouped[i]);
       i++;
     }
     const hasPriorNarrativeItems = merged.some((m) => m.kind !== "meta");
     const hasListUpdates = pending.some((p) => p.rows.some((r) => r.pills.some((pill) => pill.kind === "list")));
     const attachToScene =
-      i < grouped.length && isSceneStartItem(grouped, i) && (!hasPriorNarrativeItems || !hasListUpdates);
+      i < filteredGrouped.length &&
+      isSceneStartItem(filteredGrouped, i) &&
+      (!hasPriorNarrativeItems || !hasListUpdates);
     if (attachToScene) {
-      const target = grouped[i];
+      const target = filteredGrouped[i];
       const absorbed = pending.flatMap((p) => p.rows.map(stripRowIcon));
       merged.push({
         ...target,
@@ -2450,7 +2704,27 @@ function mergeSidebarItems(
       });
       continue;
     }
-    void startIdx;
+    const atSceneEnd =
+      i >= filteredGrouped.length || isSceneStartItem(filteredGrouped, i) || hasBoundary(filteredGrouped[i]);
+    const prevVisible = merged[merged.length - 1];
+    if (
+      hasListUpdates &&
+      atSceneEnd &&
+      !hasBoundary(pending[0]) &&
+      prevVisible &&
+      prevVisible.kind !== "meta" &&
+      prevVisible.kind !== "round" &&
+      !isBookkeepingItem(prevVisible)
+    ) {
+      const absorbed = pending.flatMap((p) => p.rows.map(stripRowIcon));
+      merged[merged.length - 1] = {
+        ...prevVisible,
+        ...mergeItemIds(prevVisible, ...pending),
+        rows: [...prevVisible.rows, ...absorbed],
+      };
+      i--;
+      continue;
+    }
     if (pending.length > 1) {
       const [first, ...rest] = pending;
       merged.push({
@@ -2464,14 +2738,10 @@ function mergeSidebarItems(
     i--;
   }
 
-  // Pass 3: drop unmerged pure-prose `standalone-consequence` lines in multi-segment logs
-  // (they already render in the left prose column) and normalize pills per row.
-  return merged
-    .filter((item) => !(dropPureProse && item.pureProse))
-    .map((item) => ({
-      ...item,
-      rows: item.rows.map((row) => (row.pills.length > 1 ? { ...row, pills: coalescePills(row.pills) } : row)),
-    }));
+  return merged.map((item) => ({
+    ...item,
+    rows: item.rows.map((row) => (row.pills.length > 1 ? { ...row, pills: coalescePills(row.pills) } : row)),
+  }));
 }
 
 // Re-export so the prose view can summarize rolls from one module.
@@ -2481,20 +2751,33 @@ export { summarizeRoll };
  *  statblock, as `pageOf` finds it from the name the log writes — and a damage
  *  row's target written plainly (`Talon`) a link to theirs (`[[Talon Pallton|Talon]]`). */
 export function withActorPages(items: SidebarItem[], pageOf: (actor: string) => string | undefined): SidebarItem[] {
+  const linkTarget = (target: string): string => {
+    if (target.includes("[[")) return target;
+    const page = pageOf(target);
+    if (!page) return target;
+    return page === target ? `[[${page}]]` : `[[${page}|${target}]]`;
+  };
   return items.map((item) => {
     const rows = item.rows.map((row) => {
-      if (row.actorPill && !row.actorPill.page) {
-        const page = pageOf(row.actorPill.label);
-        if (page) return { ...row, actorPill: { ...row.actorPill, page } };
+      let updated = row;
+      if (updated.actorPill && !updated.actorPill.page) {
+        const page = pageOf(updated.actorPill.label);
+        if (page) updated = { ...updated, actorPill: { ...updated.actorPill, page } };
       }
-      if (row.leaves && !row.leaves.target.includes("[[")) {
-        const page = pageOf(row.leaves.target);
-        if (page) {
-          const link = page === row.leaves.target ? `[[${page}]]` : `[[${page}|${row.leaves.target}]]`;
-          return { ...row, leaves: { ...row.leaves, target: link } };
+      if (updated.leaves) {
+        const linked = linkTarget(updated.leaves.target);
+        if (linked !== updated.leaves.target) updated = { ...updated, leaves: { ...updated.leaves, target: linked } };
+      }
+      if (updated.extraLeaves?.length) {
+        const nextExtra = updated.extraLeaves.map((ex) => {
+          const linked = linkTarget(ex.target);
+          return linked !== ex.target ? { ...ex, target: linked } : ex;
+        });
+        if (nextExtra.some((ex, idx) => ex !== updated.extraLeaves![idx])) {
+          updated = { ...updated, extraLeaves: nextExtra };
         }
       }
-      return row;
+      return updated;
     });
     return rows.some((r, i) => r !== item.rows[i]) ? { ...item, rows } : item;
   });

@@ -119,4 +119,29 @@ describe("turn order, once rounds are marked", () => {
     const at = foldInitiative(segs);
     expect([...at.values()].some((a) => a.outOfTurn)).toBe(false);
   });
+
+  it("allows tied initiative counts in either order and mid-round [Init:+] joiners without outOfTurn", () => {
+    const segs = groupIntoProse(
+      parseLonelog(
+        [
+          "[Init: Lilith 21; Kowyn 14; Talon 10]",
+          "[COMBAT]",
+          "T2",
+          "R(Lilith)",
+          "@(Lilith) Dash",
+          "[Init:+ Nyxborn Tiger 14; Scout 20]",
+          "R(Scout)",
+          "@(Scout) Arrives",
+          "R(Nyxborn Tiger)",
+          "@(Nyxborn Tiger) Pounce",
+          "R(Kowyn)",
+          "@(Kowyn) Casts",
+          "R(Talon)",
+          "@(Talon) Shoots",
+        ].join("\n")
+      )
+    );
+    const at = foldInitiative(segs);
+    expect([...at.values()].some((a) => a.outOfTurn)).toBe(false);
+  });
 });
