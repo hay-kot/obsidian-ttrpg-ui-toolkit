@@ -161,10 +161,13 @@ function hpChange(
   if (tag.kind === "foe" && tag.hp) return { name: tag.name, ...tag.hp };
   if (tag.kind !== "pc") return null;
   for (const c of tag.changes) {
-    const m = c.match(/^HP\s*([+-]?)\s*(\d+)$/i);
+    const m = c.match(/^HP\s*([+-]?)\s*(\d+)(?:\s*\/\s*(\d+))?$/i);
     if (!m) continue;
     const n = parseInt(m[2], 10);
-    return m[1] ? { name: tag.name, delta: m[1] === "-" ? -n : n } : { name: tag.name, set: n };
+    const max = m[3] ? parseInt(m[3], 10) : undefined;
+    return m[1]
+      ? { name: tag.name, delta: m[1] === "-" ? -n : n, ...(max != null ? { max } : {}) }
+      : { name: tag.name, set: n, ...(max != null ? { max } : {}) };
   }
   return null;
 }
@@ -235,7 +238,15 @@ export function foldHealth(
       ? before
       : { current: Math.min(before.max, before.current + amount), max: before.max };
 
+  // Untagged rolled damage dealt earlier in the current combatant's `R(...)` turn,
+  // so a turn-closing summary tag (`[PC:Lilith|HP-7]`) on a follow-up action in the
+  // same turn reconciles with the earlier hit instead of subtracting the damage twice.
+  const turnRolledDamage = new Map<string, number>();
+
   for (const seg of segments) {
+    if (seg.type === "turn" || seg.type === "round" || seg.type === "combat-start" || seg.type === "combat-end") {
+      turnRolledDamage.clear();
+    }
     // A death save, made by a dying PC at the start of its turn: a d20, 10 or
     // more a success; a 1, two failures; a 20, back at 1 HP.
     if (seg.type === "action-group" && seg.action.actor) {
@@ -293,14 +304,29 @@ export function foldHealth(
     const targetKeys = targets.map(keyOf);
     const tagged = new Set<string>();
 
+    const segDamages =
+      seg.type === "action-group" ? (seg.rolls ?? []).filter((r) => /damage/i.test(r.label ?? "")) : [];
+    const segRolledDamage = segDamages.reduce((sum, r) => sum + (damageOf(r) ?? 0), 0);
+
     for (const tag of tags) {
       const ch = hpChange(tag);
       if (!ch) continue;
       const key = keyOf(ch.name);
       if (targetKeys.includes(key)) tagged.add(key);
+      // If an earlier hit in the same `R(...)` turn already deducted this exact damage
+      // and the current segment rolled no new damage of its own, treat `[PC:...|HP-N]`
+      // as the turn's summary tag rather than double-counting the loss.
+      if (ch.delta != null && ch.delta < 0 && segRolledDamage === 0 && turnRolledDamage.get(key) === -ch.delta) {
+        turnRolledDamage.delete(key);
+        continue;
+      }
       const was = state.get(key) ?? (ch.max != null || ch.set != null ? undefined : healthOf(ch.name));
-      const max = ch.max ?? was?.max ?? ch.set;
-      if (max == null) continue;
+      const rawMax = ch.max ?? was?.max ?? ch.set;
+      if (rawMax == null) continue;
+      // Never produce impossible `current > max` ratios (e.g. `15/10 HP`); an explicit
+      // `HP N` above the prior max (such as a level-up `[PC:Lilith|HP 20]`) raises max
+      // unless an explicit `/max` ceiling was written (`HP 15/10` clamps current to max).
+      const max = ch.set != null && ch.max == null ? Math.max(rawMax, ch.set) : rawMax;
       // Stabilized (`[PC:Jacqui|+stable]` — a Medicine check, a spell): dying no more.
       if (ch.stable) {
         const was = state.get(key) ?? healthOf(ch.name);
@@ -313,9 +339,9 @@ export function foldHealth(
       }
       const base: Health =
         ch.set != null
-          ? { current: ch.set, max }
+          ? { current: Math.min(ch.set, max), max }
           : ch.max != null && !was
-            ? { current: ch.max, max }
+            ? { current: max, max }
             : { ...(was ?? { current: max, max }), max };
       // An HP change is damage or healing as any other: life and death with it.
       const next = ch.delta == null ? base : ch.delta < 0 ? hurt(ch.name, base, -ch.delta) : heal(base, ch.delta);
@@ -345,6 +371,9 @@ export function foldHealth(
         const wasted = healed > 0 && before?.life?.state === "dead";
         if (before && !tagged.has(keyOf(who)) && (damage > 0 || healed > 0)) {
           state.set(keyOf(who), heal(hurt(who, before, damage, !!attack && hit !== false && isCrit(attack)), healed));
+          if (damage > 0) {
+            turnRolledDamage.set(keyOf(who), (turnRolledDamage.get(keyOf(who)) ?? 0) + damage);
+          }
         }
         if (n > 0) return;
         const after = state.get(keyOf(who));

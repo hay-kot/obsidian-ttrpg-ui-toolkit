@@ -42,6 +42,8 @@ export interface ProseViewProps {
   renderTrail?: (key: string) => React.ReactNode;
   /** The weather of each scene (by index), drawn behind its heading. */
   sceneWeather?: Array<SceneWeather | null>;
+  /** Whether a provenance id has a corresponding sidebar card (omits dots on pure narrative lines). */
+  hasSource?: (id: number) => boolean;
 }
 
 const SKY_ICON: Record<WeatherSky, typeof Sun> = {
@@ -92,6 +94,7 @@ export function ProseView({
   renderTravelMap,
   renderTrail,
   sceneWeather,
+  hasSource,
 }: ProseViewProps) {
   if (scenes.length === 0) {
     return (
@@ -138,6 +141,7 @@ export function ProseView({
                   selectedId={selectedId}
                   onSelectSource={onSelectSource}
                   registerAnchor={registerAnchor}
+                  {...(hasSource ? { hasSource } : {})}
                   {...(renderTurnMap ? { renderTurnMap } : {})}
                   {...(onSelectStep ? { onSelectStep } : {})}
                   {...(partyName ? { partyName } : {})}
@@ -160,6 +164,7 @@ interface NodeViewProps {
   selectedId: number | null;
   onSelectSource: (id: number) => void;
   registerAnchor: (id: number, el: HTMLElement | null) => void;
+  hasSource?: (id: number) => boolean;
   renderTurnMap?: (turnId: number, headInto?: HTMLElement | null) => React.ReactNode;
   onSelectStep?: (id: number) => void;
   partyName?: (actor: string) => string | undefined;
@@ -176,6 +181,7 @@ function Fragments({
   selectedId,
   onSelectSource,
   registerAnchor,
+  hasSource,
 }: NodeViewProps & { fragments: ProseFragment[] }) {
   return (
     <>
@@ -184,12 +190,14 @@ function Fragments({
           {i > 0 && " "}
           <span className="lonelog-fragment" ref={(el) => registerAnchor(frag.sourceId, el)}>
             <InlineMarkdown source={frag.text} sourcePath={sourcePath} className="lonelog-md-inline" />
-            <ProseDot
-              id={frag.sourceId}
-              label={`Show the source behind: ${snippet(frag.text)}`}
-              selected={selectedId === frag.sourceId}
-              onClick={onSelectSource}
-            />
+            {(!hasSource || hasSource(frag.sourceId)) && (
+              <ProseDot
+                id={frag.sourceId}
+                label={`Show the source behind: ${snippet(frag.text)}`}
+                selected={selectedId === frag.sourceId}
+                onClick={onSelectSource}
+              />
+            )}
           </span>
         </React.Fragment>
       ))}

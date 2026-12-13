@@ -3897,10 +3897,20 @@ function SessionLogRoot({
     setReadingId(id);
   };
 
+  const sidebarSourceSet = React.useMemo(() => {
+    const s = new Set<number>();
+    for (const item of sidebarItems) {
+      s.add(item.id);
+      for (const sid of item.sourceIds ?? []) s.add(sid);
+    }
+    return s;
+  }, [sidebarItems]);
+  const hasSidebarSource = React.useCallback((id: number) => sidebarSourceSet.has(id), [sidebarSourceSet]);
+
   const handleDotClick = (id: number) => {
     setSidebarOpen(true);
     // Mixed into the prose: open the run the entry is in, so it can be shown.
-    const key = [...trails].find(([, items]) => items.some((i) => i.id === id))?.[0];
+    const key = [...trails].find(([, items]) => items.some((i) => i.id === id || !!i.sourceIds?.includes(id)))?.[0];
     if (key) setTrailOpen((o) => ({ ...o, [key]: true }));
     clickTick.current += 1;
     setSelection({ id, side: "sidebar", n: clickTick.current });
@@ -4182,6 +4192,7 @@ function SessionLogRoot({
                 selectedId={selectedId}
                 onSelectSource={handleDotClick}
                 registerAnchor={registerProse}
+                hasSource={hasSidebarSource}
                 {...(hasBattle ? { renderTurnMap, onSelectStep: goToStep } : {})}
                 partyName={partyName}
                 renderTrail={trailFor}

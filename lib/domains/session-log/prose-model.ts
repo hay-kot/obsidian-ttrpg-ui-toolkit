@@ -360,6 +360,13 @@ export interface SidebarPill {
   items?: string[];
   listOp?: "+" | "−";
   listCount?: number;
+  /** Internal metadata for coalescing same-dial transitions and PC counter deltas. */
+  dialKey?: string;
+  dialPrev?: number;
+  dialCurr?: number;
+  dialFilling?: boolean;
+  dialPlaceholder?: boolean;
+  pcOp?: { pc: string; resource: string; delta?: number; set?: number };
 }
 
 /**
@@ -435,9 +442,11 @@ export interface SidebarRow {
    *  (its link — `Fat [[Kobold, A]]`) and its health after (`6/9 HP`, `KO`). */
   leaves?: { target: string; left: string };
   /** What the entry did to its target's conditions (`+pinned` from Icicle
-   *  Javelin º), shown on its attack row — the target's own row would only
-   *  repeat the action line. */
-  inflicts?: ConditionChange[];
+   *  Javelin º), shown on its attack/save/effect row — the target's own row
+   *  would only repeat the action line. */
+  inflicts?: Array<ConditionChange & { who?: string }>;
+  /** Visual sub-divider before a secondary reaction/sub-step inside a merged turn card. */
+  dividerBefore?: boolean;
   /** A round line's tally: the owner's action, bonus action, reaction and
    *  attacks so far, and who else reacted in it. */
   economy?: RoundEconomy;
@@ -553,6 +562,11 @@ export interface SidebarItem {
   inRound?: boolean;
   /** Shared provenance id (segment.sourceIndex). */
   id: number;
+  /** Additional segment sourceIndex values merged into this card, so their prose
+   *  provenance dots and downstream folds still resolve to this item. */
+  sourceIds?: number[];
+  /** True when built from a pure tagless standalone `=>` line (omitted in multi-segment logs). */
+  pureProse?: boolean;
   kind: SidebarItemKind;
   /** One row per source line: icon | content | pills. */
   rows: SidebarRow[];
@@ -575,38 +589,105 @@ export function dieEditKey(source: string, raw: string, slot: number, nth = 0): 
   return `${source}\u0000${nth}\u0000${raw} #${slot}`;
 }
 
+function formatSigned(n: number): string {
+  return n >= 0 ? `+${n}` : `−${-n}`;
+}
+
+function formatDialOpRaw(tag: Extract<PersistentTag, { kind: "dial-op" }>): string | undefined {
+  if (tag.op === "inspect") return "?";
+  if (tag.amount == null) return undefined;
+  if (tag.op === "inc") return `+${tag.amount}`;
+  if (tag.op === "dec") return `−${tag.amount}`;
+  return tag.max != null ? `${tag.amount}/${tag.max}` : String(tag.amount);
+}
+
 /** A persistent tag split into a key (`name`) and an optional state (`value`). */
 function tagPill(tag: PersistentTag): SidebarPill {
   switch (tag.kind) {
     case "npc":
-      return { name: tag.name, value: tag.tags.length ? tag.tags.join(", ") : undefined, kind: tag.kind };
+      return {
+        name: shownName(tag.name),
+        value: tag.tags.length ? tag.tags.map(shownName).join(", ") : undefined,
+        kind: tag.kind,
+      };
     case "foe":
       // Listed as the entry's foe rows (with tracked HP), not as a pill.
       return { name: "", kind: tag.kind };
     case "location":
-      return { name: tag.name, kind: tag.kind };
-    case "pc":
-      return { name: tag.name, value: tag.changes.length ? tag.changes.join(", ") : undefined, kind: tag.kind };
+      return { name: shownName(tag.name), kind: tag.kind };
+    case "pc": {
+      const nonCond = tag.changes.filter((c) => !conditionChange(c)).map(shownName);
+      if (nonCond.length === 0 && tag.changes.length > 0) return { name: "", kind: tag.kind };
+      return { name: shownName(tag.name), value: nonCond.length ? nonCond.join(", ") : undefined, kind: tag.kind };
+    }
     case "clock":
     case "event":
     case "track":
-      return { name: tag.name, value: `${tag.current}/${tag.max}`, kind: tag.kind };
+      return { name: shownName(tag.name), value: `${tag.current}/${tag.max}`, kind: tag.kind };
     case "dial":
-      return { name: tag.name, value: `${tag.current} (${tag.min}–${tag.max})`, kind: tag.kind };
-    case "dial-op":
-      // Placeholder — the running value is filled position-aware by buildSidebarItems.
-      return { name: tag.name ?? tag.abbr ?? "", kind: "dial" };
+      return { name: shownName(tag.name), value: `${tag.current} (${tag.min}–${tag.max})`, kind: tag.kind };
+    case "dial-op": {
+      const rawVal = formatDialOpRaw(tag);
+      if (tag.pc && tag.name) {
+        const pc = shownName(tag.pc);
+        const resource = shownName(tag.name);
+        return {
+          name: `${pc} · ${resource}`,
+          ...(rawVal ? { value: rawVal } : {}),
+          kind: "dial",
+          dialPlaceholder: true,
+          dialKey: `${tag.pc}/${tag.name}`,
+          pcOp: {
+            pc,
+            resource,
+            ...(tag.op === "inc" && tag.amount != null
+              ? { delta: tag.amount }
+              : tag.op === "dec" && tag.amount != null
+                ? { delta: -tag.amount }
+                : tag.op === "set" && tag.amount != null
+                  ? { set: tag.amount }
+                  : {}),
+          },
+        };
+      }
+      return {
+        name: tag.name ?? tag.abbr ?? "",
+        ...(rawVal ? { value: rawVal } : {}),
+        kind: "dial",
+        dialPlaceholder: true,
+        dialKey: tag.abbr ?? tag.name ?? "",
+      };
+    }
     case "list-op":
       // Placeholder — the running entries are filled position-aware below.
-      return { name: tag.name, value: tag.entry, kind: "list" };
+      return { name: shownName(tag.name), value: tag.entry ? shownName(tag.entry) : undefined, kind: "list" };
     case "timer":
-      return { name: tag.name, value: String(tag.value), kind: tag.kind };
+      return { name: shownName(tag.name), value: String(tag.value), kind: tag.kind };
     case "thread":
-      return { name: tag.name, value: tag.state, kind: tag.kind };
-    case "inventory":
-      return { name: tag.name, kind: tag.kind };
-    case "wealth":
-      return { name: tag.currency, kind: tag.kind };
+      return { name: shownName(tag.name), value: shownName(tag.state), kind: tag.kind };
+    case "inventory": {
+      const value = tag.depleted
+        ? "depleted"
+        : tag.delta != null
+          ? formatSigned(tag.delta)
+          : tag.transition
+            ? `${tag.transition.from} → ${tag.transition.to}`
+            : tag.quantity != null
+              ? String(tag.quantity)
+              : undefined;
+      return { name: shownName(tag.name), ...(value ? { value } : {}), kind: tag.kind };
+    }
+    case "wealth": {
+      const value =
+        tag.delta != null
+          ? formatSigned(tag.delta)
+          : tag.transition
+            ? `${tag.transition.from} → ${tag.transition.to}`
+            : tag.amount != null
+              ? String(tag.amount)
+              : undefined;
+      return { name: shownName(tag.currency).toUpperCase(), ...(value ? { value } : {}), kind: tag.kind };
+    }
     case "room":
       return { name: `R${tag.id}`, kind: tag.kind };
     case "initiative":
@@ -619,37 +700,81 @@ function tagPill(tag: PersistentTag): SidebarPill {
     case "time":
       return { name: "Time", value: tag.raw, kind: "time" };
     case "weather":
-      return { name: "Weather", value: tag.parts.join(" · "), kind: "weather" };
+      return { name: "Weather", value: tag.parts.map(shownName).join(" · "), kind: "weather" };
     case "group": {
-      const who = tag.members?.join(", ");
+      const who = tag.members?.map(shownName).join(", ");
+      const to = tag.to ? shownName(tag.to) : undefined;
       const value =
         tag.op === "define"
           ? who
           : tag.op === "split"
-            ? `${who} → ${tag.to}`
+            ? `${who} → ${to}`
             : tag.op === "merge"
-              ? `→ ${tag.to}`
+              ? `→ ${to}`
               : tag.op === "rename"
-                ? `now ${tag.to}`
+                ? `now ${to}`
                 : `${tag.op === "add" ? "+" : "−"} ${who}`;
-      return { name: tag.group, value, kind: "group" };
+      return { name: shownName(tag.group), value, kind: "group" };
     }
     case "mark":
-      return { name: tag.name, value: tag.end ? "ends" : tag.until ? `until ${tag.until}` : tag.spec, kind: "mark" };
+      return {
+        name: shownName(tag.name),
+        value: tag.end ? "ends" : tag.until ? `until ${shownName(tag.until)}` : tag.spec,
+        kind: "mark",
+      };
     case "encounter":
       return {
-        name: tag.name,
+        name: shownName(tag.name),
         value: tag.state === "fought" ? `fought${tag.scene ? ` ${tag.scene}` : ""}` : "prepared",
         kind: "encounter",
       };
   }
 }
 
-/** A resolved dial op → a clean `name: value` pill (the running value). */
+/** A resolved dial op → a clean `name: value` pill (with transition `X → Y` for dials,
+ *  and `ACTOR · RESOURCE` + delta/total for PC resources). */
 function dialOpPill(r: ResolvedDialOp): SidebarPill {
-  // A clock or track fills toward its length; a phased one says what a crossing brings.
-  const value = r.filling ? `${r.current}/${r.max}` : String(r.current);
-  return { name: r.name, value: r.markText ? `${value} · ${r.markText}` : value, kind: "dial" };
+  if (r.pc) {
+    const pc = shownName(r.pc);
+    const resource = shownName(r.name);
+    const delta =
+      r.op === "inc" && r.amount != null
+        ? `+${r.amount}`
+        : r.op === "dec" && r.amount != null
+          ? `−${r.amount}`
+          : undefined;
+    const state = `${r.current}/${r.max}`;
+    return {
+      name: `${pc} · ${resource}`,
+      value: delta ? `${delta} (${state})` : state,
+      kind: "dial",
+      dialKey: r.key,
+      dialPrev: r.prev,
+      dialCurr: r.current,
+    };
+  }
+  if (r.filling) {
+    const base = `${r.current}/${r.max}`;
+    return {
+      name: r.name,
+      value: r.markText ? `${base} · ${r.markText}` : base,
+      kind: "dial",
+      dialKey: r.key,
+      dialPrev: r.prev,
+      dialCurr: r.current,
+      dialFilling: true,
+    };
+  }
+  const value =
+    r.op !== "set" && r.op !== "inspect" && r.prev !== r.current ? `${r.prev} → ${r.current}` : String(r.current);
+  return {
+    name: r.name,
+    value,
+    kind: "dial",
+    dialKey: r.key,
+    dialPrev: r.prev,
+    dialCurr: r.current,
+  };
 }
 
 /** The exact ROLL token for `name` on a source line — `[Characters@]` or a baked
@@ -659,15 +784,31 @@ function consultToken(source: string, name: string): string | undefined {
   return source.match(new RegExp(`\\[${esc}\\s*@[^\\][]*\\]`))?.[0];
 }
 
+/** Deduplicate repeated entries in a list block (`["A", "B", "B"]` → `["A", "B ×2"]`). */
+function dedupeListItems(entries: string[]): string[] {
+  const counts = new Map<string, { label: string; count: number }>();
+  for (const raw of entries) {
+    const clean = shownName(raw.replace(/\s*×\d+$/, ""));
+    const mult = raw.match(/\s*×(\d+)$/);
+    const add = mult ? parseInt(mult[1], 10) : 1;
+    const key = clean.toLowerCase();
+    const existing = counts.get(key);
+    if (existing) existing.count += add;
+    else counts.set(key, { label: clean, count: add });
+  }
+  return [...counts.values()].map((x) => (x.count > 1 ? `${x.label} ×${x.count}` : x.label));
+}
+
 /** A resolved list op → a pill showing what changed and the resulting size:
  *  `Characters  +Bertha (2)`, `Threads  -Find the stone (1)`, `Characters  Bertha`. */
 function listOpPill(r: ResolvedListOp): SidebarPill {
   const mark = r.op === "add" ? "+" : r.op === "remove" ? "−" : "";
-  const entry = r.entry ?? "";
+  const entry = r.entry ? shownName(r.entry) : "";
   if (r.op === "add" || r.op === "remove") {
     // Merged same-line ops list every entry behind one mark, comma-joined for
     // plain text while also carrying the individual entries for structured chips.
-    const entries = r.entries?.length ? r.entries : entry ? [entry] : [];
+    const rawEntries = r.entries?.length ? r.entries : entry ? [entry] : [];
+    const entries = dedupeListItems(rawEntries);
     const all = entries.join(", ");
     return {
       name: r.name,
@@ -695,7 +836,7 @@ function listOpPill(r: ResolvedListOp): SidebarPill {
     name: r.name,
     value: entry,
     kind: "list",
-    options: r.options,
+    options: r.options?.map(shownName),
     ...(dice.length > 0 ? { dice } : {}),
   };
 }
@@ -705,16 +846,24 @@ function listOpPill(r: ResolvedListOp): SidebarPill {
  * a leading `Name: ` sits exactly where the formula parser looks for a die, so
  * folding it in turned every attributed roll into plain text.
  */
-const rollRow = (r: RollEntry): SidebarRow => ({
-  icon: { glyph: "d" },
-  content: `${r.roll}${r.result ? ` → ${r.result}` : ""}`,
-  label: r.actor,
-  actor: r.actor,
-  pills: [],
-  // Its dice roll and take typed values in the Log (a card's `d: d20+5=`),
-  // written back through the line it came from.
-  ...(r.raw ? { source: r.raw, rollable: true } : {}),
-});
+const rollRow = (r: RollEntry): SidebarRow => {
+  const actorLabel = r.actor ? shownName(r.actor) : undefined;
+  let rollText = r.roll;
+  if (actorLabel) {
+    const esc = actorLabel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    rollText = rollText.replace(new RegExp(`^${esc}\\s*(?::|·)\\s*`, "i"), "");
+  }
+  return {
+    icon: { glyph: "d" },
+    content: `${rollText}${r.result ? ` → ${r.result}` : ""}`,
+    label: actorLabel,
+    actor: actorLabel ?? r.actor,
+    pills: [],
+    // Its dice roll and take typed values in the Log (a card's `d: d20+5=`),
+    // written back through the line it came from.
+    ...(r.raw ? { source: r.raw, rollable: true } : {}),
+  };
+};
 
 // Indented working lines become nested bullet rows. A leading `label:` prefix
 // (e.g. "Alterations: d10=8 …") is split out so it can be styled apart. A
@@ -834,8 +983,7 @@ const oracleCallRow = (call: OracleCallEntry, cf: number | undefined): SidebarRo
  * `[Inv:]` tag (`=> [Inv:[[Kowyn's Bag]]+1]`) is bookkeeping for the inventory
  * checklist — the entry already says what happened — so it stays out of view.
  */
-const isShown = (c: { conclusion?: string; tags: PersistentTag[] }): boolean =>
-  !!c.conclusion?.trim() || c.tags.length === 0 || !c.tags.every((t) => t.kind === "inventory");
+const isShown = (_c: { conclusion?: string; tags: PersistentTag[] }): boolean => true;
 
 /** A map tag as a sentence: `Placed Talon at C4, Kobold, Elite at H2` / `Moved Lilith to D5`. */
 function describeMapTag(t: PersistentTag): string | null {
@@ -860,10 +1008,14 @@ function movePills(tags: PersistentTag[] | undefined): SidebarPill[] {
   );
 }
 
-/** A row with something to show — text, a pill, or a scene to edit. */
-const saysSomething = (row: SidebarRow): boolean => !!row.content || row.pills.length > 0 || !!row.scene;
+/** A row with something to show — text, an actor badge, a pill, or a scene to edit. */
+const saysSomething = (row: SidebarRow): boolean =>
+  !!row.content || !!row.actorPill || row.pills.length > 0 || !!row.scene;
 
-const consequenceRow = (c: { conclusion?: string; text: string; tags: PersistentTag[] }): SidebarRow => {
+const consequenceRow = (
+  c: { conclusion?: string; text: string; tags: PersistentTag[] },
+  defaultOwner?: string
+): SidebarRow => {
   // A line that only places or moves combatants reads as what it did.
   if (!c.conclusion?.trim() && c.tags.length > 0 && c.tags.every((t) => t.kind === "position" || t.kind === "move")) {
     return { icon: { lucide: "Map" }, content: c.tags.map(describeMapTag).filter(Boolean).join("; "), pills: [] };
@@ -871,8 +1023,6 @@ const consequenceRow = (c: { conclusion?: string; text: string; tags: Persistent
   // A tag-only `[Init:…]` line inside an entry says what changed, not its raw tag.
   const inits = c.tags.filter((t): t is InitiativeTag => t.kind === "initiative");
   if (!c.conclusion?.trim() && inits.length > 0) return initiativeHeader(inits);
-  // A line of tags only (`=> [F:…|+marked] [Talon/Mystic Mark-1]`) is
-  // bookkeeping: its pills go up to the entry's strip, its text isn't shown.
   const conclusion = c.conclusion?.trim() || (c.tags.length > 0 ? "" : c.text);
   // A move in an outcome comes after the action: `Then → J14`.
   const thenPills: SidebarPill[] = c.tags.flatMap((t) =>
@@ -891,15 +1041,15 @@ const consequenceRow = (c: { conclusion?: string; text: string; tags: Persistent
       scene: { original: c.text, number, name: scene.context, hadS },
     };
   }
-  // An `[Inv:]` on a line that already says what happened is bookkeeping for
-  // the inventory checklist, not a heading for the entry.
+  // Owned `[Inv:]` tags (explicit `Owner/` or inherited `defaultOwner`) render once
+  // through `stowRows` below — never duplicated as a bare header pill.
   const said = !!c.conclusion?.trim();
   return {
     icon: { lucide: "CornerDownRight" },
     content: conclusion,
     pills: [
       ...c.tags
-        .filter((t) => !(said && t.kind === "inventory"))
+        .filter((t) => !(t.kind === "inventory" && (said || !!t.owner || !!defaultOwner)))
         .map(tagPill)
         .filter((p) => p.name),
       ...thenPills,
@@ -911,24 +1061,39 @@ const consequenceRow = (c: { conclusion?: string; text: string; tags: Persistent
  * What an entry stowed, by where it went — one detail row per place, what
  * was put inside a container found under it:
  *
- *   • KOWYN'S BAG  1 Leather · 2 Sling · 1 Pouch
- *     + IN POUCH   1 Sling bullets
- *   • TALON › QUIVER  1 Arrows
+ *   • KOWYN'S BAG  +1 Leather · +2 Sling · +1 Pouch
+ *     + IN POUCH   +1 Sling bullets
+ *   • TALON › QUIVER  −1 Arrows
  */
-function stowRows(tags: PersistentTag[]): SidebarRow[] {
-  const inv = tags.filter((t): t is InventoryTag => t.kind === "inventory" && !!t.name && !!t.owner);
+function stowRows(tags: PersistentTag[], defaultOwner?: string): SidebarRow[] {
+  const inv = tags.filter((t): t is InventoryTag => t.kind === "inventory" && !!t.name && !!(t.owner || defaultOwner));
   if (inv.length === 0) return [];
   const item = (t: InventoryTag) => {
     const n = t.delta ?? t.quantity ?? t.transition?.to;
-    const count = t.depleted ? "used up" : n == null ? "" : t.delta != null && t.delta < 0 ? `−${-t.delta}` : String(n);
-    return `${count ? `${count} ` : ""}${t.link ? `[[${t.name}]]` : t.name}`;
+    const count = t.depleted
+      ? "used up"
+      : n == null
+        ? ""
+        : t.delta != null
+          ? t.delta < 0
+            ? `−${-t.delta}`
+            : `+${t.delta}`
+          : String(n);
+    const clean = shownName(t.name);
+    return `${count ? `${count} ` : ""}${t.link ? `[[${t.name}]]` : clean}`;
   };
-  const places = new Map<string, { at: string[]; items: string[] }>();
+  const places = new Map<string, { at: string[]; items: string[]; seen: Set<string> }>();
   for (const t of inv) {
-    const at = [t.owner!, ...(t.path ?? [])];
+    const owner = shownName(t.owner ?? defaultOwner!);
+    const at = [owner, ...(t.path ?? []).map(shownName)];
     const key = at.join("/").toLowerCase();
-    if (!places.has(key)) places.set(key, { at, items: [] });
-    places.get(key)!.items.push(item(t));
+    if (!places.has(key)) places.set(key, { at, items: [], seen: new Set() });
+    const formatted = item(t);
+    const dedupeKey = formatted.toLowerCase();
+    if (!places.get(key)!.seen.has(dedupeKey)) {
+      places.get(key)!.seen.add(dedupeKey);
+      places.get(key)!.items.push(formatted);
+    }
   }
   // A place inside something stowed in the same line (a Pouch found) goes under it.
   const keys = [...places.keys()];
@@ -952,10 +1117,10 @@ function stowRows(tags: PersistentTag[]): SidebarRow[] {
 }
 
 /** An outcome's row, and under it what it stowed where. */
-const consequenceRows = (c: { conclusion?: string; text: string; tags: PersistentTag[] }): SidebarRow[] => [
-  consequenceRow(c),
-  ...stowRows(c.tags),
-];
+const consequenceRows = (
+  c: { conclusion?: string; text: string; tags: PersistentTag[] },
+  defaultOwner?: string
+): SidebarRow[] => [consequenceRow(c, defaultOwner), ...stowRows(c.tags, defaultOwner)];
 
 /** A combatant's name for a caption: links read as their text. */
 const shownName = (name: string) =>
@@ -1175,6 +1340,27 @@ export function buildSidebarItems(
     }
   }
 
+  /** Resolve `#characters` / `#threads` table rolls with no written result against running lists. */
+  const resolveListDrawResult = (source: string, roll: string, atId: number): string => {
+    const m = source.match(/^#?(characters|threads)$/i);
+    if (!m || !listOps) return "";
+    const targetName = m[1].toLowerCase();
+    let latestEntries: string[] | undefined;
+    for (const [segId, ops] of [...listOps.entries()].sort((a, b) => a[0] - b[0])) {
+      if (segId > atId) break;
+      for (const op of ops) {
+        if (op.name.toLowerCase() === targetName && op.sheet?.entries) {
+          latestEntries = op.sheet.entries;
+        }
+      }
+    }
+    if (!latestEntries || latestEntries.length === 0) return "";
+    const n = rolledValue(roll) ?? (/^\d+$/.test(roll.trim()) ? parseInt(roll.trim(), 10) : null);
+    if (n == null) return latestEntries[0] ? shownName(latestEntries[0]) : "";
+    const idx = (Math.max(1, n) - 1) % latestEntries.length;
+    return shownName(latestEntries[idx]);
+  };
+
   for (const seg of segments) {
     const id = seg.sourceIndex;
     const extras = seg.continuations ?? [];
@@ -1187,25 +1373,57 @@ export function buildSidebarItems(
         // plainly (`@(Talon) Checking if the Kobold is lying`) gets it before its
         // text; an assisted one (`@(Talon > Lilith)`) keeps its written form.
         const called = !seg.action.assist && leadingActionCall(seg.action.text);
-        const pill = !called && !seg.action.assist && seg.action.actor ? { label: seg.action.actor } : undefined;
+        const rawActor = seg.action.actor?.trim();
+        const actorLink = rawActor?.match(/^\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]$/);
+        const cleanActor = rawActor ? shownName(rawActor) : undefined;
+        const pill =
+          !called && !seg.action.assist && cleanActor
+            ? { label: cleanActor, ...(actorLink ? { page: actorLink[1].trim() } : {}) }
+            : undefined;
+        let actionText = seg.action.text;
+        if ((pill || called) && cleanActor && actionText) {
+          const esc = cleanActor.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+          actionText = actionText.replace(new RegExp(`^${esc}\\s*:\\s*`, "i"), "");
+        }
         const actor =
-          seg.action.actor && !called && !pill
-            ? `${seg.action.actor}${seg.action.assist ? ` > ${seg.action.assist}` : ""}: `
+          cleanActor && !called && !pill
+            ? `${cleanActor}${seg.action.assist ? ` > ${shownName(seg.action.assist)}` : ""}: `
             : "";
+        const defaultOwner = cleanActor && !/^party$/i.test(cleanActor) ? cleanActor : undefined;
+        const preMoves = movePills((seg.action.tags ?? []).filter((t) => !(t.kind === "move" && t.after)));
+        const postMoves = movePills((seg.action.tags ?? []).filter((t) => t.kind === "move" && t.after));
+        const rollRows = seg.rolls.map(rollRow);
+        const contRows = continuationRows(extras);
+        const consRows = seg.consequences
+          .filter(isShown)
+          .flatMap((c) => consequenceRows(c, defaultOwner))
+          .filter(saysSomething);
+        if (postMoves.length > 0) {
+          // Keep post-action movement (`...Longbow → Kobold [Mv: K16]`) after the rolls
+          // rather than hoisted above the attack it followed.
+          const targetIdx = consRows.findIndex((r) => !r.detail);
+          if (targetIdx >= 0) {
+            consRows[targetIdx] = { ...consRows[targetIdx], pills: [...postMoves, ...consRows[targetIdx].pills] };
+          } else if (rollRows.length > 0 || contRows.length > 0) {
+            consRows.push({ icon: null, content: "", pills: postMoves });
+          } else {
+            preMoves.push(...postMoves);
+          }
+        }
         items.push({
           id,
           kind: "action",
           rows: [
             {
               icon: called || pill ? null : { glyph: "@" },
-              content: `${actor}${seg.action.text}`,
-              pills: movePills(seg.action.tags),
+              content: `${actor}${actionText}`,
+              pills: preMoves,
               ...(pill ? { actorPill: pill } : {}),
             },
-            ...seg.rolls.map(rollRow),
-            ...continuationRows(extras),
-            ...seg.consequences.filter(isShown).flatMap(consequenceRows).filter(saysSomething),
-          ].map((row) => withActor(row, seg.action.actor)),
+            ...rollRows,
+            ...contRows,
+            ...consRows,
+          ].map((row) => withActor(row, cleanActor ?? seg.action.actor)),
         });
         break;
       }
@@ -1222,13 +1440,17 @@ export function buildSidebarItems(
             },
             ...seg.rolls.map(rollRow),
             ...continuationRows(extras),
-            ...seg.consequences.filter(isShown).flatMap(consequenceRows).filter(saysSomething),
+            ...seg.consequences
+              .filter(isShown)
+              .flatMap((c) => consequenceRows(c))
+              .filter(saysSomething),
           ],
         });
         break;
 
       case "oracle": {
-        const actor = seg.question.actor ? `(${seg.question.actor}) ` : "";
+        const cleanQActor = seg.question.actor ? shownName(seg.question.actor) : undefined;
+        const actor = cleanQActor ? `(${cleanQActor}) ` : "";
         // A question states its CF (`? [CF:4]`) or runs on the current one. Only
         // what was WRITTEN gets a pill — a stated value here, a `[CF±1]` op as its
         // own pill below; the running value surfaces where it is used (`vs CF`, a
@@ -1265,12 +1487,22 @@ export function buildSidebarItems(
           rows.push({ icon: { lucide: "Sprout" }, content: `${g.source}${g.result ? ` ${g.result}` : ""}`, pills: [] });
         }
         for (const t of seg.tables) {
-          rows.push({ icon: { lucide: "Table" }, content: `${t.source} ${t.roll} → ${t.result}`.trim(), pills: [] });
+          const resolvedResult = t.result || resolveListDrawResult(t.source, t.roll, id);
+          rows.push({
+            icon: { lucide: "Table" },
+            content: `${t.source} ${t.roll}${resolvedResult ? ` → ${resolvedResult}` : ""}`.trim(),
+            pills: [],
+          });
         }
         rows.push(...seg.rolls.map(rollRow));
         rows.push(...continuationRows(extras));
-        rows.push(...seg.consequences.filter(isShown).flatMap(consequenceRows).filter(saysSomething));
-        items.push({ id, kind: "oracle", rows: rows.map((row) => withActor(row, seg.question.actor)) });
+        rows.push(
+          ...seg.consequences
+            .filter(isShown)
+            .flatMap((c) => consequenceRows(c))
+            .filter(saysSomething)
+        );
+        items.push({ id, kind: "oracle", rows: rows.map((row) => withActor(row, cleanQActor ?? seg.question.actor)) });
         break;
       }
 
@@ -1285,7 +1517,7 @@ export function buildSidebarItems(
         const dialTags = seg.entry.tags.filter((t) => t.kind === "dial-op");
         // A bare dial-op line (`[CF+1]`) → a mechanical dial entry (no prose);
         // its pills get the computed running value in the fill pass below.
-        if (!conclusion && dialTags.length > 0) {
+        if (!conclusion && dialTags.length > 0 && dialTags.length === seg.entry.tags.length) {
           items.push({
             id,
             kind: "dial",
@@ -1293,9 +1525,11 @@ export function buildSidebarItems(
           });
           break;
         }
+        const pureProse = seg.entry.tags.length === 0 && !parseSceneMarker(conclusion) && extras.length === 0;
         items.push({
           id,
           kind: "consequence",
+          ...(pureProse ? { pureProse: true } : {}),
           rows: [...consequenceRows(seg.entry), ...continuationRows(extras)],
         });
         break;
@@ -1305,20 +1539,22 @@ export function buildSidebarItems(
         items.push({ id, kind: "roll", rows: [rollRow(seg.entry), ...continuationRows(extras)] });
         break;
 
-      case "standalone-table":
+      case "standalone-table": {
+        const resolvedResult = seg.entry.result || resolveListDrawResult(seg.entry.source, seg.entry.roll, id);
         items.push({
           id,
           kind: "table",
           rows: [
             {
               icon: { lucide: "Table" },
-              content: `${seg.entry.source} ${seg.entry.roll} → ${seg.entry.result}`.trim(),
+              content: `${seg.entry.source} ${seg.entry.roll}${resolvedResult ? ` → ${resolvedResult}` : ""}`.trim(),
               pills: [],
             },
             ...continuationRows(extras),
           ],
         });
         break;
+      }
 
       case "standalone-generator":
         items.push({
@@ -1377,7 +1613,7 @@ export function buildSidebarItems(
         items.push({
           id,
           kind: "turn",
-          rows: [{ icon: { lucide: "ChevronsRight" }, content: `${seg.actor}'s round`, pills: [] }],
+          rows: [{ icon: { lucide: "ChevronsRight" }, content: `${shownName(seg.actor)}'s round`, pills: [] }],
         });
         break;
 
@@ -1402,8 +1638,9 @@ export function buildSidebarItems(
     }
   }
 
-  // Position-aware fill: replace placeholder dial pills (a `[CF+1]` token, which
-  // tagPill can't value on its own) with the computed running value, in order.
+  // Position-aware fill: replace placeholder dial pills (a `[CF+1]` token) with the
+  // computed running value when matched by key (`dialKey`), leaving undeclared PC
+  // counters (`Hit Dice`, `SP`, `Luck`) with their formatted `ACTOR · VALUE` pills.
   if (dialOps) {
     for (const item of items) {
       // A question's stated `[CF:n]` is a set with no pill of its own to fill.
@@ -1411,9 +1648,11 @@ export function buildSidebarItems(
       if (!ops || ops.length === 0) continue;
       let oi = 0;
       for (const row of item.rows) {
-        row.pills = row.pills.map((p) =>
-          p.kind === "dial" && p.value === undefined && oi < ops.length ? dialOpPill(ops[oi++]) : p
-        );
+        row.pills = row.pills.map((p) => {
+          if (!p.dialPlaceholder || oi >= ops.length) return p;
+          if (ops[oi].key.toLowerCase() !== (p.dialKey ?? "").toLowerCase()) return p;
+          return dialOpPill(ops[oi++]);
+        });
       }
     }
   }
@@ -1483,12 +1722,36 @@ export function buildSidebarItems(
     if (at.changed) item.rows.push(...orderRows(at.order));
   }
 
-  // The foes an entry mentions, listed under its first line: the link, with
-  // the health they have at this point on hover.
+  // Attach condition changes (`+prone`, `-prone`, `+pinned`, `+sanctuary`) from BOTH
+  // `[F:...]` and `[PC:...]` tags inline onto the save, attack, or action row that
+  // caused/lifted them, and list remaining foes under the entry's first line.
   for (const item of items) {
-    const all = foesAt.get(item.id);
-    if (!all || all.length === 0 || item.rows.length === 0) continue;
-    // A foe acting through a call on its page is named by the call already.
+    if (item.rows.length === 0) continue;
+    const segHere = segments.find((s) => s.sourceIndex === item.id);
+    const segAllTags: PersistentTag[] = segHere
+      ? [
+          ...(segHere.type === "oracle" ? (segHere.question.foes ?? []) : []),
+          ...(segHere.type === "action-group"
+            ? [...(segHere.action.tags ?? []), ...segHere.consequences.flatMap((c) => c.tags)]
+            : segHere.type === "world-event"
+              ? [...segHere.entry.tags, ...segHere.consequences.flatMap((c) => c.tags)]
+              : segHere.type === "standalone-consequence"
+                ? segHere.entry.tags
+                : []),
+        ]
+      : [];
+
+    const allConds: Array<ConditionChange & { bearer: string }> = [];
+    for (const tag of segAllTags) {
+      if (tag.kind !== "foe" && tag.kind !== "pc") continue;
+      const list = tag.kind === "pc" ? tag.changes : tag.tags;
+      for (const raw of list) {
+        const ch = conditionChange(raw);
+        if (ch) allConds.push({ ...ch, bearer: shownName(tag.name) });
+      }
+    }
+
+    const all = foesAt.get(item.id) ?? [];
     const caller =
       item.kind === "action" && (item.rows[0].actorPill || leadingActionCall(item.rows[0].content))
         ? item.rows[0].actor
@@ -1499,14 +1762,8 @@ export function buildSidebarItems(
             combatantKey(f.name) !== combatantKey(caller) && matchActor(caller, [{ name: combatantKey(f.name) }]) < 0
         )
       : all;
-    // The action's target is named on its line already (`→ Kobold, Tinkerer`):
-    // what the entry did to it rides on its attack row instead of a row of its own.
     const target = item.kind === "action" ? actionTarget(item.rows[0].content) : undefined;
     const isTarget = (name: string) => !!target && combatantKey(name) === combatantKey(target);
-    // A foe the entry only lifts a condition from (Mystic Mark leaving Fat
-    // Kobold, A for its new target) needs no row; its HP, its state, a
-    // condition it's given, do.
-    const segHere = segments.find((s) => s.sourceIndex === item.id);
     const tagsOf = (name: string) =>
       (segHere ? segmentFoes(segHere) : []).filter((t) => combatantKey(t.name) === combatantKey(name));
     const onlyConditions = (name: string) => {
@@ -1519,24 +1776,47 @@ export function buildSidebarItems(
     const foes = others.filter((f) => !isTarget(f.name) && !onlyConditions(f.name));
     const named = others.find((f) => isTarget(f.name));
     if (named) item.rows[0] = { ...item.rows[0], targetAs: named.name };
-    if (target && foes.length < others.length) {
-      const seg = segments.find((s) => s.sourceIndex === item.id);
-      const changes = (seg ? segmentFoes(seg) : [])
-        .filter((t) => isTarget(t.name))
-        .flatMap((t) => t.tags.map(conditionChange).filter((c): c is ConditionChange => !!c));
-      if (changes.length > 0) {
-        const label = (r: SidebarRow) => r.content.split("|")[0] ?? "";
-        const rolls = item.rows.map((r, i) => (r.rollable ? i : -1)).filter((i) => i >= 0);
-        // On the roll that brought it on: a save the target failed (Magnetobolt's
-        // STR save → prone), else the attack that hit, else the last roll.
-        const at =
-          rolls.find((i) => /\bsave\b/i.test(label(item.rows[i]))) ??
-          rolls.find((i) => /attack/i.test(label(item.rows[i]))) ??
-          rolls[rolls.length - 1] ??
-          0;
-        item.rows[at] = { ...item.rows[at], inflicts: changes };
+
+    // Place inline condition chips on the exact roll/action/outcome row that caused them:
+    //   - PC conditions (`[PC:Kowyn|+prone]`, `[PC:Jacqui|+sanctuary]`) ALWAYS attach inline;
+    //   - Foe conditions attach inline when the foe is the action's target or the actor itself
+    //     (multi-foe untargeted effects still keep their per-foe detail rows when needed).
+    const distinctBearers = new Set(allConds.map((c) => combatantKey(c.bearer)));
+    for (const c of allConds) {
+      const isFoeUntargeted =
+        foes.some((f) => combatantKey(f.name) === combatantKey(c.bearer)) &&
+        !isTarget(c.bearer) &&
+        (!caller || combatantKey(caller) !== combatantKey(c.bearer));
+      if (isFoeUntargeted) continue;
+
+      const labelOf = (r: SidebarRow) => r.content.split("|")[0] ?? "";
+      const rollIdxs = item.rows.map((r, i) => (r.rollable ? i : -1)).filter((i) => i >= 0);
+      const bearerKey = combatantKey(c.bearer);
+      const namedSave = rollIdxs.find(
+        (i) => /\bsave\b/i.test(labelOf(item.rows[i])) && combatantKey(labelOf(item.rows[i])).includes(bearerKey)
+      );
+      const anySave =
+        distinctBearers.size === 1 ? rollIdxs.find((i) => /\bsave\b/i.test(labelOf(item.rows[i]))) : undefined;
+      const attackIdx = isTarget(c.bearer)
+        ? (rollIdxs.find((i) => /attack/i.test(labelOf(item.rows[i]))) ?? rollIdxs[rollIdxs.length - 1])
+        : undefined;
+      const at = namedSave ?? anySave ?? attackIdx ?? 0;
+      const rowContextNamesBearer =
+        isTarget(c.bearer) ||
+        (!!caller && combatantKey(caller) === bearerKey) ||
+        combatantKey(labelOf(item.rows[at])).includes(bearerKey);
+      const chip: ConditionChange & { who?: string } = {
+        add: c.add,
+        condition: c.condition,
+        ...(c.from ? { from: c.from } : {}),
+        ...(!rowContextNamesBearer ? { who: c.bearer } : {}),
+      };
+      const prev = item.rows[at].inflicts ?? [];
+      if (!prev.some((x) => x.add === chip.add && x.condition === chip.condition && x.who === chip.who)) {
+        item.rows[at] = { ...item.rows[at], inflicts: [...prev, chip] };
       }
     }
+
     if (foes.length === 0) continue;
     const rows: SidebarRow[] = foes.map((f) => ({
       icon: null,
@@ -1553,11 +1833,195 @@ export function buildSidebarItems(
     item.rows.splice(1, 0, ...rows);
   }
 
-  return mergeSidebarItems(items);
+  // Structural markers (`[COMBAT]`, `[/COMBAT]`, `[TRAVEL]`, `[/TRAVEL]`, `S##`) emit no
+  // sidebar item of their own, so record which sidebar items sit immediately after one —
+  // `mergeSidebarItems` never merges across a fight/journey/scene boundary.
+  const boundaryIds = new Set<number>();
+  {
+    let crossedBoundary = false;
+    const itemById = new Set(items.map((it) => it.id));
+    for (const seg of segments) {
+      if (
+        seg.type === "combat-start" ||
+        seg.type === "combat-end" ||
+        seg.type === "travel-start" ||
+        seg.type === "travel-end" ||
+        seg.type === "scene"
+      ) {
+        crossedBoundary = true;
+        continue;
+      }
+      if (itemById.has(seg.sourceIndex)) {
+        if (crossedBoundary) boundaryIds.add(seg.sourceIndex);
+        crossedBoundary = false;
+      }
+    }
+  }
+
+  return mergeSidebarItems(items, segments.length > 1, boundaryIds);
+}
+
+/**
+ * Coalesce redundant/split pills within a tag strip:
+ *  - Collapse multiple non-filling session dial ops on the same key (e.g. `CF 4` + `CF 2`
+ *    or `CF=3` + `CF-1`) into a single `X → Y` transition pill (`CHAOS FACTOR 3 → 2`).
+ *  - Sum multiple counter deltas for the same PC + resource (`Lilith · SP −17` + `+3` → `−14`).
+ *  - Group identical resource deltas shared by 2+ PCs (`Hit Dice −1 each · Kowyn, Talon`,
+ *    `Luck +1 each · Talon, Jacqui, Kowyn, Lilith`).
+ *  - Merge adjacent/same-strip `list` add/remove blocks of the same list + op (`CHARACTERS 12`
+ *    + `CHARACTERS 15`) into one deduplicated list block.
+ *  - Remove exact duplicate `(kind, name, value)` pills.
+ */
+export function coalescePills(pills: SidebarPill[]): SidebarPill[] {
+  if (pills.length <= 1) return pills;
+
+  // 1. Collapse non-filling session dials (such as CF) sharing the same `dialKey`.
+  const dialKeyOf = (p: SidebarPill): string | undefined =>
+    p.kind === "cf"
+      ? "CF"
+      : p.kind === "dial" && !p.pcOp && !p.dialFilling && p.dialKey && !p.dialKey.includes("/")
+        ? p.dialKey
+        : undefined;
+  const dialCurrOf = (p: SidebarPill): number | undefined =>
+    p.dialCurr ?? (p.kind === "cf" && p.value && /^\d+$/.test(p.value) ? parseInt(p.value, 10) : undefined);
+
+  const sessionDialSpans = new Map<string, { firstIdx: number; first: SidebarPill; last: SidebarPill; name: string }>();
+  pills.forEach((p, idx) => {
+    const dk = dialKeyOf(p);
+    if (!dk) return;
+    const k = dk.toUpperCase();
+    const cur = sessionDialSpans.get(k);
+    if (!cur) {
+      sessionDialSpans.set(k, { firstIdx: idx, first: p, last: p, name: p.name });
+    } else {
+      cur.last = p;
+      if (p.kind === "dial" && p.name.length > cur.name.length) cur.name = p.name;
+    }
+  });
+
+  // 2. Sum same-PC same-resource counter deltas (`Lilith · SP -17` + `Lilith · SP +3` → `-14`).
+  const pcDeltaSums = new Map<
+    string,
+    { firstIdx: number; pc: string; resource: string; delta: number; count: number }
+  >();
+  pills.forEach((p, idx) => {
+    if (!p.pcOp || p.pcOp.delta == null) return;
+    // Leave XP to `withXpAward`.
+    if (/^xp$/i.test(p.pcOp.resource)) return;
+    const k = `${p.pcOp.pc.toLowerCase()}\u0000${p.pcOp.resource.toLowerCase()}`;
+    const cur = pcDeltaSums.get(k);
+    if (!cur) {
+      pcDeltaSums.set(k, { firstIdx: idx, pc: p.pcOp.pc, resource: p.pcOp.resource, delta: p.pcOp.delta, count: 1 });
+    } else {
+      cur.delta += p.pcOp.delta;
+      cur.count += 1;
+    }
+  });
+
+  const step1: SidebarPill[] = [];
+  pills.forEach((p, idx) => {
+    const dk = dialKeyOf(p);
+    if (dk) {
+      const k = dk.toUpperCase();
+      const span = sessionDialSpans.get(k)!;
+      if (idx !== span.firstIdx) return;
+      if (span.first === span.last) {
+        step1.push(p);
+        return;
+      }
+      // If the first op in the span was an explicit `set` (`[CF=3]`, whose pill value
+      // has no `→`), start the transition from the value it set (`3 → 2`), not the
+      // pre-carryover default (`5 → 2`).
+      const firstWasTransition = !!span.first.value?.includes("→");
+      const from = firstWasTransition ? (span.first.dialPrev ?? dialCurrOf(span.first)) : dialCurrOf(span.first);
+      const to = dialCurrOf(span.last);
+      const value =
+        from != null && to != null && from !== to ? `${from} → ${to}` : (span.last.value ?? span.first.value);
+      step1.push({
+        ...span.last,
+        name: span.name,
+        kind: span.last.kind === "cf" && span.first.kind === "cf" ? "cf" : "dial",
+        value,
+      });
+      return;
+    }
+    if (p.pcOp && p.pcOp.delta != null && !/^xp$/i.test(p.pcOp.resource)) {
+      const k = `${p.pcOp.pc.toLowerCase()}\u0000${p.pcOp.resource.toLowerCase()}`;
+      const sum = pcDeltaSums.get(k)!;
+      if (idx !== sum.firstIdx) return;
+      if (sum.count > 1) {
+        if (sum.delta === 0) return;
+        step1.push({
+          ...p,
+          name: `${sum.pc} · ${sum.resource}`,
+          value: formatSigned(sum.delta),
+          pcOp: { pc: sum.pc, resource: sum.resource, delta: sum.delta },
+        });
+        return;
+      }
+    }
+    step1.push(p);
+  });
+
+  // 3. Group 2+ PCs sharing the exact same resource + delta (`Hit Dice −1 each · Kowyn, Talon`).
+  const sharedByRes = new Map<string, { firstIdx: number; resource: string; delta: number; pcs: string[] }>();
+  step1.forEach((p, idx) => {
+    if (!p.pcOp || p.pcOp.delta == null || /^xp$/i.test(p.pcOp.resource)) return;
+    const k = `${p.pcOp.resource.toLowerCase()}\u0000${p.pcOp.delta}`;
+    const cur = sharedByRes.get(k);
+    if (!cur) {
+      sharedByRes.set(k, { firstIdx: idx, resource: p.pcOp.resource, delta: p.pcOp.delta, pcs: [p.pcOp.pc] });
+    } else if (!cur.pcs.includes(p.pcOp.pc)) {
+      cur.pcs.push(p.pcOp.pc);
+    }
+  });
+
+  const step2: SidebarPill[] = [];
+  step1.forEach((p, idx) => {
+    if (p.pcOp && p.pcOp.delta != null && !/^xp$/i.test(p.pcOp.resource)) {
+      const k = `${p.pcOp.resource.toLowerCase()}\u0000${p.pcOp.delta}`;
+      const group = sharedByRes.get(k)!;
+      if (group.pcs.length >= 2) {
+        if (idx !== group.firstIdx) return;
+        step2.push({
+          name: group.resource,
+          value: `${formatSigned(group.delta)} each · ${group.pcs.join(", ")}`,
+          kind: "dial",
+        });
+        return;
+      }
+    }
+    step2.push(p);
+  });
+
+  // 4. Merge same-list `list` add/remove blocks and drop exact duplicate pills.
+  const out: SidebarPill[] = [];
+  const seenExact = new Set<string>();
+  for (const p of step2) {
+    if (p.kind === "list" && p.listOp && p.items?.length) {
+      const existing = out.find(
+        (x) => x.kind === "list" && x.listOp === p.listOp && x.name.toLowerCase() === p.name.toLowerCase()
+      );
+      if (existing) {
+        const mergedItems = dedupeListItems([...(existing.items ?? []), ...p.items]);
+        const count = p.listCount ?? existing.listCount;
+        existing.items = mergedItems;
+        existing.listCount = count;
+        existing.value = `${p.listOp}${mergedItems.join(", ")}${count != null ? ` (${count})` : ""}`;
+        if (p.sheet) existing.sheet = p.sheet;
+        continue;
+      }
+    }
+    const sig = `${p.kind}\u0000${p.name.toLowerCase()}\u0000${p.value ?? ""}\u0000${p.token ?? ""}`;
+    if (!p.options && seenExact.has(sig)) continue;
+    seenExact.add(sig);
+    out.push(p);
+  }
+  return out;
 }
 
 const isPillsOnlyRow = (row: SidebarRow): boolean =>
-  !row.scene && !row.detail && !row.content && row.pills.length > 0 && !row.economy && !row.foe;
+  !row.actorPill && !row.scene && !row.detail && !row.content && row.pills.length > 0 && !row.economy && !row.foe;
 
 const isPillsOnlyItem = (item: SidebarItem): boolean =>
   (item.kind === "consequence" || item.kind === "dial") && item.rows.length > 0 && item.rows.every(isPillsOnlyRow);
@@ -1581,30 +2045,48 @@ const isPositionItem = (item: SidebarItem): boolean =>
 
 const isBookkeepingItem = (item: SidebarItem): boolean => isPillsOnlyItem(item) && !isGroupSetupItem(item);
 
+/** Combine provenance IDs when merging multiple SidebarItems into one card. */
+export function mergeItemIds(primary: SidebarItem, ...others: SidebarItem[]): { id: number; sourceIds?: number[] } {
+  const extra = new Set<number>(primary.sourceIds ?? []);
+  for (const o of others) {
+    if (o.id !== primary.id) extra.add(o.id);
+    for (const sid of o.sourceIds ?? []) if (sid !== primary.id) extra.add(sid);
+  }
+  return extra.size > 0 ? { id: primary.id, sourceIds: [...extra] } : { id: primary.id };
+}
+
+/** Whether `item` is a scene-test oracle (`? Does the "..." scene...`) waiting for its `=> S##` row. */
+function isSceneTestOracle(item: SidebarItem): boolean {
+  if (item.kind !== "oracle") return false;
+  if (item.rows.some((r) => !!r.scene)) return true;
+  const head = item.rows[0];
+  return !!head && (head.pills.some((p) => p.kind === "dial" || p.kind === "cf") || /\bscene\b/i.test(head.content));
+}
+
 /** Whether `items[idx]` opens a scene — directly (holds a `Start Scene` row), or as
- *  a scene-test oracle whose `Start Scene` row sits right after intervening `(note: …)` lines. */
+ *  a scene-test oracle whose `Start Scene` row sits right after setup rolls/notes. */
 function isSceneStartItem(items: SidebarItem[], idx: number): boolean {
   const item = items[idx];
   if (item.rows.some((r) => !!r.scene)) return true;
-  if (item.kind !== "oracle") return false;
-  const head = item.rows[0];
-  const looksLikeSceneTest =
-    !!head && (head.pills.some((p) => p.kind === "dial" || p.kind === "cf") || /\bscene\b/i.test(head.content));
-  if (!looksLikeSceneTest) return false;
+  if (!isSceneTestOracle(item)) return false;
   for (let j = idx + 1; j < items.length; j++) {
-    if (items[j].kind === "meta") continue;
-    return items[j].kind === "consequence" && items[j].rows.some((r) => !!r.scene);
+    const k = items[j].kind;
+    if (k === "meta" || k === "rule" || k === "roll" || k === "table" || k === "generator" || k === "dial") continue;
+    return k === "consequence" && items[j].rows.some((r) => !!r.scene);
   }
   return false;
 }
 
 const stripRowIcon = (row: SidebarRow): SidebarRow => (row.icon ? { ...row, icon: null } : row);
 
-/** Whether a `(rule: …)` item is the mechanical summary generated for `prev`
- *  (a Travel card's Preparations / Group Travel Check, an Encounter card's
- *  resolution, or a Journey's End summary) and belongs inside that card. */
-function isAttachedRule(prev: SidebarItem | undefined, item: SidebarItem): boolean {
-  if (!prev || item.kind !== "rule" || item.rows.length === 0) return false;
+/** Whether a `(rule: …)` or `(effect: …)` item belongs inside the preceding beat card. */
+function isAttachedRuleOrEffect(prev: SidebarItem | undefined, item: SidebarItem): boolean {
+  if (!prev || item.rows.length === 0) return false;
+  if (item.kind === "meta") {
+    const lbl = item.rows[0]?.label?.toLowerCase();
+    return (prev.kind === "action" || prev.kind === "roll") && (lbl === "effect" || lbl === "effect-end");
+  }
+  if (item.kind !== "rule") return false;
   const head = prev.rows[0]?.content ?? "";
   const rule = item.rows[0].content;
   if (prev.kind === "action" && /^Travels to\b/i.test(head)) {
@@ -1614,78 +2096,382 @@ function isAttachedRule(prev: SidebarItem | undefined, item: SidebarItem): boole
     return /^Encounter\s*·/i.test(rule);
   }
   if (
-    (prev.kind === "action" || prev.kind === "oracle") &&
-    /\b(?:journey's end|Abandons the journey|journey fails catastrophically)\b/i.test(head)
+    (prev.kind === "action" || prev.kind === "oracle" || prev.kind === "roll") &&
+    /\b(?:journey's end|Abandons the journey|journey fails catastrophically|journey's toll)\b/i.test(
+      prev.rows.map((r) => r.content).join(" ")
+    )
   ) {
     return /^Journey's End\b/i.test(rule);
+  }
+  // Campcraft / ritual / activity rules (`Maintenance Rituals`, `Chronicle Adventures`,
+  // `Put on a Show`, `Pray for a Sign`) attach to the action/roll beat that performed them.
+  if (prev.kind === "action" || prev.kind === "roll") {
+    const ruleLead = rule.match(/^([A-Z][A-Za-z' -]{2,32}?)(?::|,)/)?.[1]?.trim();
+    if (
+      ruleLead &&
+      !/^(?:Half cover|Three-quarters cover|Surprised|Elemental Resilience|XP\b|Correction\b|Inn stay\b)/i.test(
+        ruleLead
+      )
+    ) {
+      const prevText = prev.rows.map((r) => r.content).join(" ");
+      if (
+        prevText.toLowerCase().includes(ruleLead.toLowerCase()) ||
+        /^(?:Maintenance Rituals|Chronicle Adventures|Put on a Show|Pray for a Sign|Research the Area|Mourn the Lost)$/i.test(
+          ruleLead
+        )
+      ) {
+        return true;
+      }
+    }
   }
   return false;
 }
 
+/** Collapse runs of 3+ numbered identical-subtable `d:` rows (`Common gemstone 1 (...) | 1d10=10`
+ *  .. `Common gemstone 7 (...) | 1d10=4`) into one compact multi-die batch row. */
+function collapseNumberedBatchRolls(rows: SidebarRow[]): SidebarRow[] {
+  const parseNumbered = (row: SidebarRow): { base: string; table?: string; expr: string } | null => {
+    if (!row.rollable || row.detail || row.pills.length > 0) return null;
+    const bar = row.content.indexOf("|");
+    if (bar <= 0) return null;
+    const head = row.content.slice(0, bar).trim();
+    const expr = row.content.slice(bar + 1).trim();
+    if (!/^\d*d\d+=\d+$/i.test(expr)) return null;
+    const m = head.match(/^(.+?)\s+\d+(?:\s*\(([^)]+)\))?$/);
+    if (!m) return null;
+    return { base: m[1].trim(), table: m[2]?.trim(), expr };
+  };
+
+  const out: SidebarRow[] = [];
+  let i = 0;
+  while (i < rows.length) {
+    const first = parseNumbered(rows[i]);
+    if (!first) {
+      out.push(rows[i++]);
+      continue;
+    }
+    const run: Array<{ row: SidebarRow; parsed: NonNullable<ReturnType<typeof parseNumbered>> }> = [
+      { row: rows[i], parsed: first },
+    ];
+    let j = i + 1;
+    while (j < rows.length) {
+      const next = parseNumbered(rows[j]);
+      if (!next || next.base.toLowerCase() !== first.base.toLowerCase()) break;
+      run.push({ row: rows[j], parsed: next });
+      j++;
+    }
+    if (run.length >= 3) {
+      const batchTitle = `${first.table || first.base} ×${run.length}`;
+      const formulas = run.map((r, k) => (k === 0 ? `${batchTitle} | ${r.parsed.expr}` : r.parsed.expr)).join("; ");
+      out.push({
+        icon: { glyph: "d" },
+        content: formulas,
+        pills: [],
+      });
+      i = j;
+      continue;
+    }
+    out.push(rows[i++]);
+  }
+  return out;
+}
+
+/** Whether `item` is a pure post-scene setup dial/weather line (`=> [Weather: ...]`, `=> [CF-2]`). */
+function isSceneSetupTail(item: SidebarItem): boolean {
+  if (!isBookkeepingItem(item)) return false;
+  const pills = item.rows.flatMap((r) => r.pills);
+  return (
+    pills.length > 0 && pills.every((p) => (p.kind === "weather" || p.kind === "dial" || p.kind === "cf") && !p.pcOp)
+  );
+}
+
 /**
- * Coalesce adjacent setup, journey-rule, and scene-transition bookkeeping items so
- * related mechanical rows share one sidebar card instead of sitting split by dividers:
- *   1. `[Group: …]` followed by `[Pos: …]` (party setup + placement) → one card.
- *   2. Journey rule summaries (`Group Travel Check`, `Preparations`, `Encounter`,
- *      `Journey's End`) immediately after their card → appended to that card.
- *   3. Standalone tag-only bookkeeping (`=> [Threads+ …]`, `=> [Characters+ …]`,
- *      carry-over dials/time) immediately before a scene start → merged into the
- *      next scene's opening card; consecutive standalone bookkeeping cards elsewhere
- *      coalesce into one card.
+ * Coalesce adjacent setup, scene-openers, exploration check beats, batch table loops,
+ * and bookkeeping items so single game beats share one sidebar card:
+ *   1. `[Group: …]` + `[Pos: …]` → one card.
+ *   2. Scene-test `oracle` split from `=> S## Title` by setup rolls/notes → one scene-opener card
+ *      (including immediate post-scene `[Weather: ...]` / `[CF...]` setup tags).
+ *   3. Standalone/paired `d:` rolls + attached rules/effects + trailing `=>` outcome → one beat card
+ *      (collapsing 3+ numbered subtable rolls into one horizontal batch row).
+ *   4. Consecutive `tbl:` rolls on the same table + `=>` outcomes → one haul/table card.
+ *   5. Dieless `@` action split from its actor's `d:` roll / `=>` outcome by dialogue → one beat card.
+ *   6. Carryover bookkeeping at start of log merges into the opening scene card; end-of-scene
+ *      `[Threads+]`/`[Characters+]` coalesce together at the end of their own scene.
+ *   7. Unmerged pure-prose `standalone-consequence` lines omit from multi-segment sidebars.
  */
-function mergeSidebarItems(items: SidebarItem[]): SidebarItem[] {
-  // Pass 1: merge adjacent Group + Placement setup blocks, and fold journey rule
-  // summaries into the travel / encounter / arrival card they explain.
+function mergeSidebarItems(
+  items: SidebarItem[],
+  dropPureProse = false,
+  boundaryIds: Set<number> = new Set()
+): SidebarItem[] {
+  const hasBoundary = (it: SidebarItem) => boundaryIds.has(it.id);
   const grouped: SidebarItem[] = [];
+
   for (let i = 0; i < items.length; i++) {
-    if (isGroupSetupItem(items[i]) && i + 1 < items.length && isPositionItem(items[i + 1])) {
+    const cur = items[i];
+
+    // 1. Adjacent Group + Placement setup blocks.
+    if (isGroupSetupItem(cur) && i + 1 < items.length && !hasBoundary(items[i + 1]) && isPositionItem(items[i + 1])) {
       const rows: SidebarRow[] = [];
-      const firstId = items[i].id;
-      while (i < items.length && (isGroupSetupItem(items[i]) || isPositionItem(items[i]))) {
+      const merged: SidebarItem[] = [];
+      while (
+        i < items.length &&
+        (merged.length === 0 || !hasBoundary(items[i])) &&
+        (isGroupSetupItem(items[i]) || isPositionItem(items[i]))
+      ) {
         rows.push(...(isGroupSetupItem(items[i]) ? items[i].rows.map(stripRowIcon) : items[i].rows));
+        merged.push(items[i]);
         i++;
       }
       i--;
-      grouped.push({ id: firstId, kind: "consequence", rows });
+      grouped.push({ ...mergeItemIds(merged[0], ...merged.slice(1)), kind: "consequence", rows });
       continue;
     }
-    const prev = grouped[grouped.length - 1];
-    if (isAttachedRule(prev, items[i])) {
-      grouped[grouped.length - 1] = { ...prev, rows: [...prev.rows, ...items[i].rows] };
+
+    // 2. Scene-opener (`oracle` or `world-event` Keyed Scene): absorb setup rolls/notes up to `=> S##`
+    //    and any immediate post-scene `[Weather: ...]` / `[CF...]` setup tags.
+    if (
+      (isSceneTestOracle(cur) && isSceneStartItem(items, i)) ||
+      (cur.kind === "world-event" && cur.rows.some((r) => !!r.scene))
+    ) {
+      let card: SidebarItem = { ...cur, rows: [...cur.rows] };
+      if (!card.rows.some((r) => !!r.scene)) {
+        let j = i + 1;
+        const absorbed: SidebarItem[] = [];
+        while (j < items.length) {
+          const next = items[j];
+          absorbed.push(next);
+          if (next.kind === "consequence" && next.rows.some((r) => !!r.scene)) {
+            j++;
+            break;
+          }
+          j++;
+        }
+        card = {
+          ...card,
+          ...mergeItemIds(card, ...absorbed),
+          rows: [...card.rows, ...absorbed.flatMap((x) => x.rows)],
+        };
+        i = j - 1;
+      }
+      // Absorb immediate post-scene setup tags (`=> [Weather: ...]`, `=> [CF-2]`).
+      while (i + 1 < items.length && !hasBoundary(items[i + 1]) && isSceneSetupTail(items[i + 1])) {
+        i++;
+        card = {
+          ...card,
+          ...mergeItemIds(card, items[i]),
+          rows: [...card.rows, ...items[i].rows.map(stripRowIcon)],
+        };
+      }
+      grouped.push(card);
       continue;
     }
-    grouped.push(items[i]);
+
+    // 3. Standalone / paired `d:` check & hoard-roll beats (outside combat `R(...)` turns, which
+    //    `withRoundEconomy` groups by combatant).
+    if (cur.kind === "roll") {
+      const merged: SidebarItem[] = [cur];
+      const rows: SidebarRow[] = [...cur.rows];
+      let j = i + 1;
+      while (j < items.length && !hasBoundary(items[j]) && items[j].kind === "roll") {
+        rows.push(...items[j].rows);
+        merged.push(items[j]);
+        j++;
+      }
+      const compactRows = collapseNumberedBatchRolls(rows);
+      let card: SidebarItem = { ...mergeItemIds(cur, ...merged.slice(1)), kind: "roll", rows: compactRows };
+      while (j < items.length && !hasBoundary(items[j])) {
+        const next = items[j];
+        if (isAttachedRuleOrEffect(card, next)) {
+          card = { ...card, ...mergeItemIds(card, next), rows: [...card.rows, ...next.rows] };
+          j++;
+          continue;
+        }
+        if (
+          next.kind === "consequence" &&
+          !next.rows.some((r) => !!r.scene) &&
+          !isBookkeepingItem(next) &&
+          !isGroupSetupItem(next) &&
+          !isPositionItem(next)
+        ) {
+          card = { ...card, ...mergeItemIds(card, next), rows: [...card.rows, ...next.rows], pureProse: undefined };
+          j++;
+          // Pair a second `=>` outcome when 2+ distinct checks were made (e.g. Lilith + Jacqui History checks).
+          if (
+            compactRows.length >= 2 &&
+            j < items.length &&
+            !hasBoundary(items[j]) &&
+            items[j].kind === "consequence" &&
+            !items[j].rows.some((r) => !!r.scene) &&
+            !isBookkeepingItem(items[j])
+          ) {
+            card = { ...card, ...mergeItemIds(card, items[j]), rows: [...card.rows, ...items[j].rows] };
+            j++;
+          }
+          break;
+        }
+        break;
+      }
+      i = j - 1;
+      // If the immediately preceding grouped item is a roll-less `action` by the same actor
+      // (split across spoken dialogue, e.g. `@(Jacqui) Presents us...` -> dialogue -> `d: Jacqui · Persuasion`),
+      // fold this roll beat directly into that action card!
+      const prev = !hasBoundary(cur) ? grouped[grouped.length - 1] : undefined;
+      const prevActor = prev?.kind === "action" ? prev.rows[0]?.actor : undefined;
+      const rollActor =
+        card.rows[0]?.actor ?? card.rows[0]?.content.match(/^([A-Z][\w' -]{1,20})\s*(?:·|:)/)?.[1]?.trim();
+      const prevHasRoll = prev?.rows.some((r) => r.rollable);
+      if (
+        prev &&
+        prev.kind === "action" &&
+        !prevHasRoll &&
+        prevActor &&
+        rollActor &&
+        combatantKey(prevActor) === combatantKey(rollActor)
+      ) {
+        grouped[grouped.length - 1] = {
+          ...prev,
+          ...mergeItemIds(prev, card),
+          rows: [...prev.rows, ...card.rows],
+        };
+      } else {
+        grouped.push(card);
+      }
+      continue;
+    }
+
+    // 4. Consecutive `tbl:` subtable rolls on the same source table (+ immediate outcomes) → one haul card.
+    if (cur.kind === "table") {
+      const tableSource = (it: SidebarItem) => it.rows[0]?.content.split(/\s+/)[0]?.toLowerCase() ?? "";
+      const baseSource = tableSource(cur);
+      let card: SidebarItem = { ...cur, rows: [...cur.rows] };
+      let j = i + 1;
+      const takeOutcome = () => {
+        if (
+          j < items.length &&
+          !hasBoundary(items[j]) &&
+          items[j].kind === "consequence" &&
+          !items[j].rows.some((r) => !!r.scene) &&
+          !isBookkeepingItem(items[j])
+        ) {
+          card = { ...card, ...mergeItemIds(card, items[j]), rows: [...card.rows, ...items[j].rows] };
+          j++;
+        }
+      };
+      takeOutcome();
+      while (
+        j < items.length &&
+        !hasBoundary(items[j]) &&
+        items[j].kind === "table" &&
+        tableSource(items[j]) === baseSource
+      ) {
+        card = { ...card, ...mergeItemIds(card, items[j]), rows: [...card.rows, ...items[j].rows] };
+        j++;
+        takeOutcome();
+      }
+      i = j - 1;
+      grouped.push(card);
+      continue;
+    }
+
+    // 5. Fold attached `(rule:)` / `(effect:)` summaries into the preceding card, AND if an `action`
+    //    was split from its `=>` consequence by that rule or by spoken dialogue (`@(Kowyn) Mourns...`
+    //    -> `N(Egil): ...` -> `=> Kowyn slipped out... [Luck+1]`), reunite the consequence with the action!
+    const prev = !hasBoundary(cur) ? grouped[grouped.length - 1] : undefined;
+    if (isAttachedRuleOrEffect(prev, cur)) {
+      let updated: SidebarItem = { ...prev!, ...mergeItemIds(prev!, cur), rows: [...prev!.rows, ...cur.rows] };
+      if (
+        i + 1 < items.length &&
+        !hasBoundary(items[i + 1]) &&
+        prev!.kind === "action" &&
+        items[i + 1].kind === "consequence" &&
+        !items[i + 1].rows.some((r) => !!r.scene) &&
+        !isBookkeepingItem(items[i + 1])
+      ) {
+        i++;
+        updated = {
+          ...updated,
+          ...mergeItemIds(updated, items[i]),
+          rows: [...updated.rows, ...items[i].rows],
+          pureProse: undefined,
+        };
+      }
+      grouped[grouped.length - 1] = updated;
+      continue;
+    }
+    if (
+      prev?.kind === "action" &&
+      prev.rows.length === 1 &&
+      !prev.rows[0].pills.some((p) => p.kind === "move") &&
+      cur.kind === "consequence" &&
+      !cur.rows.some((r) => !!r.scene) &&
+      !isBookkeepingItem(cur) &&
+      !isGroupSetupItem(cur) &&
+      !isPositionItem(cur)
+    ) {
+      grouped[grouped.length - 1] = {
+        ...prev,
+        ...mergeItemIds(prev, cur),
+        rows: [...prev.rows, ...cur.rows],
+        pureProse: undefined,
+      };
+      continue;
+    }
+
+    grouped.push(cur);
   }
 
-  // Pass 2: merge consecutive bookkeeping items into the following scene-start card (or together).
+  // Pass 2: coalesce consecutive bookkeeping items; attach to the following scene-start card ONLY
+  // when at the very start of the log (carryover header) or when pure dial/weather scene setup
+  // (keeping end-of-previous-scene `[Threads+]`/`[Characters+]` at the end of their own scene).
   const merged: SidebarItem[] = [];
   for (let i = 0; i < grouped.length; i++) {
     if (!isBookkeepingItem(grouped[i])) {
       merged.push(grouped[i]);
       continue;
     }
+    const startIdx = i;
     const pending: SidebarItem[] = [];
     while (i < grouped.length && isBookkeepingItem(grouped[i])) {
       pending.push(grouped[i]);
       i++;
     }
-    if (i < grouped.length && isSceneStartItem(grouped, i)) {
+    const hasPriorNarrativeItems = merged.some((m) => m.kind !== "meta");
+    const hasListUpdates = pending.some((p) => p.rows.some((r) => r.pills.some((pill) => pill.kind === "list")));
+    const attachToScene =
+      i < grouped.length && isSceneStartItem(grouped, i) && (!hasPriorNarrativeItems || !hasListUpdates);
+    if (attachToScene) {
       const target = grouped[i];
       const absorbed = pending.flatMap((p) => p.rows.map(stripRowIcon));
-      merged.push({ ...target, rows: [...absorbed, ...target.rows] });
+      merged.push({
+        ...target,
+        ...mergeItemIds(target, ...pending),
+        rows: [...absorbed, ...target.rows],
+      });
       continue;
     }
-    // Not before a scene start: coalesce multiple adjacent bookkeeping cards into one.
+    void startIdx;
     if (pending.length > 1) {
       const [first, ...rest] = pending;
-      merged.push({ ...first, rows: [...first.rows, ...rest.flatMap((p) => p.rows.map(stripRowIcon))] });
+      merged.push({
+        ...first,
+        ...mergeItemIds(first, ...rest),
+        rows: [...first.rows, ...rest.flatMap((p) => p.rows.map(stripRowIcon))],
+      });
     } else {
       merged.push(pending[0]);
     }
     i--;
   }
 
-  return merged;
+  // Pass 3: drop unmerged pure-prose `standalone-consequence` lines in multi-segment logs
+  // (they already render in the left prose column) and normalize pills per row.
+  return merged
+    .filter((item) => !(dropPureProse && item.pureProse))
+    .map((item) => ({
+      ...item,
+      rows: item.rows.map((row) => (row.pills.length > 1 ? { ...row, pills: coalescePills(row.pills) } : row)),
+    }));
 }
 
 // Re-export so the prose view can summarize rolls from one module.
@@ -1696,8 +2482,8 @@ export { summarizeRoll };
  *  row's target written plainly (`Talon`) a link to theirs (`[[Talon Pallton|Talon]]`). */
 export function withActorPages(items: SidebarItem[], pageOf: (actor: string) => string | undefined): SidebarItem[] {
   return items.map((item) => {
-    const rows = item.rows.map((row, i) => {
-      if (i === 0 && row.actorPill && !row.actorPill.page) {
+    const rows = item.rows.map((row) => {
+      if (row.actorPill && !row.actorPill.page) {
         const page = pageOf(row.actorPill.label);
         if (page) return { ...row, actorPill: { ...row.actorPill, page } };
       }

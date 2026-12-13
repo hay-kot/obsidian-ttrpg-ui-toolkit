@@ -148,15 +148,20 @@ rpg gm play <s> "Discover Meaning" --set question="What do the kobolds want?" --
 
 ## Where each thing is written
 
-| What                                                    | secret mode      | open mode                       |
-| ------------------------------------------------------- | ---------------- | ------------------------------- |
-| What the characters see, hear, suffer                   | log              | log                             |
-| A roll the table would see (an attack, a save, a check) | log              | log                             |
-| A roll behind the screen (does the ambush notice them?) | draft            | log                             |
-| An oracle question about what the PCs can now perceive  | log              | log                             |
-| An oracle question about hidden things                  | draft            | log, or draft if it would spoil |
-| Why you decided something                               | draft            | draft                           |
-| A ruling                                                | log, `(rule: …)` | log, `(rule: …)`                |
+| What                                                    | secret mode              | open mode                       |
+| ------------------------------------------------------- | ------------------------ | ------------------------------- |
+| What the characters see, hear, suffer                   | log                      | log                             |
+| A roll the table would see (an attack, a save, a check) | log                      | log                             |
+| A roll behind the screen (does the ambush notice them?) | draft                    | log                             |
+| An oracle question about what the PCs can now perceive  | log                      | log                             |
+| An oracle question about hidden things                  | draft                    | log, or draft if it would spoil |
+| Why you decided something, tactical math, recaps        | draft / `rpg gm note`    | draft / `rpg gm note`           |
+| A novel house ruling not covered by a vault note        | `rpg gm note` (or brief `(rule:)`) | `rpg gm note` (or brief `(rule:)`) |
+
+Keep the `rpg log` clean as a campaign chronicle:
+- **Never write `(note: …)` scratchpads, tactical reminders, HP/cover recaps, pause bookmarks ("Where play stopped"), oracle interpretation commentary, or CLI/math errata into `rpg log`.** Put all GM reasoning, hidden morale triggers, and standing state recaps in `.gm/` via `rpg gm prep` / `rpg gm note`. If a tag in the current turn was mistyped, fix the tag rather than appending a `Correction:` note.
+- **Avoid textbook `(rule: …)` boxes and pasted statblocks in `rpg log`.** Link vault entities (`[[Owl]]`, `[[Sanctuary]]`, `[[Stenar]]`) instead of copying rules or statblocks into the log; keep `(effect: …)` / `(effect-end: …)` concise when tracking a temporary mechanical buff, and keep multi-paragraph rulings or contract breakdowns in `.gm/`.
+- **Always roll `New Scene` (`Testing the Expected Scene`) against the Chaos Factor** when opening a scene rather than skipping the roll with a `(note: Not rolled…)` excuse.
 
 Lines you write yourself, with `rpg gm say <s> "<line>"` (or `--file lines.txt`,
 several lines):

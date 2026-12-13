@@ -159,10 +159,12 @@ export function LogSidebar({
     aside.scrollBy({ top: delta, behavior: "smooth" });
   }, [follow, readingLine]);
 
-  const entryRef = (id: number) => (el: HTMLElement | null) => {
-    if (el) entries.current.set(id, el);
-    else entries.current.delete(id);
-    registerAnchor?.(id, el);
+  const entryRef = (item: SidebarItem) => (el: HTMLElement | null) => {
+    for (const id of [item.id, ...(item.sourceIds ?? [])]) {
+      if (el) entries.current.set(id, el);
+      else entries.current.delete(id);
+      registerAnchor?.(id, el);
+    }
   };
 
   // Editable only when write-back handlers are wired (the live log); a read-only
@@ -210,10 +212,14 @@ export function LogSidebar({
               item={item}
               sourcePath={sourcePath}
               edit={edit}
-              selected={selectedId === item.id || active === item.id}
+              selected={
+                selectedId === item.id ||
+                (selectedId != null && !!item.sourceIds?.includes(selectedId)) ||
+                active === item.id
+              }
               onInteract={setActive}
               onSelect={onSelect}
-              anchorRef={entryRef(item.id)}
+              anchorRef={entryRef(item)}
               onChoice={onChoice}
             />
           ));

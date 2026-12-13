@@ -13,13 +13,13 @@
  * their entries run on inside one framed panel.
  */
 
-import type { SidebarItem, SidebarPill, SidebarRow } from "./prose-model";
+import { coalescePills, type SidebarItem, type SidebarPill, type SidebarRow } from "./prose-model";
 import type { ProseSegment } from "./prose-grouper";
 
 const isParty = (actor?: string) => /^party$/i.test(actor?.trim() ?? "");
 
 const isEmptyRow = (row: SidebarRow) =>
-  !row.scene && !row.detail && !row.content && row.pills.length === 0 && !row.economy && !row.foe;
+  !row.actorPill && !row.scene && !row.detail && !row.content && row.pills.length === 0 && !row.economy && !row.foe;
 
 /** Each party card's members' entries, by the card's own: what follows it, by
  *  members of the party, until anything else. */
@@ -109,7 +109,10 @@ export function withPartyGroups(
         : [];
       out = {
         ...out,
-        rows: [{ ...out.rows[0], pills: [...lead, ...out.rows[0].pills, ...(extra ?? [])] }, ...out.rows.slice(1)],
+        rows: [
+          { ...out.rows[0], pills: coalescePills([...lead, ...out.rows[0].pills, ...(extra ?? [])]) },
+          ...out.rows.slice(1),
+        ],
       };
     }
     return [out];

@@ -645,6 +645,19 @@
   white-space: pre-line;
 }
 
+.lonelog-formula-result.is-long,
+.lonelog-entries textarea.lonelog-formula-result-input.is-long {
+  font-weight: 400;
+}
+
+.lonelog-formula-result.is-long.is-editable {
+  cursor: text;
+}
+
+.lonelog-formula-result-lead {
+  font-weight: 600;
+}
+
 .lonelog-detail-reason {
   color: var(--text-muted);
   font-style: italic;
@@ -1015,15 +1028,90 @@
   padding-bottom: 0.25rem !important;
 }
 
+.lonelog-tag-strip-cell.is-footer {
+  padding-top: 0.22rem !important;
+  padding-bottom: 0.05rem !important;
+}
+
+.lonelog-row-inline-pills {
+  display: inline-block;
+  margin-left: 0.45em;
+  vertical-align: baseline;
+}
+
+.lonelog-row-inline-pills.is-before {
+  display: block;
+  margin-left: 0;
+  margin-bottom: 0.1rem;
+}
+
+.lonelog-tag-strip.is-inline {
+  display: inline;
+}
+
+/* Compact collapsible carryover summary for large multi-list headers (e.g. Log 2 S12). */
+details.lonelog-carryover-lists {
+  margin: 0.25rem 0 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+
+summary.lonelog-carryover-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  padding: 0.08rem 0.45rem;
+  border-radius: 4px;
+  background: color-mix(in srgb, light-dark(#7a4b8c, #c39bd8) 11%, transparent);
+  color: color-mix(in srgb, light-dark(#7a4b8c, #c39bd8) 72%, var(--text-normal));
+  font-size: max(11px, 0.84em);
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+  list-style: none;
+}
+
+summary.lonelog-carryover-summary::-webkit-details-marker {
+  display: none;
+}
+
+summary.lonelog-carryover-summary::before {
+  content: "▸";
+  font-size: 0.9em;
+  opacity: 0.8;
+}
+
+details.lonelog-carryover-lists[open] > summary.lonelog-carryover-summary::before {
+  content: "▾";
+}
+
+.lonelog-carryover-body {
+  margin-top: 0.35rem;
+}
+
 .lonelog-tag-strip {
   display: block;
   line-height: 1.5;
   overflow-wrap: break-word;
 }
 
-.lonelog-tag {
+.lonelog-tag:not(.is-list-block) {
+  display: inline-block;
+  max-width: 100%;
   white-space: normal;
   overflow-wrap: break-word;
+}
+
+.lonelog-tag:not(.is-list-block) .lonelog-tag-val {
+  white-space: nowrap;
+}
+
+/* Multi-person summary pills (`−1 each · Kowyn, Talon`) may wrap cleanly at spaces. */
+.lonelog-tag.kind-dial .lonelog-tag-val,
+.lonelog-tag.kind-weather .lonelog-tag-val,
+.lonelog-tag.kind-group .lonelog-tag-val {
+  white-space: normal;
 }
 
 /* Faint middot between consecutive inline tags (never before/after stacked list blocks). */
@@ -1229,6 +1317,32 @@
 .lonelog-tag.kind-foe,
 .lonelog-tag.kind-warn {
   --lonelog-tag-hue: light-dark(#c0524f, #e57373); /* ember-red (danger / attention) */
+}
+
+/* Over-budget movement (`40/30 ft` without Dash, or off-turn movement): amber highlight
+ * + single-line chip so unit values never break mid-unit (`10 / ft`). */
+.lonelog-tag.kind-move,
+.lonelog-tag.kind-move-over,
+.lonelog-tag.kind-warn,
+.lonelog-tag.kind-cf {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: keep-all;
+}
+
+.lonelog-tag.kind-move-over {
+  --lonelog-tag-hue: light-dark(#9a5b00, #f0b44c);
+  display: inline-flex;
+  align-items: baseline;
+  padding: 0 0.38em;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, light-dark(#9a5b00, #f0b44c) 48%, transparent);
+  background: color-mix(in srgb, light-dark(#9a5b00, #f0b44c) 12%, transparent);
+}
+
+.lonelog-tag.kind-move-over .lonelog-tag-val {
+  color: light-dark(#8a5000, #f0b44c);
+  font-weight: 600;
 }
 
 .lonelog-tag.kind-pc {
@@ -2263,21 +2377,35 @@ button.lonelog-bookkeeping-write.is-quiet {
   margin: 0;
 }
 
-/* Turn and round markers in the Log: small headings for the entries they
-   open — tight, with no rule between them and what follows, so they read as
-   part of it rather than as entries of their own. */
+/* Turn banners (`Turn 1`, `Turn 2`) open a pass of initiative; each combatant's
+ * `.kind-turn` card holds `» Name's round` + economy slots on its header row and all
+ * actions, rolls, reactions, and outcomes of that combatant's turn below it. */
 .lonelog-sidebar .lonelog-sidebar-item.kind-round,
-.lonelog-sidebar .lonelog-sidebar-item.kind-turn,
-.lonelog-entries .lonelog-sidebar-item.kind-round,
-.lonelog-entries .lonelog-sidebar-item.kind-turn {
-  padding: 0.35rem 0.1rem 0;
+.lonelog-entries .lonelog-sidebar-item.kind-round {
+  padding: 0.45rem 0.1rem 0.2rem;
   border-bottom: none;
   color: var(--text-muted);
 }
 
-.lonelog-sidebar-item.kind-round + .lonelog-sidebar-item,
-.lonelog-sidebar-item.kind-turn + .lonelog-sidebar-item {
-  padding-top: 0.1rem;
+.lonelog-sidebar .lonelog-sidebar-item.kind-turn,
+.lonelog-entries .lonelog-sidebar-item.kind-turn {
+  padding-block: 0.55rem;
+  border-bottom: 1px solid var(--log-rule, var(--background-modifier-border));
+  color: var(--text-normal);
+}
+
+.lonelog-sidebar-item.kind-turn tbody > tr:first-child > td {
+  color: var(--text-muted);
+  padding-bottom: 0.2rem;
+}
+
+.lonelog-sidebar-table tr.has-divider > td {
+  padding-top: 0.32rem;
+  border-top: 1px dashed color-mix(in srgb, var(--log-rule, var(--background-modifier-border)) 75%, transparent);
+}
+
+.lonelog-sidebar-item.kind-round + .lonelog-sidebar-item {
+  padding-top: 0.2rem;
 }
 
 .lonelog-sidebar-item.kind-round .lonelog-row-content {
@@ -2323,9 +2451,10 @@ button.lonelog-bookkeeping-write.is-quiet {
 }
 
 .lonelog-economy-slot.is-over {
-  border-color: light-dark(#b3261e, #ef6a5d);
-  background: color-mix(in srgb, light-dark(#b3261e, #ef6a5d) 14%, transparent);
-  color: light-dark(#b3261e, #ef6a5d);
+  border-style: solid;
+  border-color: color-mix(in srgb, light-dark(#9a5b00, #f0b44c) 65%, transparent);
+  background: color-mix(in srgb, light-dark(#9a5b00, #f0b44c) 14%, transparent);
+  color: light-dark(#8a5000, #f0b44c);
 }
 
 .lonelog-economy-attacks {
@@ -2760,58 +2889,18 @@ button.lonelog-bookkeeping-write.is-quiet {
   border-bottom: 1px solid var(--log-rule, var(--background-modifier-border));
 }
 
-/* Consistent 3-level combat hierarchy (Turn → Actor's round → actions in round):
-   - Round boundaries live on the TOP of `.kind-turn` (except immediately after
-     a `.kind-round` Turn banner), so Multiattack rounds and single-action rounds
-     separate identically.
-   - Sibling actions inside the same round (`.in-round`) stay visually grouped
-     with tighter vertical rhythm and a quiet indented hairline instead of a
-     full round-level divider. */
-.lonelog-sidebar .lonelog-sidebar-item:has(+ .lonelog-sidebar-item.kind-turn),
+/* Consistent combat hierarchy: Turn banner (`.kind-round`) → full unified
+   combatant turn cards (`.kind-turn`) separated cleanly by a single rule. */
 .lonelog-sidebar .lonelog-sidebar-item:has(+ .lonelog-sidebar-item.kind-round),
-.lonelog-entries .lonelog-sidebar-item:has(+ .lonelog-sidebar-item.kind-turn),
 .lonelog-entries .lonelog-sidebar-item:has(+ .lonelog-sidebar-item.kind-round) {
-  border-bottom: none;
-}
-
-.lonelog-sidebar .lonelog-sidebar-item.kind-turn,
-.lonelog-entries .lonelog-sidebar-item.kind-turn {
-  margin-top: 0.35rem;
-  padding-top: 0.55rem;
-  border-top: 1px solid var(--log-rule, var(--background-modifier-border));
+  border-bottom: 1px solid var(--log-rule, var(--background-modifier-border));
 }
 
 .lonelog-sidebar .lonelog-sidebar-item.kind-round + .lonelog-sidebar-item.kind-turn,
 .lonelog-entries .lonelog-sidebar-item.kind-round + .lonelog-sidebar-item.kind-turn {
   margin-top: 0;
-  padding-top: 0.35rem;
+  padding-top: 0.25rem;
   border-top: none;
-}
-
-.lonelog-sidebar .lonelog-sidebar-item.in-round:not(.in-multiattack),
-.lonelog-entries .lonelog-sidebar-item.in-round:not(.in-multiattack) {
-  padding-block: 0.38rem;
-  border-bottom: none;
-}
-
-.lonelog-sidebar .lonelog-sidebar-item.in-round:not(.in-multiattack) + .lonelog-sidebar-item.in-round:not(.in-multiattack),
-.lonelog-entries .lonelog-sidebar-item.in-round:not(.in-multiattack) + .lonelog-sidebar-item.in-round:not(.in-multiattack) {
-  padding-top: 0.45rem;
-  background-image: linear-gradient(
-    to right,
-    color-mix(in srgb, var(--log-rule, var(--background-modifier-border)) 65%, transparent),
-    color-mix(in srgb, var(--log-rule, var(--background-modifier-border)) 65%, transparent)
-  );
-  background-size: calc(100% - 1.5rem) 1px;
-  background-repeat: no-repeat;
-  background-position: 1.5rem 0;
-}
-
-/* The last item of a combat closes with a full divider before post-combat entries. */
-.lonelog-sidebar .lonelog-sidebar-item.in-round:not(:has(+ .lonelog-sidebar-item.in-round)):not(:has(+ .lonelog-sidebar-item.kind-turn)):not(:has(+ .lonelog-sidebar-item.kind-round)),
-.lonelog-entries .lonelog-sidebar-item.in-round:not(:has(+ .lonelog-sidebar-item.in-round)):not(:has(+ .lonelog-sidebar-item.kind-turn)):not(:has(+ .lonelog-sidebar-item.kind-round)) {
-  padding-bottom: 0.6rem;
-  border-bottom: 1px solid var(--log-rule, var(--background-modifier-border));
 }
 
 .lonelog-sidebar .lonelog-sidebar-item.in-multiattack {

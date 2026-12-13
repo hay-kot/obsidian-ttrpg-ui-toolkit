@@ -353,4 +353,30 @@ describe("damage as the GM writes it", () => {
     );
     expect(h.now("Stenar B")).toEqual({ current: 18, max: 21 });
   });
+
+  it("reconciles a multi-part turn's closing [PC:Name|HP-N] tag instead of double-counting, and never emits 15/10 HP", () => {
+    const base = (name: string) => (/^lilith$/i.test(name) ? { current: 12, max: 12 } : stenar(name));
+    const h = foldHealth(
+      segments([
+        "[COMBAT]",
+        "T2",
+        "R(Thug)",
+        '@(Thug) @[[Thug]].action("Club") → Lilith',
+        "d: Attack | 2d20kh1+4=[10,17]=21 vs 16 -> Success",
+        "d: Bludgeoning damage | 2d4+2=[4,1]=7",
+        '@(Thug) @[[Thug]].bonus("Sucker Punch") → Lilith',
+        "d: Lilith: DEX save vs Sucker Punch | 1d20+1=12 vs 12 -> Success",
+        "=> The club crunched into Lilith's ribs. [PC:Lilith|HP-7]",
+        "R(Kowyn)",
+        '@(Kowyn) @[[Kowyn]].action("Nature\'s Gift") → Lilith',
+        "d: Healing | 2d4=[1,4]=5",
+        "=> Warmth straightened her back. [PC:Lilith|HP+5] [PC:Kowyn|Beast HP 4] [PC:Kowyn|HP 15/10]",
+      ]),
+      base,
+      () => undefined,
+      () => true
+    );
+    expect(h.now("Lilith")).toEqual({ current: 10, max: 12 });
+    expect(h.now("Kowyn")).toEqual({ current: 10, max: 10 });
+  });
 });

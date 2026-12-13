@@ -444,6 +444,54 @@ describe("labels reach the renderer", () => {
     // With nothing else on the line the two labels land in the same place.
     expect(parseFormula("sneak:2d6=[4,3]")!.label).toBe("sneak");
   });
+
+  it("parses multipliers (`*N` before or after `[...]`), semicolons inside labels, and reversed/leading pipes", () => {
+    const mult1 = parseFormula("Brambleford's hoard: copper | 2d10*100=[8,9]=1700")!;
+    expect(mult1.label).toBe("Brambleford's hoard: copper");
+    expect(mult1.check.kind === "single" && mult1.check.term).toMatchObject({
+      kind: "dice",
+      count: 2,
+      sides: 10,
+      multiplier: 100,
+      values: [8, 9],
+      value: 17,
+      total: 1700,
+    });
+
+    const mult2 = parseFormula("| 6d6=[1, 3, 2, 5, 3, 4]*100=1800")!;
+    expect(mult2.label).toBeUndefined();
+    expect(mult2.check.kind === "single" && mult2.check.term).toMatchObject({
+      kind: "dice",
+      count: 6,
+      sides: 6,
+      multiplier: 100,
+      value: 18,
+      total: 1800,
+    });
+
+    const mult3 = parseFormula("Gold pieces | 1d10*25=250")!;
+    expect(mult3.check.kind === "single" && mult3.check.term).toMatchObject({
+      kind: "dice",
+      count: 1,
+      sides: 10,
+      multiplier: 25,
+      value: 10,
+      total: 250,
+    });
+
+    const semiInLabel = parseFormulaLine(
+      "Talon: Perception, second die (advantage, Heightened Senses; the higher counts) | 1d20+4=12"
+    );
+    expect(semiInLabel).toHaveLength(1);
+    expect(semiInLabel![0].label).toBe(
+      "Talon: Perception, second die (advantage, Heightened Senses; the higher counts)"
+    );
+
+    const reversed = parseFormula("1d20+6=23 | Investigation vs DC 12 -> Success")!;
+    expect(reversed.label).toBe("Investigation");
+    expect(reversed.check.kind).toBe("contest");
+    expect(reversed.result).toBe("Success");
+  });
 });
 
 describe("a total follows the dice the interface has, not the file", () => {
