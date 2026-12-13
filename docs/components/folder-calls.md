@@ -35,7 +35,8 @@ phone**) when it finds more than that, with:
 
 When nothing matches, the call says so and offers **Clear filters**.
 
-![Paginated folder call with live search, rarity and type facets, and sticky page bar](../images/folder-calls-pager.webp)
+![Paginated folder call with live search, rarity and type facets, and sticky page bar](../images/folder-calls-pager.webp){.dark-only}
+![Paginated folder call with live search, rarity and type facets, and sticky page bar](../images/folder-calls-pager-light.webp){.light-only}
 
 *A `.magic()` folder call rendering search, `Rarity` and `Type` facet filters, live item count, and the alphabetical page selector.*
 

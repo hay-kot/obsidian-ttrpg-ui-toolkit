@@ -4,7 +4,8 @@
 
 Everything that happens in play stays inside the note's Markdown fence—so the session reads cleanly without the plugin, diffs line by line in Git, and folds identically in the headless `rpg log` CLI.
 
-![Session log showing party roster, narrative prose, speech bubbles, and mechanics Log sidebar](./images/session-log-overview.webp)
+![Session log showing party roster, narrative prose, speech bubbles, and mechanics Log sidebar](./images/session-log-overview.webp){.dark-only}
+![Session log showing party roster, narrative prose, speech bubbles, and mechanics Log sidebar](./images/session-log-overview-light.webp){.light-only}
 
 *A Lonelog session note in Reading mode: party roster on the left, journal prose and speech bubbles in the center, and mechanics cards in the Log sidebar.*
 
@@ -87,7 +88,8 @@ Tags placed at the end of a line (or on a tag line of their own) fold top-to-bot
 
 Press **A** on desktop (or tap **Actions** in the 44px phone bottom bar) to unfold the drawer at the foot of the log:
 
-![Session log Actions drawer showing character portrait, weapon slots, and action hotbar icons](./images/session-log-drawer.webp)
+![Session log Actions drawer showing character portrait, weapon slots, and action hotbar icons](./images/session-log-drawer.webp){.dark-only}
+![Session log Actions drawer showing character portrait, weapon slots, and action hotbar icons](./images/session-log-drawer-light.webp){.light-only}
 
 *The Actions drawer unfolded for Talon: portrait, HP/AC, active weapon loadout, action/bonus-action/spell pips, hotbar tiles, category filters, and rest control.*
 

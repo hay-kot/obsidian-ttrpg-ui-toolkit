@@ -3,8 +3,20 @@
   width: 100%;
   border-radius: 10px;
   border: 1px solid var(--vp-c-divider);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08);
   margin: 1.25rem 0 0.5rem;
+}
+
+html.dark .vp-doc img {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+}
+
+html:not(.dark) .vp-doc img.dark-only {
+  display: none !important;
+}
+
+html.dark .vp-doc img.light-only {
+  display: none !important;
 }
 
 .vp-doc p:has(> img) + p:has(> em:only-child) {

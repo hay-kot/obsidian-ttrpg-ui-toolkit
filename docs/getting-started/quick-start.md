@@ -22,7 +22,8 @@ Wrap any Markdown pipe table in `rpg table.<id>`, mark the roll column with `*`,
 
 Click the roll row to roll in place; results stay keyed per note and table name. Tables also support `{{ roll each }}` independent column rolls, `@paginate`, spans, and Mythic oracle cells—see [Tables, Lists & Figures](../components/tables-and-lists.md).
 
-![Rollable d100 Event Focus table alongside a rule.side callout](../images/rollable-table.webp)
+![Rollable d100 Event Focus table alongside a rule.side callout](../images/rollable-table.webp){.dark-only}
+![Rollable d100 Event Focus table alongside a rule.side callout](../images/rollable-table-light.webp){.light-only}
 
 *A `d100` table rendered alongside a `rule.side` callout and an `rpg feature.gm` Log ribbon.*
 
@@ -115,7 +116,8 @@ currency: { pp: 0, gp: 10, sp: 0, cp: 0 }
 
 Derived stats (AC, saves, skill modifiers, passive scores, spell slots, attack and damage rows) calculate automatically from your compendium notes and active toggles. Tap any skill or attack to roll, or flip to **Play** view on a phone. See [Character Sheet Overview](../character-sheet/overview.md).
 
-![Character sheet upper layout](../images/character-sheet-overview.webp)
+![Character sheet upper layout](../images/character-sheet-overview.webp){.dark-only}
+![Character sheet upper layout](../images/character-sheet-overview-light.webp){.light-only}
 
 *A live character sheet computed from linked class, lineage, heritage, background, spell, and item notes.*
 
@@ -180,7 +182,8 @@ tokens:
 
 Bind it to a fight in your session log with `[COMBAT: [[Gorge Crossing]]]` to get a live tactical pane and turn-by-turn replay beside your prose. See [Battle Maps](../maps/battle-maps.md) and [Overworld Hex Maps](../maps/hex-maps.md).
 
-![Tactical square battle map note with party and foe tokens](../images/battle-map-note.webp)
+![Tactical square battle map note with party and foe tokens](../images/battle-map-note.webp){.dark-only}
+![Tactical square battle map note with party and foe tokens](../images/battle-map-note-light.webp){.light-only}
 
 *An image-backed `rpg map` (`grid: square`) with party and foe tokens, chessboard coordinates, **Place tokens**, and **Expand**.*
 

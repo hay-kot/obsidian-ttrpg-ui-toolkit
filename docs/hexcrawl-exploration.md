@@ -135,7 +135,8 @@ the token there. The walk is kept in memory for each note and flower (not writte
 book flowers are in the Hexcrawls note, and the same text is in `lib/domains/hexflower/fixtures/`,
 where the book's worked examples are tests.
 
-![Wilderness Terrain Elements 19-hex walking table](./images/hex-flower.webp)
+![Wilderness Terrain Elements 19-hex walking table](./images/hex-flower.webp){.dark-only}
+![Wilderness Terrain Elements 19-hex walking table](./images/hex-flower-light.webp){.light-only}
 
 *`rpg hexflower` rendering a 19-hex procedural terrain table with `Start` roll directions, edge wrap arrows, `Roll 2d6`, temperature state, and terrain notes.*
 

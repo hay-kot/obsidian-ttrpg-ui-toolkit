@@ -51,15 +51,18 @@ features:
 
 ## At a Glance
 
-![Lonelog session log with party roster, narrative prose, speech bubbles, and mechanics Log sidebar](./images/session-log-overview.webp)
+![Lonelog session log with party roster, narrative prose, speech bubbles, and mechanics Log sidebar](./images/session-log-overview.webp){.dark-only}
+![Lonelog session log with party roster, narrative prose, speech bubbles, and mechanics Log sidebar](./images/session-log-overview-light.webp){.light-only}
 
 *`rpg log` — Narrative prose and character speech bubbles beside a collapsible mechanics Log, party roster, and action hotbar.*
 
-![Live TypeScript-driven character sheet for Kowyn](./images/character-sheet-overview.webp)
+![Live TypeScript-driven character sheet for Kowyn](./images/character-sheet-overview.webp){.dark-only}
+![Live TypeScript-driven character sheet for Kowyn](./images/character-sheet-overview-light.webp){.light-only}
 
 *`rpg character.*` — Live character sheet resolving class, lineage, heritage, background, saves, passives, and skills from vault notes.*
 
-![Multi-scale overworld hex map of Pointy Woods](./images/hex-map-region.webp)
+![Multi-scale overworld hex map of Pointy Woods](./images/hex-map-region.webp){.dark-only}
+![Multi-scale overworld hex map of Pointy Woods](./images/hex-map-region-light.webp){.light-only}
 
 *`rpg map` (`grid: hex`) — Multi-scale 30 mi / 5 mi / 1 mi overworld hex crawl with Play, Mark, and Build modes.*
 

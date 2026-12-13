@@ -4,7 +4,8 @@
 
 A map note stands on its own (with **Place tokens** and full-screen **Expand**), links from places on an [Overworld Hex Map](./hex-maps.md), feeds spatial simulations in [`rpg sim run --map`](../encounter-catalog.md), and binds to fights in [`rpg log`](../session-log.md) via `[COMBAT: [[Map]]]` for live scroll-synced tactical replay.
 
-![Image-backed square battle map note with party and foe tokens](../images/battle-map-note.webp)
+![Image-backed square battle map note with party and foe tokens](../images/battle-map-note.webp){.dark-only}
+![Image-backed square battle map note with party and foe tokens](../images/battle-map-note-light.webp){.light-only}
 
 *An image-backed battle map note (`Kowyn Encounter`) showing chessboard coordinates, party and foe tokens, **Place tokens**, and **Expand**.*
 

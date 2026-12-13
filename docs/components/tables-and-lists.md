@@ -6,7 +6,8 @@ Built-in layout and random-generation blocks turn Markdown tables, YAML referenc
 
 `rpg table.<name>` upgrades a standard Markdown pipe table with in-place dice rolling, multi-column independent rolls, Mythic-style oracle thresholds, row and column spans, cell modifiers, and pagination.
 
-![Rollable d100 table and callout sidebox](../images/rollable-table.webp)
+![Rollable d100 table and callout sidebox](../images/rollable-table.webp){.dark-only}
+![Rollable d100 table and callout sidebox](../images/rollable-table-light.webp){.light-only}
 
 *A `d100` rollable table rendered alongside a `rule.side` callout.*
 
@@ -74,7 +75,8 @@ Place directives one per line before the first `|` header row:
 
 `rpg list.<name>` renders dense, multi-column reference indexes (such as spell lists by circle, creatures by Challenge Rating, or creatures by tag). Consecutive `rpg list.*` blocks merge automatically into a cohesive paginated flow.
 
-![Arcane spell list rendered with paginated rpg list columns](../images/compendium-spell-list.webp)
+![Arcane spell list rendered with paginated rpg list columns](../images/compendium-spell-list.webp){.dark-only}
+![Arcane spell list rendered with paginated rpg list columns](../images/compendium-spell-list-light.webp){.light-only}
 
 *Consecutive `rpg list.*` blocks merged into a paginated multi-column spell index by circle.*
 
@@ -121,7 +123,8 @@ flowchart TD
 - **`width`**: CSS width (for example `280px` or `45%`).
 - **`caption`**: Optional `<figcaption>` rendered beneath the SVG.
 
-![Floated rpg figure.mermaid diagram beside prose](../images/gm-feature-and-table.webp)
+![Floated rpg figure.mermaid diagram beside prose](../images/gm-feature-and-table.webp){.dark-only}
+![Floated rpg figure.mermaid diagram beside prose](../images/gm-feature-and-table-light.webp){.light-only}
 
 *A right-aligned `rpg figure.mermaid` flowchart floating beside prose under `Generating Random Events`.*
 

@@ -76,7 +76,8 @@ Medium armor offers more protection than light armor, at the cost of speed or st
 
 When a folder of notes is rendered via `@[[chapter/]].shallow().tab()`, each note can also specify `tab-name`, `tab-icon`, `tab-color`, and `tab-order` in its frontmatter.
 
-![Merged rpg rule.tab bar and rule.side callout on the Druid class page](../images/compendium-class-tabs.webp)
+![Merged rpg rule.tab bar and rule.side callout on the Druid class page](../images/compendium-class-tabs.webp){.dark-only}
+![Merged rpg rule.tab bar and rule.side callout on the Druid class page](../images/compendium-class-tabs-light.webp){.light-only}
 
 *Merged `rpg rule.tab` bar (`Basic`, `Main Features`, `High Level`) above class feature rules and an `rpg rule.side` callout.*
 

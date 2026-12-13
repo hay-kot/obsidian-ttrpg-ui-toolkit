@@ -100,7 +100,8 @@ additional:
 - **`trivialized:`** — Folds away passive reminders you already know by heart (such as "you can read and write Common") behind a quiet toggle so active play features stay prominent.
 - **`additional:`** — Links extra feature, talent, or boon notes granted outside normal class/lineage progression.
 
-![Character sheet features grouped by action economy](../images/character-sheet-features.webp)
+![Character sheet features grouped by action economy](../images/character-sheet-features.webp){.dark-only}
+![Character sheet features grouped by action economy](../images/character-sheet-features-light.webp){.light-only}
 
 *`rpg character.features` grouping collected class, lineage, and heritage abilities with resource indicators and expandable rules text.*
 

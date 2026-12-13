@@ -12,7 +12,8 @@ command "Improve the wording of this session's log".
    edited, or unticked to keep the original.
 3. **Write to the log**: the kept rewordings replace their passages.
 
-![Improve the wording modal over a session log](./images/session-log-wording.webp)
+![Improve the wording modal over a session log](./images/session-log-wording.webp){.dark-only}
+![Improve the wording modal over a session log](./images/session-log-wording-light.webp){.light-only}
 
 *Selecting narrative and dialogue passages by scene for rewording while rolls, tags, speakers, and `[[links]]` stay locked.*
 

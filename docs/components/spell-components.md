@@ -6,7 +6,8 @@ Compendium spells and equipment live in individual Markdown notes (or grouped ca
 
 `rpg spell` renders a compendium spell card. Fields can live either in the fence's YAML header or in the host note's frontmatter, with the spell's Markdown description after `---`:
 
-![Blood Print ritual spell card with embedded illustration](../images/spell-card.webp)
+![Blood Print ritual spell card with embedded illustration](../images/spell-card.webp){.dark-only}
+![Blood Print ritual spell card with embedded illustration](../images/spell-card-light.webp){.light-only}
 
 *`rpg spell` rendering circle, color-coded magic sources, casting metadata, upcast rules, and embedded spell art.*
 
