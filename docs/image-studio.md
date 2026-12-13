@@ -1,28 +1,46 @@
-# Image studio — image kinds
+# Image Studio
 
-The vault's images, catalogued from the notes (counts as of 2026-10-13), and how the studio prompts for each.
-Every image is saved as **WebP at the encoder's best quality**. A *cut-out* is painted on flat magenta (`#FF00FF`) and keyed out to transparency afterwards: the image models don't paint transparency themselves.
+The **Image Studio** generates consistent, game-ready WebP illustrations, transparent cutouts, tokens, banners, battle maps, and ability icons directly inside your vault—reading the open note's structured `rpg` blocks and prose to build each prompt automatically.
 
-| Kind | Where it sits | Seen | Look | Shape | Transparency |
-|---|---|---|---|---|---|
-| **Item reference** | `item.element` / `item.magic` / `item.container` `image:`, a thing's `reference_img` | 86 + 3 | one object, painterly semi-realistic, three-quarter view | square; **wide** for long things (bows, polearms, swords, rope) | cut-out, cropped close |
-| **Spell card** | `spell` `image:` | 45 | the casting in a scene, gold-filigree violet frame, name plaque | 16:9 | only outside the rounded frame |
-| **Portrait card** | `character.*` `portrait:`, an NPC's `reference_img` | 4 + 2 | waist-up portrait, the same frame, name plaque | 16:9 | only outside the frame |
-| **Creature** | `stat.monster` / `stat.vehicle` `image:`, a companion's `reference_img` | 16 + 1 | full body on a patch of its habitat | 4:3 | cut-out, cropped close |
-| **Character art** | `character.description` `src:` | 4 | full-body heroic pose, light airy palette | 9:16 | cut-out, cropped close |
-| **Chapter banner** | frontmatter `banner:` | 34 | one wide dramatic scene for the chapter | 16:9 | opaque |
-| **Battle map** | `map` / `log` `image:` | 4 | top-down, no grid, no tokens | 1:1 | opaque |
-| **Hotbar icon** | an image named for the card in a folder called `Icons` | — | Baldur's Gate 3 ability icon | 1:1 | opaque |
+## Setup
 
-## What fills each prompt
+Open **Settings › Dnd UI Toolkit › Image studio**:
 
-- **Item**: its name, `type` (singular), weapon `damage`, armour, `rarity` (a magical glow when it's magic: an `item.magic`, a `magic:` list, or a rarity above common), and its description (the block's body, else `text`, else the note's prose). It asks for the one object and nothing else (no stand, cloth or props).
-- **Spell**: its name (on the plaque), `school` and damage type → the magic's colour (fire orange-red, cold pale blue, radiant gold-white, abjuration blue wards…), `summary` (else the body), `casting` and `range`.
-- **Portrait**: the name (on the plaque); from the sheet, lineage, heritage and classes (`lineage: { file: [[Elf]] }` is read through `file`); appearance `body` and `clothes` from `character.description`; otherwise the note's prose.
-- **Creature**: name, `type` (size and kind), `habitat` (the ground it stands on), description.
-- **Character art**: name, appearance `body` and `clothes`.
-- **Banner**: the chapter's title (frontmatter `title`, else the note's name without its number), its first headings as what it covers, and its opening lines.
-- **Map**: the place's name and description.
-- **Icon**: the *Hotbar icon style* from settings, the card's name and what it does.
+- **Image provider:** Choose **Gemini** (cloud Gemini image models such as `gemini-2.5-flash-image`) or **Ollama** (local image generation server).
+- **Anthropic endpoint *(optional)*:** Used when you click **Draft details** to extract visual details from a note's lore (also powers [Improve the Wording](./reword.md), PDF tab icon picking, and generated CSS in [Card Frames](./card-frames.md)).
+- **Folders & style prompt:** Set your default `iconFolder` (`Icons`, where the session-log hotbar looks up tile art by card name), `portraitFolder`, and shared hotbar icon style prompt.
 
-The filled prompt can be edited. **Your additions** are added after it as `Also: …`, and **Draft details** asks the Anthropic endpoint for visual details from the note and puts them in your additions.
+## Opening the Studio
+
+- **Command Palette:** Run **Open image studio** while viewing any character sheet, spell, item, creature, map, or chapter note.
+- **Battle map tokens:** Right-click any creature token on an `rpg map` and choose **Generate token image…**.
+- **Hotbar tiles:** Trigger icon generation for GM Screen or character action cards (see [Hotbar Icon Prompts](./hotbar-icon-prompts.md)).
+
+Every generated image is encoded as **lossless/high-quality WebP**. For **cut-out** kinds, the studio instructs the image model to paint on flat magenta (`#FF00FF`) and keys out the background to clean alpha transparency with tight bounds cropping (`lib/services/image-post.ts`).
+
+## Image Kinds
+
+| Kind | Where It Lives | Look | Aspect | Transparency |
+| --- | --- | --- | --- | --- |
+| **Item reference** | `item.element` / `item.magic` / `item.container` `image:`, or `reference_img` | Single painterly semi-realistic object, three-quarter view | `1:1` (`16:9` wide for bows, polearms, swords, staffs, rope) | Cut-out, cropped close |
+| **Spell card** | `rpg spell` `image:` | Spell casting in action; pairs with `framed: true` (`spell` frame) | `3:4` / `16:9` | Art framed by [Card Frames](./card-frames.md) |
+| **Portrait card** | `character.*` `portrait:`, or NPC `reference_img` | Waist-up character portrait; pairs with `framed: true` (`portrait` frame) | `3:4` / `16:9` | Art framed by [Card Frames](./card-frames.md) |
+| **Creature** | `stat.monster` / `stat.vehicle` `image:`, or companion `reference_img` | Full body standing on a small patch of its natural habitat | `4:3` | Cut-out, cropped close |
+| **Character art** | `character.description` `appearance.art.src` | Full-body heroic pose | `9:16` | Cut-out, cropped close |
+| **Battle map token** | Frontmatter `token_image:` on PC sheets and creature statblocks | Head-and-shoulders bust filling a 512 px square for circular token discs | `1:1` | Opaque |
+| **Chapter banner** | Frontmatter `banner:` | Wide atmospheric scene establishing the chapter or adventure | `16:9` | Opaque |
+| **Battle map** | `rpg map` / `rpg log` `image:` | Top-down tactical environment with no pre-drawn grid or tokens | `1:1` | Opaque |
+| **Hotbar icon** | `<iconFolder>/<Card Name>.webp` | Baldur's Gate 3 ability tile: tinted rough stone with glowing line-art pictogram | `1:1` | Opaque |
+
+## How Prompts Are Built from Your Notes
+
+- **Item:** Reads `name`, singular `type`, weapon `damage`, armor details, `rarity` (adding subtle arcane glow for magic items or `item.magic` blocks), and the item's description—asking strictly for the single object with no stand or props.
+- **Spell:** Reads `name`, `school`, and damage type to choose the magic's palette (fire orange-red, cold pale blue, radiant gold-white, abjuration blue wards), plus `summary`, `casting`, and `range`.
+- **Portrait & Token:** Resolves `lineage`, `heritage`, and `classes` links on the character sheet alongside `appearance.body` and `appearance.clothes` from `character.description` (or NPC prose).
+- **Creature:** Reads `name`, `type` (size and creature family), `habitat` (for the ground patch), and description.
+- **Character art:** Reads `name` plus `appearance.body` and `appearance.clothes`.
+- **Banner:** Reads frontmatter `title` (or note name), the first section headings, and opening paragraphs.
+- **Map:** Reads the location's name and description.
+- **Hotbar icon:** Combines the **Hotbar icon style** from settings (`{tint}` and `{glow}` keyed to card type) with the card's name and summary.
+
+Before generating, you can edit the assembled prompt freely, append custom instructions under **Your additions** (`Also: …`), or click **Draft details** to have your configured Anthropic model distill concrete visual cues from the note.
