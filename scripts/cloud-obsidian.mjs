@@ -268,6 +268,9 @@ async function screenshot(note, out, scrollTo) {
   // The file explorer takes a fifth of the width; screenshots are of the note.
   // KEEP_SIDEBAR=1 leaves it open.
   if (process.env.KEEP_SIDEBAR !== "1") await page.evaluate(() => globalThis.app.workspace.leftSplit?.collapse());
+  // Park the pointer in a corner: wherever it rests when the note opens, Obsidian shows a hover
+  // preview of the link under it (a stale "Adherent" card once covered a whole sheet).
+  await page.mouse.move(vw - 1, vh - 1);
   const found = await page.evaluate(async (f) => {
     const file = globalThis.app.vault.getAbstractFileByPath(f);
     if (file) await globalThis.app.workspace.getLeaf(false).openFile(file, { state: { mode: "preview" } });
@@ -276,6 +279,7 @@ async function screenshot(note, out, scrollTo) {
   if (!found) throw new Error(`Note not found in vault: ${note}`);
   await clearOverlays(page);
   await page.waitForTimeout(Number(process.env.WAIT_MS ?? 5000));
+  await page.evaluate(() => globalThis.document.querySelectorAll(".popover.hover-popover").forEach((p) => p.remove()));
   if (scrollTo)
     await page.locator(".markdown-preview-view:visible").getByText(scrollTo).first().scrollIntoViewIfNeeded();
   await page.screenshot({ path: out });
