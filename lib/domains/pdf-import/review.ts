@@ -129,7 +129,14 @@ export function tableReviews(rows: string[][], page: number, caption?: string): 
   const numbered = body.filter((r) => rollRange(r[0]));
   const first = numbered.length ? (rollRange(numbered[0][0]) as [number, number])[0] : 0;
   const trouble = numberTrouble(rows);
-  if (!captionParts(caption ?? "") && numbered.length && numbered.length <= 4 && first > 1) {
+  if (
+    !isLookup(rows) &&
+    !poolOf(rows) &&
+    !captionParts(caption ?? "") &&
+    numbered.length &&
+    numbered.length <= 4 &&
+    first > 1
+  ) {
     out.push({
       severity: "fix",
       kind: "table-fragment",

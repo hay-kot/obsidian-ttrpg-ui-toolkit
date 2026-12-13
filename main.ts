@@ -22,6 +22,7 @@ import { JsonDataStore } from "./lib/services/kv/local-file-store";
 import { DEFAULT_IMAGE_STUDIO, DEFAULT_SETTINGS, DndUIToolkitSettings } from "settings";
 import { ImageStudioModal, setImageStudioSettings } from "lib/plugin/image-studio-modal";
 import { NewMapModal } from "lib/plugin/new-map-modal";
+import { DdbImportModal } from "lib/plugin/ddb-import-modal";
 import { PdfImportModal } from "lib/plugin/pdf-import-modal";
 import { relinkFrames, retargetFrames, setCardFrameSource } from "lib/services/card-frame-config";
 import { applyFrameCss, removeFrameCss } from "lib/services/frame-css";
@@ -931,6 +932,13 @@ export default class DndUIToolkitPlugin extends Plugin {
           this.settings.imageStudio,
           this.manifest.dir ?? `${this.app.vault.configDir}/plugins/${this.manifest.id}`
         ).open(),
+    });
+
+    // A D&D Beyond book read into the vault: chapter notes, tabs, rpg tables/sidebars, WebP art, and filed entities.
+    this.addCommand({
+      id: "rpg-ui-import-ddb",
+      name: "Import D&D Beyond compendium book",
+      callback: () => new DdbImportModal(this.app).open(),
     });
 
     this.addCommand({

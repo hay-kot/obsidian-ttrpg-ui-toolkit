@@ -309,6 +309,19 @@ export function alternativesByRef(steps: GMStep[]): Record<string, string> {
   return out;
 }
 
+/** Index of the first row in `table` whose key cell covers `n`, or `-1`. */
+export function matchTableRowIndex(table: TableDef, n: number): number {
+  return table.rows.findIndex((row) => rangeMatches(row.cells[0]?.value ?? "", n));
+}
+
+/** First integer roll value that lands on `row` (for `@unique` step-over onto an undrawn row). */
+export function rowFirstRollValue(row: TableDef["rows"][number]): number | null {
+  const k = (row.cells[0]?.value ?? "").trim();
+  const m = k.match(/^(\d+)/);
+  if (!m) return null;
+  return /^0+$/.test(m[1]) ? 10 ** m[1].length : +m[1];
+}
+
 /**
  * Auto-fill a table-backed calc's result from the rolled die. Given a calc like
  * `"@[[Scene Adjustment]] d10=2 ->"` and the linked `TableDef`, looks up the row

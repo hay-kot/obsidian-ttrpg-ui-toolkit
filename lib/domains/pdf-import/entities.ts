@@ -176,6 +176,15 @@ const SPELL_HEAD: Array<[RegExp, (m: RegExpMatchArray) => SpellHead]> = [
     /^(\d+(?:st|nd|rd|th))[- ]level\s+([A-Za-z]+)\s*(?:\((ritual)\))?\s*(?:\([^)]+\))?\s*(?:\((ritual)\))?$/i,
     (m) => ({ circle: m[1], school: m[2], ritual: !!(m[3] || m[4]) }),
   ],
+  // 2024 5e: "Level 2 Abjuration (Bard, Cleric, Druid)", "Level 1 Divination (Cleric, Ritual)"
+  [
+    /^level\s+(\d+)\s+([A-Za-z]+)\s*(?:\(([^)]*)\))?\s*(?:\((ritual)\))?$/i,
+    (m) => ({
+      circle: `${m[1]}${Number(m[1]) % 100 >= 11 && Number(m[1]) % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][Number(m[1]) % 10] ?? "th")}`,
+      school: m[2],
+      ritual: /\britual\b/i.test(m[3] ?? "") || !!m[4],
+    }),
+  ],
   [/^([A-Za-z]+)\s+cantrip(?:\s*\([^)]+\))?$/i, (m) => ({ school: m[1] })],
 ];
 const SPELL_FACT = /^(Casting Time|Range|Components?|Duration)\s*:\s*(.+)$/i;
@@ -320,12 +329,13 @@ const STAT_KEYS: Array<[RegExp, string]> = [
   [/^Senses\s+(.+)$/i, "senses"],
   [/^Languages\s+(.+)$/i, "languages"],
   [/^Initiative\s+(.+)$/i, "initiative"],
+  [/^Gear\s+(.+)$/i, "gear"],
   [/^Cargo(?: Capacity)?\s+(.+)$/i, "cargo"],
 ];
 const FEATURE_GROUP: Array<[RegExp, string]> = [
   [/^bonus actions?$/i, "bonus"],
   [/^reactions?$/i, "reaction"],
-  [/^legendary actions?(?:\s*\(\d+\))?$/i, "legendary"],
+  [/^(?:legendary|mythic) actions?(?:\s*\(\d+\))?$/i, "legendary"],
   [/^actions?$/i, "action"],
   [/^traits?$/i, "trait"],
 ];
@@ -420,9 +430,9 @@ function creature(section: Section, env: EntityEnv): EntityOut | null {
         seenStats = true;
         continue;
       }
-      const challenge = text.match(/^(?:Challenge|CR)\s+(\d+(?:\/\d+)?)/i);
+      const challenge = text.match(/^(?:Challenge|CR)\s+(\d+(?:\/\d+)?|[—–-])(?=\s|$)/i);
       if (challenge) {
-        cr = challenge[1];
+        if (/\d/.test(challenge[1])) cr = challenge[1];
         continue;
       }
       if (/^PB\s+[+−–-]\d+$/i.test(text.trim())) continue;
@@ -902,10 +912,26 @@ function background(section: Section, env: EntityEnv): EntityOut | null {
 
 function talent(section: Section, env: EntityEnv): EntityOut | null {
   const parent = env.trail[env.trail.length - 1] ?? "";
-  if (!/talents$/i.test(parent) || section.children.length || !section.blocks.length) return null;
+  const namedFeat = /^feat\s*:\s*.+$/i.test(section.title);
+  const featLine = /^(?:origin|general|fighting style|epic boon)\s+feat\b/i.test(plain(section.blocks[0]));
+  if (
+    (!/(?:talents|feats)$/i.test(parent) && !/^feat\s*:/i.test(parent) && !namedFeat && !featLine) ||
+    section.children.length ||
+    !section.blocks.length
+  )
+    return null;
   const out = blank("talent");
+  const title = section.title.replace(/^feat\s*:\s*/i, "").trim();
+  let blocks = section.blocks;
+  const extra: string[] = [];
+  if (featLine && plain(blocks[0]).length < 120) {
+    extra.push(`subtitle: ${q(plain(blocks[0]))}`);
+    blocks = blocks.slice(1);
+  }
   // The heading above already names the talent; the block keeps its name only when it has nothing else to say.
-  const block = featureBlock({ ...section, children: [] }, env);
+  const block = extra.length
+    ? fenced("feature.details", [...extra], env.render(blocks, title))
+    : featureBlock({ ...section, title, children: [] }, env);
   out.lines = block.some((l) => /^subtitle: /.test(l)) ? block.filter((l) => !/^name: /.test(l)) : block;
   out.fields = [cssclass("note-feature")];
   out.consumed = true;

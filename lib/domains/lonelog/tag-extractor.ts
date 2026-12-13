@@ -56,7 +56,7 @@ function pcOpRegex(): RegExp {
  * collides with a line-initial `@(Actor)` action or an `@[[file]]` call token.
  */
 function listOpRegex(): RegExp {
-  return /\[([A-Z][a-z][A-Za-z ]*?)\s*(?:@\s*([^\][]*?)|([+-])\s*([^\][]+?)|(\?))\]/g;
+  return /\[([A-Z][a-z][A-Za-z ]*?)\s*(?:@(!?)\s*([^\][]*?)|([+-])\s*([^\][]+?)|(\?))\]/g;
 }
 
 /**
@@ -109,29 +109,31 @@ function extractListOps(text: string): ListOpTag[] {
   const re = listOpRegex();
   for (let m = re.exec(masked); m; m = re.exec(masked)) {
     const name = m[1].trim();
-    if (m[2] !== undefined) {
-      // `[Name@ …]` — a ROLL. Bare (`[Name@]`) is unrolled; otherwise the body
-      // records the result: the dice (section + row) or an explicit entry pick.
-      const body = m[2].trim();
+    if (m[3] !== undefined) {
+      // `[Name@ …]` or `[Name@! …]` — a ROLL (`@!` also discards the drawn entry).
+      // Bare (`[Name@]`) is unrolled; otherwise the body records the result: the
+      // dice (section + row) or an explicit entry pick.
+      const discard = m[2] === "!" ? { discard: true } : {};
+      const body = m[3].trim();
       if (!body) {
-        found.push({ kind: "list-op", name, op: "roll" });
+        found.push({ kind: "list-op", name, op: "roll", ...discard });
         continue;
       }
       const rolls = parseListRolls(body);
       if (rolls) {
-        found.push({ kind: "list-op", name, op: "roll", rolled: true, rolls });
+        found.push({ kind: "list-op", name, op: "roll", rolled: true, rolls, ...discard });
       } else {
-        found.push({ kind: "list-op", name, op: "roll", rolled: true, entry: body });
+        found.push({ kind: "list-op", name, op: "roll", rolled: true, entry: body, ...discard });
       }
-    } else if (m[5] === "?") {
+    } else if (m[6] === "?") {
       found.push({ kind: "list-op", name, op: "inspect" });
     } else {
       // `[Name+ A Mouse; Brian]` is shorthand for two ops — a `;`-separated body
       // yields one tag per entry, so it is EXACTLY equivalent to writing
       // `[Name+ A Mouse][Name+ Brian]`. The separator is a SEMICOLON because
       // commas occur naturally inside entries ("Bertha, the Angry Avian").
-      const op = m[3] === "+" ? "add" : "remove";
-      for (const part of (m[4] ?? "").split(";")) {
+      const op = m[4] === "+" ? "add" : "remove";
+      for (const part of (m[5] ?? "").split(";")) {
         const entry = part.trim();
         if (entry) found.push({ kind: "list-op", name, op, entry });
       }

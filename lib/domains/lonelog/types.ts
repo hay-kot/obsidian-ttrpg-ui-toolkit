@@ -486,6 +486,11 @@ export interface ListOpTag {
    * holds, so the log records only what came up and the list decides the rest.
    */
   rolls?: number[];
+  /**
+   * True for `[Deck@! …]` — draw without replacement (the drawn entry is also
+   * removed from the running deck/hand once rolled or picked).
+   */
+  discard?: boolean;
 }
 
 /**

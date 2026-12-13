@@ -502,6 +502,7 @@ export function parseTableBlock(name: string, body: string): TableDef {
   let wide = false;
   let packed = false;
   let reroll = false;
+  let unique = false;
   const reviews: BlockReview[] = [];
 
   for (const raw of lines) {
@@ -524,6 +525,11 @@ export function parseTableBlock(name: string, body: string): TableDef {
     // table has columns (`|01|Abbot|02|Acolyte|03|Actor|`), so a long table stays short to read.
     if (line.trim() === "@reroll") {
       reroll = true;
+      continue;
+    }
+
+    if (line.trim() === "@unique") {
+      unique = true;
       continue;
     }
 
@@ -675,6 +681,7 @@ export function parseTableBlock(name: string, body: string): TableDef {
     pagination,
     wide: wide || undefined,
     reroll: reroll || undefined,
+    unique: unique || undefined,
     reviews: reviews.length ? reviews : undefined,
   };
 }

@@ -238,7 +238,7 @@ export function renderBlocks(blocks: Block[], ctx: EmitContext, near: string, wh
       const body = renderBlocks(block.blocks, ctx, near, where);
       const fence = fenceFor(body);
       gap();
-      out.push(`${fence}rpg rule.side`, ...(block.reviews ?? []).map(reviewLine), "type: rules");
+      out.push(`${fence}rpg rule.side`, ...(block.reviews ?? []).map(reviewLine), `type: ${block.preset ?? "rules"}`);
       if (block.title) out.push(`title: ${yamlValue(titleCase(block.title))}`);
       out.push("---", ...body, fence);
     }
@@ -785,7 +785,8 @@ export function emitBook(chapters: Chapter[], ctx: EmitContext, facts: string[])
       },
       ctx
     );
-    index.push(`- [[${name}]] (p. ${chapter.firstPage}–${chapter.lastPage})`);
+    const pages = chapter.firstPage > 0 ? ` (p. ${chapter.firstPage}–${chapter.lastPage})` : "";
+    index.push(`- [[${name}]]${pages}`);
   }
   for (const [path, note] of ctx.traitNotes ?? [])
     pushFile(ctx, { outside: true, path: `${path}.md`, text: note.lines.join("\n") + "\n" });

@@ -849,6 +849,7 @@ function listOpPill(r: ResolvedListOp): SidebarPill {
     value: entry,
     kind: "list",
     options: r.options?.map(shownName),
+    ...(r.discard ? { listCount: r.count } : {}),
     ...(dice.length > 0 ? { dice } : {}),
   };
 }
