@@ -28,8 +28,9 @@ export function moveWarnings(check: MoveCheck): SidebarPill[] {
 /** Each entry's move pills, in order, with its moves' checks. */
 export function withMoveChecks(items: SidebarItem[], checks: Map<number, MoveCheck[]>): SidebarItem[] {
   return items.map((item) => {
-    const list = checks.get(item.id);
-    if (!list || list.length === 0) return item;
+    const ids = [item.id, ...(item.sourceIds ?? [])];
+    const list = ids.flatMap((id) => checks.get(id) ?? []);
+    if (list.length === 0) return item;
     let n = 0;
     const rows = item.rows.map((row) => {
       if (!row.pills.some((p) => p.kind === "move")) return row;
@@ -37,10 +38,14 @@ export function withMoveChecks(items: SidebarItem[], checks: Map<number, MoveChe
         if (p.kind !== "move") return [p];
         const check = list[n++];
         if (!check) return [p];
-        const feet =
-          (check.allowance != null ? `${check.spent}/${check.allowance} ft` : `${check.feet} ft`) +
-          (check.granted ? ` · ${check.granted}` : "");
-        return [{ ...p, value: `${p.value ?? ""} · ${feet}`.trim() }, ...moveWarnings(check)];
+        const overBudget =
+          !!check.held || (check.allowance != null && check.spent > check.allowance) || !!check.offTurn;
+        const unit = check.allowance != null ? `${check.spent}/${check.allowance}\u00A0ft` : `${check.feet}\u00A0ft`;
+        const feet = unit + (check.granted ? ` · ${check.granted}` : "");
+        return [
+          { ...p, ...(overBudget ? { kind: "move-over" } : {}), value: `${p.value ?? ""} · ${feet}`.trim() },
+          ...moveWarnings(check),
+        ];
       });
       return { ...row, pills };
     });

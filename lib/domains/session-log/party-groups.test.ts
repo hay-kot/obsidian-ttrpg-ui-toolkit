@@ -45,8 +45,7 @@ describe("withPartyGroups", () => {
     expect(items[0].rows.flatMap((r) => r.pills)).toEqual([
       { name: "Short rest", value: "Party", kind: "multiattack" },
       { name: "Time", value: "+1h", kind: "time" },
-      { name: "Hit Dice", kind: "dial" },
-      { name: "Hit Dice", kind: "dial" },
+      { name: "Hit Dice", value: "−1 each · Kowyn, Talon", kind: "dial" },
     ]);
     // Last member keeps its outcome prose, with no duplicate tag strip in the middle.
     expect(items[1].rows.flatMap((r) => r.pills)).toEqual([]);
@@ -63,12 +62,7 @@ describe("withPartyGroups", () => {
       "=> [Kowyn/Hit Dice-1] [Talon/Hit Dice-1] [Time: +1h]",
     ]);
     const items = withPartyGroups(buildSidebarItems(segs), segs, party);
-    expect(items[0].rows.flatMap((r) => r.pills).map((p) => p.name)).toEqual([
-      "Short rest",
-      "Time",
-      "Hit Dice",
-      "Hit Dice",
-    ]);
+    expect(items[0].rows.flatMap((r) => r.pills).map((p) => p.name)).toEqual(["Short rest", "Time", "Hit Dice"]);
     expect(items[1].rows).toHaveLength(2);
     expect(items[1].rows.flatMap((r) => r.pills)).toEqual([]);
   });

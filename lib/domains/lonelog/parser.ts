@@ -351,14 +351,26 @@ function parseActionLine(line: string): LonelogEntry {
     return { type: "action", actor: group[1].trim(), text: group[2] };
   }
 
-  // @(Name) text — attributed action
-  const attributed = line.match(/^@\(([^)]+)\)\s+(.+)$/);
+  // @(Name) text (or bare @(Name)) — attributed action
+  const attributed = line.match(/^@\(([^)]+)\)(?:\s+(.*))?$/);
   if (attributed) {
-    return { type: "action", actor: attributed[1].trim(), text: attributed[2] };
+    return { type: "action", actor: attributed[1].trim(), text: (attributed[2] ?? "").trim() };
+  }
+
+  const rest = line.slice(1).trim();
+  // `@ [[NPC|Alias]] Throws a firepot` (leading wikilink actor, not a `.action(...)` call)
+  const linkedActor = rest.match(/^(\[\[[^\]\n]+\]\])(?:\s*:\s*|\s+)(?!\.(?:action|bonus|reaction)\()(.+)$/);
+  if (linkedActor) {
+    return { type: "action", actor: linkedActor[1].trim(), text: linkedActor[2].trim() };
+  }
+  // `@ Jacqui: Moves to I5` — legacy colon-attributed action
+  const colonActor = rest.match(/^([A-Z][\w' -]{0,28}):\s+(.+)$/);
+  if (colonActor) {
+    return { type: "action", actor: colonActor[1].trim(), text: colonActor[2].trim() };
   }
 
   // @ text — unattributed action (legacy Lonelog)
-  return { type: "action", text: line.slice(1).trim() };
+  return { type: "action", text: rest };
 }
 
 function parseRoll(line: string): LonelogEntry {

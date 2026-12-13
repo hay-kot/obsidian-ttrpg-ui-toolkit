@@ -35,8 +35,12 @@ export interface DialDecl {
 export interface ResolvedDialOp {
   key: string;
   name: string;
+  /** PC owner when addressed as `[Character/Resource op]`. */
+  pc?: string;
   op: DialOpTag["op"];
   amount?: number;
+  /** Value immediately before this op applied. */
+  prev: number;
   current: number;
   min: number;
   max: number;
@@ -206,8 +210,10 @@ export function resolveDialOps(
       const resolved: ResolvedDialOp = {
         key: rk,
         name: decl.name ?? decl.key,
+        ...(tag.pc ? { pc: tag.pc } : {}),
         op: tag.op,
         amount: tag.amount,
+        prev,
         current: next,
         min: decl.min,
         max,

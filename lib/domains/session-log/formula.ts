@@ -18,6 +18,8 @@ export interface DiceTerm {
   count: number;
   /** Modifier suffix, e.g. "+3" or "-1" (normalized, no spaces); "" when none. */
   modifier: string;
+  /** Multiplicative scale factor when written (`2d10*100=1700`, `6d6=[...]*100=1800`). */
+  multiplier?: number;
   /**
    * The modifier read term by term, when it names something (`+[[Insight]]`):
    * a number, or a `[[Name]]` with the value its actor has for it (`value`
@@ -165,7 +167,7 @@ export interface DiceMod {
  * Shared so the anchored parse and the "find the roll in this line" search can
  * never drift apart — they read the same groups, 1..6.
  */
-const DICE_PATTERN = String.raw`(\d*)d(\d+|%|F(?:\.\d+)?)((?:drop[<>]=?\d+|floor\d+|cap\d+|!p|!|ro\d*|kh\d*|kl\d*|dl\d*|dh\d*|s[ad]?)*)((?:\s*[+-]\s*(?:\d+|\[\[[^\]\n]+\]\]))*)(?:\s*\[(?!\[)([^\]]*)\])?\s*=\s*((?:\[[^\]]*\])+(?:\s*=\s*\d+)?|\d+)`;
+const DICE_PATTERN = String.raw`(\d*)d(\d+|%|F(?:\.\d+)?)((?:drop[<>]=?\d+|floor\d+|cap\d+|!p|!|ro\d*|kh\d*|kl\d*|dl\d*|dh\d*|s[ad]?)*)(?:\s*[*×]\s*(\d+))?((?:\s*[+-]\s*(?:\d+|\[\[[^\]\n]+\]\]))*)(?:\s*[*×]\s*(\d+))?(?:\s*\[(?!\[)([^\]]*)\])?\s*=\s*((?:\[[^\]]*\])+(?:\s*[*×]\s*\d+)?(?:\s*=\s*\d+)?|\d+)`;
 
 /** A whole term, value optional (an unrolled die is still a die). */
 const DICE_RE = new RegExp(`^${DICE_PATTERN}?$`, "i");
@@ -184,7 +186,7 @@ const DICE_IN_TEXT_RE = new RegExp(DICE_PATTERN, "i");
 export function rolledValue(text: string): number | null {
   const m = text.match(DICE_IN_TEXT_RE);
   if (!m) return null;
-  return parseDiceValue(m[6], m[5], m[3] ?? "").value;
+  return parseDiceValue(m[8], m[7], m[3] ?? "").value;
 }
 
 /** Each die of the first rolled pool in a line (`2d10=[3,3]` → `[3, 3]`); empty
@@ -192,7 +194,7 @@ export function rolledValue(text: string): number | null {
 export function rolledDice(text: string): number[] {
   const m = text.match(DICE_IN_TEXT_RE);
   if (!m) return [];
-  return parseDiceValue(m[6], m[5], m[3] ?? "").values;
+  return parseDiceValue(m[8], m[7], m[3] ?? "").values;
 }
 
 /** The inner text of each `[…]` group in a recorded value. `[8,5,6][3]` → two.
@@ -498,33 +500,47 @@ function parseTerm(raw: string, ctx?: FormulaContext): FormulaTerm {
 
   const dice = t.match(DICE_RE);
   if (dice) {
-    const modifier = dice[4].replace(/\s+/g, "");
-    const mods = dice[4].includes("[[") ? parseMods(dice[4], ctx?.refs) : undefined;
+    const modifier = (dice[5] ?? "").replace(/\s+/g, "");
+    const mods = (dice[5] ?? "").includes("[[") ? parseMods(dice[5], ctx?.refs) : undefined;
     const count = dice[1] ? parseInt(dice[1], 10) : 1;
-    // The recorded value: a result (`=22`), or the dice (`=[4,3]`) with the
-    // result after them (`=[4,3]=10`).
-    const written = dice[6]?.match(/^((?:\[[^\]]*\])+)(?:\s*=\s*(\d+))?$/);
-    const recorded = parseDiceValue(written ? written[1] : dice[6], dice[5], dice[3] ?? "");
+    // The recorded value: a result (`=22`), or the dice (`=[4,3]`, `=[4,3]*100=1800`)
+    // with the result after them (`=[4,3]=10`).
+    const written = dice[8]?.match(/^((?:\[[^\]]*\])+)(?:\s*[*×]\s*(\d+))?(?:\s*=\s*(\d+))?$/);
+    const multRaw = dice[4] ?? dice[6] ?? written?.[2];
+    const multiplier = multRaw != null ? parseInt(multRaw, 10) : undefined;
+    const mult = multiplier ?? 1;
+    const recorded = parseDiceValue(written ? written[1] : dice[8], dice[7], dice[3] ?? "");
     const shift = modifierTotal(modifier, mods);
     let value = recorded.value;
     let total: number | null = null;
     if (written) {
-      // The dice are written: the result follows them, or is theirs plus the modifier.
-      total = written[2] != null ? parseInt(written[2], 10) : value != null && shift != null ? value + shift : null;
-    } else if (value != null && dice[6] != null) {
-      // A result: its dice are what's left once the modifier is taken off — unless
-      // that's less than the dice can roll, an older line that wrote the dice.
+      // The dice are written: the result follows them, or is theirs (scaled) plus the modifier.
+      total =
+        written[3] != null ? parseInt(written[3], 10) : value != null && shift != null ? value * mult + shift : null;
+    } else if (value != null && dice[8] != null) {
+      // A result: its dice are what's left once the modifier and multiplier are taken off —
+      // unless that's outside what the dice can roll, an older line that wrote the dice.
       total = value;
-      if (shift != null && value - shift >= count) value -= shift;
-      else if (shift != null) total = value + shift;
+      if (shift != null) {
+        const unshifted = value - shift;
+        if (mult > 1) {
+          if (unshifted >= count * mult && unshifted % mult === 0) value = unshifted / mult;
+          else total = value * mult + shift;
+        } else if (unshifted >= count) {
+          value = unshifted;
+        } else {
+          total = value + shift;
+        }
+      }
     } else if (value != null) {
-      total = shift != null ? value + shift : null;
+      total = shift != null ? value * mult + shift : null;
     }
     return {
       kind: "dice",
       count,
       sides: shapeSides(dice[2]),
       modifier,
+      ...(multiplier != null ? { multiplier } : {}),
       ...(mods ? { mods } : {}),
       ...recorded,
       value,
@@ -629,7 +645,34 @@ function comparableValue(term: FormulaTerm): number | null {
   // A roll contests with its result — the dice and the modifier together.
   if (term.kind === "dice") return term.total ?? term.value;
   if (term.kind === "threshold") return term.value;
+  if (term.kind === "text" && /^\d+$/.test(term.text)) return parseInt(term.text, 10);
   return null;
+}
+
+/** Split on `;` only outside parentheses/brackets and only once a die has already appeared
+ *  to the left, so a semicolon inside a check's own label (`(advantage; higher counts) | 1d20=12`)
+ *  never shatters a single roll into unparseable halves. */
+function splitPartySegments(text: string): string[] {
+  const out: string[] = [];
+  let depthParen = 0;
+  let depthBracket = 0;
+  let start = 0;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === "(") depthParen++;
+    else if (ch === ")" && depthParen > 0) depthParen--;
+    else if (ch === "[") depthBracket++;
+    else if (ch === "]" && depthBracket > 0) depthBracket--;
+    else if (ch === ";" && depthParen === 0 && depthBracket === 0) {
+      const left = text.slice(start, i);
+      if (/\d*d(?:\d+|%|F)/i.test(left)) {
+        out.push(left);
+        start = i + 1;
+      }
+    }
+  }
+  out.push(text.slice(start));
+  return out;
 }
 
 /**
@@ -646,7 +689,8 @@ function comparableValue(term: FormulaTerm): number | null {
  * and rendering the readable half would quietly drop the rest.
  */
 export function parseFormulaLine(text: string, ctx?: FormulaContext): Formula[] | null {
-  const segments = text.includes(";") ? text.split(";") : text.split(/,\s*(?=\S*\d*d[\d%F])/i);
+  const semi = splitPartySegments(text);
+  const segments = semi.length > 1 ? semi : text.split(/,\s*(?=\S*\d*d[\d%F])/i);
   const formulas: Formula[] = [];
   for (const segment of segments) {
     if (!segment.trim()) return null;
@@ -703,11 +747,26 @@ export function parseFormula(text: string, ctx?: FormulaContext): Formula | null
   let label: string | undefined;
   // A pipe inside a wikilink is its alias (`[[Insight|ins]]`), not a label.
   const bar = checkText.replace(/\[\[[^\]\n]*\]\]/g, (m) => " ".repeat(m.length)).indexOf("|");
-  if (bar > 0) {
-    const name = checkText.slice(0, bar).trim();
-    if (name) {
-      label = name;
-      checkText = checkText.slice(bar + 1).trim();
+  if (bar === 0) {
+    // Leading pipe (`| 2d4=[2, 4]=6`) — strip the empty label separator.
+    checkText = checkText.slice(1).trim();
+  } else if (bar > 0) {
+    const left = checkText.slice(0, bar).trim();
+    const right = checkText.slice(bar + 1).trim();
+    if (/^\d*d(?:\d+|%|F)/i.test(left) && !/^\d*d(?:\d+|%|F)/i.test(right)) {
+      // Reversed pipe (`1d20+6=23 | Investigation vs DC 12` or `1d20+6=23 | Investigation`):
+      // keep any trailing `vs ...` gate with the check and lift the name as the label.
+      const withVs = right.match(/^(.*?)\s+(vs\.?\s+.+)$/i);
+      if (withVs) {
+        if (withVs[1].trim()) label = withVs[1].trim();
+        checkText = `${left} ${withVs[2].trim()}`;
+      } else {
+        if (right) label = right;
+        checkText = left;
+      }
+    } else if (left) {
+      label = left;
+      checkText = right;
     }
   }
 
@@ -861,14 +920,15 @@ export function setTermRaw(term: EditableTerm, value: string): string {
 function resultText(term: DiceTerm, faces: string): string {
   const v = faces.trim();
   if (!v) return v;
+  const mult = term.multiplier ?? 1;
   const shift = modifierTotal(term.modifier, term.mods);
-  if (shift == null || (shift === 0 && !term.modifier)) return v;
+  if (mult === 1 && (shift == null || (shift === 0 && !term.modifier))) return v;
   if (v.startsWith("[")) {
     const read = readDiceValue(term, v);
-    return read.value != null ? `${v}=${read.value + shift}` : v;
+    return read.value != null && shift != null ? `${v}=${read.value * mult + shift}` : v;
   }
   const n = parseInt(v, 10);
-  return Number.isFinite(n) ? String(n + shift) : v;
+  return Number.isFinite(n) && shift != null ? String(n * mult + shift) : v;
 }
 
 /**
@@ -1022,13 +1082,17 @@ export function liveTermValue(
     if (!valueFor) return term.total ?? term.value;
     // A pending roll is its dice; it contests with them and its modifier.
     const dice = readDiceValue(term, valueFor(term, 0)).value;
+    const mult = term.multiplier ?? 1;
     const shift = modifierTotal(term.modifier, term.mods);
-    return dice == null ? null : dice + (shift ?? 0);
+    return dice == null ? null : dice * mult + (shift ?? 0);
   }
   if (term.kind === "threshold") {
     if (!valueFor) return term.value;
     const n = parseInt(valueFor(term, 0), 10);
     return Number.isNaN(n) ? null : n;
+  }
+  if (term.kind === "text" && /^\d+$/.test(term.text)) {
+    return parseInt(term.text, 10);
   }
   return null;
 }
