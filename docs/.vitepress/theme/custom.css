@@ -1,0 +1,17 @@
+.vp-doc img {
+  display: block;
+  width: 100%;
+  border-radius: 10px;
+  border: 1px solid var(--vp-c-divider);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+  margin: 1.25rem 0 0.5rem;
+}
+
+.vp-doc p:has(> img) + p:has(> em:only-child) {
+  margin-top: -0.25rem;
+  margin-bottom: 1.5rem;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--vp-c-text-2);
+  text-align: center;
+}

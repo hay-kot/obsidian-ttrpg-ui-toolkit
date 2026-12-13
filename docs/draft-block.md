@@ -2,6 +2,10 @@
 
 A scratchpad for preparing an adventure that ends in a prompt for an LLM.
 
+![GM drafting block with attached notes, picked hexes, GM Cards drawer, and Log sidebar](./images/draft-block.webp)
+
+*`rpg draft` combining GM Screen story cards, attached bestiary notes, picked hexes on Pointy Woods, Lonelog prose, and the Log sidebar into a copyable prompt.*
+
 ````md
 ```rpg draft
 draft: Kobold cult in the Pointy Woods

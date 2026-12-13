@@ -4,6 +4,10 @@ A character sheet in `obsidian-rpg-ui` is an ordinary Markdown note composed of 
 
 When you adjust HP, toggle a condition, spend a feature charge, pick a level-up choice, or switch weapon loadouts in Reading view, the plugin patches the owning YAML fence in place (`lib/utils/yaml-patcher.ts`) and re-renders sibling blocks on the sheet automatically.
 
+![Character sheet upper blocks for Kowyn](../images/character-sheet-overview.webp)
+
+*Upper sheet (`header`, `health`, `stats`, `senses`, `skills`): banner and level crest, framed portrait, HP/AC/saves/exhaustion, ability & save hex pairs, passives, and skills.*
+
 ## Two Ways to Lay Out the Top of a Sheet
 
 You can either split the top of the sheet into modular blocks (`header`, `health`, `stats`, `senses`, `skills`, `rolls`, `proficiencies`) or merge the header, health, and ability scores into a single `rpg character.sheet` fence.
@@ -89,6 +93,14 @@ CHA: 10
 | `rpg character.inventory` | `items`, `loadouts`, `currency` | Equipped slots, named hand loadouts, container trees (bags of holding, pouches), weight/encumbrance bar, and currency. See [Inventory & Loadouts](./inventory.md). |
 | `rpg character.description` | `appearance` (`art`, `side_props`, `body`, `clothes`), `backstory` (`homeland`, `text`, `highlights`), `allies`, `enemies`, `organizations`, `motivation` | Full-body character art, physical details, homeland link, backstory highlights, and NPC/faction relationship cards. |
 | `rpg character.sheet` | Combined fields of `header` + `health` + `stats` | Renders the complete upper sheet and derived stat/skill/roll/proficiency panels from one fence. |
+
+![Character sheet spellcasting section](../images/character-sheet-spells-inventory.webp)
+
+*`rpg character.spells` displaying derived spellcasting ability, Save DC, and expandable cantrips and circle spells.*
+
+![Character sheet description tabs and quote cards](../images/character-sheet-description.webp)
+
+*`rpg character.description` organizing Appearance, Backstory, Allies & Enemies, Organizations, and Motivation tabs.*
 
 ## How the Sheet Connects to the Rest of the Plugin
 

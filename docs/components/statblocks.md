@@ -4,6 +4,10 @@ The `rpg stat.*` family renders creatures, NPCs, monster lore categories, vehicl
 
 ## Monster & NPC Statblocks (`rpg stat.monster`)
 
+![Kobold Tinkerer monster statblock with Soldier role ribbon](../images/statblock-monster.webp)
+
+*`rpg stat.monster` displaying the `SOLDIER` role ribbon, `rank and file` subrole, folder-styled wikilinks, traits, actions, and bonus actions.*
+
 ````md
 ```rpg stat.monster
 name: Kobold, Tinkerer
@@ -76,6 +80,10 @@ features:
 ````
 
 In Reading view, `rpg stat.template` renders a differential sheet (gains in green, reductions in red, ability caps/floors, granted features, and manual notes) with an interactive **Try on** bar:
+
+![Zombie creature template showing differential stat changes and Try on tab](../images/statblock-template.webp)
+
+*`rpg stat.template` differential sheet (`Changes` / `Try on`) highlighting stat modifications, ability caps, immunities, and added traits.*
 
 1. Search and pick any creature from your bestiary (plus any template choice such as an element, season, or humanoid lineage).
 2. Preview the resulting statblock live with modified numbers highlighted, old values struck through, and added traits edged in green.

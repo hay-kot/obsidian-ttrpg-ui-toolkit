@@ -2,6 +2,8 @@
 
 An Obsidian plugin that turns Markdown notes into a complete tabletop RPG tabletop and compendium environment: live TypeScript-defined character sheets, a Lonelog session log with PC and GM action drawers, `@[[…]]` compendium rules and rollable dice tables, tactical square battle maps and multi-scale overworld hex maps, a Monte Carlo encounter simulator and catalog, a PDF rulebook importer, an AI-assisted Image Studio and card-frame system, and a headless `rpg` CLI for running or playing alongside an LLM Game Master.
 
+![Session log with party roster, journal prose, dialogue bubbles, and mechanics Log sidebar](docs/images/session-log-overview.webp)
+
 ## Documentation
 
 **[https://ddspog.github.io/obsidian-rpg-ui/](https://ddspog.github.io/obsidian-rpg-ui/)**

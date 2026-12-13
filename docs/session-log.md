@@ -4,6 +4,10 @@
 
 Everything that happens in play stays inside the note's Markdown fence—so the session reads cleanly without the plugin, diffs line by line in Git, and folds identically in the headless `rpg log` CLI.
 
+![Session log showing party roster, narrative prose, speech bubbles, and mechanics Log sidebar](./images/session-log-overview.webp)
+
+*A Lonelog session note in Reading mode: party roster on the left, journal prose and speech bubbles in the center, and mechanics cards in the Log sidebar.*
+
 ## Setting Up a Session Note
 
 Declare the party's character sheets (`pcs:`) and GM Screen note (`gm:`) in the session note's frontmatter, then write an `rpg log` fence. An optional YAML header above `---` can override `state_key`, `scene`, `gm`, `entities`, or inline `maps`:
@@ -82,6 +86,10 @@ Tags placed at the end of a line (or on a tag line of their own) fold top-to-bot
 ### The Actions Drawer & Hotbar
 
 Press **A** on desktop (or tap **Actions** in the 44px phone bottom bar) to unfold the drawer at the foot of the log:
+
+![Session log Actions drawer showing character portrait, weapon slots, and action hotbar icons](./images/session-log-drawer.webp)
+
+*The Actions drawer unfolded for Talon: portrait, HP/AC, active weapon loadout, action/bonus-action/spell pips, hotbar tiles, category filters, and rest control.*
 
 - **Roster & HUD:** Switch between party members, active foes (during `[COMBAT]`), **Party** moves, and the **GM** Screen. Faces show live HP, conditions, single-combat points, and equipped items. Click **Gear** to swap a character's `loadouts:` on the fly.
 - **PC cards (`SessionActions`):** Automatically generated from each character's sheet—weapon attacks, weapon options, prepared spells and cantrips (with slot tracking, upcasting, and in-hand V/S/M component checks), tool checks, class tactics, rider prompts, active toggles, and passives.

@@ -100,6 +100,10 @@ additional:
 - **`trivialized:`** — Folds away passive reminders you already know by heart (such as "you can read and write Common") behind a quiet toggle so active play features stay prominent.
 - **`additional:`** — Links extra feature, talent, or boon notes granted outside normal class/lineage progression.
 
+![Character sheet features grouped by action economy](../images/character-sheet-features.webp)
+
+*`rpg character.features` grouping collected class, lineage, and heritage abilities with resource indicators and expandable rules text.*
+
 ## Standalone `rpg features` Block
 
 For system-independent notes without a TypeScript system mapping, the standalone `rpg features` view renders categorized feature lists directly from inline YAML (`categories`, `features` with `level`, `type`, `description`, `uses`, `reset_on`, `detailed`, and `requires`).

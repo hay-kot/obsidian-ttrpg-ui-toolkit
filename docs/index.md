@@ -49,6 +49,20 @@ features:
     link: /getting-started/settings-and-styling
 ---
 
+## At a Glance
+
+![Lonelog session log with party roster, narrative prose, speech bubbles, and mechanics Log sidebar](./images/session-log-overview.webp)
+
+*`rpg log` — Narrative prose and character speech bubbles beside a collapsible mechanics Log, party roster, and action hotbar.*
+
+![Live TypeScript-driven character sheet for Kowyn](./images/character-sheet-overview.webp)
+
+*`rpg character.*` — Live character sheet resolving class, lineage, heritage, background, saves, passives, and skills from vault notes.*
+
+![Multi-scale overworld hex map of Pointy Woods](./images/hex-map-region.webp)
+
+*`rpg map` (`grid: hex`) — Multi-scale 30 mi / 5 mi / 1 mi overworld hex crawl with Play, Mark, and Build modes.*
+
 ## Everything the Plugin Does
 
 Every interactive surface is backed by plain Markdown and YAML inside your vault—nothing is locked inside an opaque database. Notes remain readable without the plugin, diff cleanly in Git, and evaluate identically inside Obsidian and in the headless `rpg` CLI.

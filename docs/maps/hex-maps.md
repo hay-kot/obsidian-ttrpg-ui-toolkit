@@ -4,6 +4,10 @@
 
 Every edit you make in **Play**, **Mark**, or **Build** mode writes cleanly back into the note's `rpg map` block.
 
+![Multi-scale overworld hex map of Pointy Woods at 1-mile detail](../images/hex-map-region.webp)
+
+*Multi-scale `rpg map` (`grid: hex`) zoomed to the 1-mile scale over parent 30-mile hexes, with breadcrumb scale switcher and Play/Mark/Build controls.*
+
 ## Example (`rpg map` with `grid: hex`)
 
 ````md
@@ -71,6 +75,10 @@ l(1.5,0.5): (The Old King's Road) title-1 size=0.9 rot=-8
 - **`l(q,r):`** — Floating or curved cartographic banners at fractional coordinates (`arc`, `rot`, `size`, `tspace`).
 
 ## Three Interactive Modes
+
+![Play mode on a 30-mile duchy hex map showing region outlines and travel bar](../images/hex-map-overworld.webp)
+
+*Play mode on a 30-mile duchy map (`Balestream`) showing imported neighbor maps, curved region labels, and the Move / Measure / Path / Pace / Weather bar.*
 
 Switch modes in the map toolbar (or click **Expand** to work full-screen):
 

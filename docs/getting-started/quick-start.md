@@ -22,6 +22,10 @@ Wrap any Markdown pipe table in `rpg table.<id>`, mark the roll column with `*`,
 
 Click the roll row to roll in place; results stay keyed per note and table name. Tables also support `{{ roll each }}` independent column rolls, `@paginate`, spans, and Mythic oracle cells—see [Tables, Lists & Figures](../components/tables-and-lists.md).
 
+![Rollable d100 Event Focus table alongside a rule.side callout](../images/rollable-table.webp)
+
+*A `d100` table rendered alongside a `rule.side` callout and an `rpg feature.gm` Log ribbon.*
+
 ## 2. Rules, Tabs & `@[[…]]` References
 
 Author canonical rules once inside `rpg rule.content` blocks, organize long pages with `rpg rule.tab` (consecutive tabs merge automatically into one tab bar), and pull rules or data anywhere with `@[[…]]`:
@@ -111,6 +115,10 @@ currency: { pp: 0, gp: 10, sp: 0, cp: 0 }
 
 Derived stats (AC, saves, skill modifiers, passive scores, spell slots, attack and damage rows) calculate automatically from your compendium notes and active toggles. Tap any skill or attack to roll, or flip to **Play** view on a phone. See [Character Sheet Overview](../character-sheet/overview.md).
 
+![Character sheet upper layout](../images/character-sheet-overview.webp)
+
+*A live character sheet computed from linked class, lineage, heritage, background, spell, and item notes.*
+
 ## 4. Session Logs (`rpg log`)
 
 Create a session note listing your party (`pcs`) and GM Screen (`gm`) in frontmatter, then open an `rpg log` block:
@@ -171,6 +179,10 @@ tokens:
 ````
 
 Bind it to a fight in your session log with `[COMBAT: [[Gorge Crossing]]]` to get a live tactical pane and turn-by-turn replay beside your prose. See [Battle Maps](../maps/battle-maps.md) and [Overworld Hex Maps](../maps/hex-maps.md).
+
+![Tactical square battle map note with party and foe tokens](../images/battle-map-note.webp)
+
+*An image-backed `rpg map` (`grid: square`) with party and foe tokens, chessboard coordinates, **Place tokens**, and **Expand**.*
 
 ## Where to Go Next
 

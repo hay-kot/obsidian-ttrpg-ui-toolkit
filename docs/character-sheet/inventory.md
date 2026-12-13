@@ -2,6 +2,10 @@
 
 `rpg character.inventory` tracks a character's carried gear, worn armor, nested containers, named hand loadouts, currency, and carrying encumbrance. Each item links to its compendium note (`[[Quarterstaff]]`, `[[Chain Mail]]`, `[[Kowyn's Bag]]`), pulling weight, cost, armor class, weapon damage, properties, and weapon options automatically.
 
+![Character sheet inventory with hand loadouts, containers, and encumbrance bar](../images/character-sheet-inventory.webp)
+
+*`rpg character.inventory` showing named hand loadouts (`Staff & Shield`, `Staff & Totem`, `Staff`), currency, equipped slots, nested Pouch contents, and carrying encumbrance.*
+
 ## Example (`rpg character.inventory`)
 
 ````md

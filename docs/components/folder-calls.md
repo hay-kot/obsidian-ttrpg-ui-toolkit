@@ -35,5 +35,9 @@ phone**) when it finds more than that, with:
 
 When nothing matches, the call says so and offers **Clear filters**.
 
+![Paginated folder call with live search, rarity and type facets, and sticky page bar](../images/folder-calls-pager.webp)
+
+*A `.magic()` folder call rendering search, `Rarity` and `Type` facet filters, live item count, and the alphabetical page selector.*
+
 `.paginate(n)` sets another page size, `.paginate(0)` turns paging off, and `.facets(…)` chooses the fields. These options (and `.shallow()`, `.highlight()`, `.omit(id)`) can also come after the view: `.stat().paginate(4)`.
 Calls that list notes as lines (rows of a list) are not paged unless they ask with `.paginate(n)`.

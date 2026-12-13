@@ -2,6 +2,10 @@
 
 The `rpg feature.gm` block declares a **Game Master feature** — an oracle, roll, table, generator, world-event, or scene move. GM features live in a **GM Screen file** (a source file like a class or lineage doc) and surface as clickable **cards** on the GM side of the session log. Using a card appends the corresponding lonelog machinery to the log.
 
+![GM feature note with Log ribbon, reference table, and floated Mermaid flowchart](../images/gm-feature-and-table.webp)
+
+*A GM tool note combining an `rpg table` block, an `rpg feature.gm` card (marked with the purple `Log` ribbon), and a floated `rpg figure.mermaid` diagram.*
+
 A GM feature is the GM-side analog of a character feature: nested aspect sub-objects, each mapping to a lonelog prefix.
 
 | Aspect      | Emits  | Lonelog                     |
