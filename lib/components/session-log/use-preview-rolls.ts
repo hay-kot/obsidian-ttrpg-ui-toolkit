@@ -8,7 +8,7 @@ import {
   termSlots,
   type EditableTerm,
 } from "../../domains/session-log/formula";
-import { withJourneyRules } from "../../domains/session-log/group-travel";
+import { withJourneyRules, type JourneyRuleOptions } from "../../domains/session-log/group-travel";
 import { dieEditKey, type SidebarItem, type SidebarRow } from "../../domains/session-log/prose-model";
 import type { SidebarEditContext } from "./sidebar-entry";
 
@@ -56,7 +56,8 @@ export interface PreviewRolls {
 export function usePreviewRolls(
   readLog: (text: string) => SidebarItem[],
   /** What the Log does to the lines once saved (a generator line's result), done to the preview's too. */
-  settle?: (text: string) => string
+  settle?: (text: string) => string,
+  journeyOpts?: JourneyRuleOptions
 ): PreviewRolls {
   const [rolls, setRolls] = useState<Record<string, string>>({});
 
@@ -97,7 +98,7 @@ export function usePreviewRolls(
       const items = t === rolled ? judged : readLog(t);
       return (line: string) => items.flatMap((i) => i.rows).find((r) => r.source === line)?.derivedResult ?? undefined;
     };
-    const journeyed = withJourneyRules(rolled, judge);
+    const journeyed = withJourneyRules(rolled, judge, journeyOpts);
     const tallied = settle ? settle(journeyed) : journeyed;
     const items = tallied === rolled ? judged : readLog(tallied);
     return { text: fillDerivedResults(tallied, items), items };

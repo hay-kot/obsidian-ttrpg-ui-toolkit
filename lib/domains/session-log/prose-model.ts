@@ -30,6 +30,17 @@ import type { ResolvedDialOp } from "lib/domains/lonelog/dial-ops";
 import type { ResolvedListOp } from "lib/domains/lonelog/list-ops";
 import type { ProseSegment } from "./prose-grouper";
 import type { RoundEconomy } from "./round-economy";
+import {
+  arrivalOf,
+  encounterOf,
+  groupOf,
+  leadEffect,
+  MIN_DIFFICULTY,
+  preparationOf,
+  tierOf,
+  type LeadResult,
+} from "./journey";
+import { BASE_ENCOUNTERS, groupTravelOutcome, journeyLengthOf, type JourneyLength } from "./party-cards";
 import { summarizeRoll } from "./prose-grouper";
 
 export interface ProseFragment {
@@ -369,6 +380,10 @@ export interface SidebarPill {
   pcOp?: { pc: string; resource: string; delta?: number; set?: number };
   /** Actor name when this pill represents a `[PC:Name|HP…]` change (suppressed if `leaves` already shows it). */
   hpActor?: string;
+  /** Quiet inline qualifier rendered beside the value (e.g. `2/4 passed · 1 +1`). */
+  detail?: string;
+  /** Hover tooltip explaining how the value was derived. */
+  title?: string;
 }
 
 /**
@@ -405,6 +420,10 @@ export interface SidebarRow {
   label?: string;
   /** True for a `(rule: …)` row (standalone or merged into the card it explains). */
   rule?: boolean;
+  /** Semantic polarity for a derived mechanical verdict row (Encounter outcome, Journey's End tally). */
+  verdict?: "good" | "bad" | "neutral";
+  /** Structured standing effect (`(effect: …)` / `(effect-end: …)`), rendered as a compact badge. */
+  effect?: { active: boolean; who?: string; name: string; detail?: string; until?: string };
   /** A composed sub-step (authored with a leading `+ `) — rendered one level
    *  deeper than its parent detail row. */
   child?: boolean;
@@ -1246,9 +1265,9 @@ export function checkResult(content: string, ctx: FormulaContext): string | null
   return right.label === "AC" ? (met ? "Hit" : "Miss") : met ? "Success" : "Failure";
 }
 
-/** Give each check row with no written result the one its roll implies. */
+/** Give each check row with no written result the one its roll implies, and refresh journey verdicts. */
 export function withCheckResults(items: SidebarItem[]): SidebarItem[] {
-  return items.map((item) => ({
+  const judged = items.map((item) => ({
     ...item,
     rows: item.rows.map((row) => {
       if (!(row.detail || row.rollable)) return row;
@@ -1258,6 +1277,7 @@ export function withCheckResults(items: SidebarItem[]): SidebarItem[] {
       return { ...row, content, derivedResult: result };
     }),
   }));
+  return enrichJourneyCards(judged);
 }
 
 /** A row's own actor (`d(Kowyn):`) wins; otherwise it acts for its entry's. */
@@ -1598,14 +1618,38 @@ export function buildSidebarItems(
           break;
         }
         const noteMatch = seg.entry.text.match(/^(note|post|hook|effect-end|effect):\s*(.+)$/i);
+        const noteKind = noteMatch?.[1].toLowerCase();
         const noteLabel = noteMatch ? noteMatch[1][0].toUpperCase() + noteMatch[1].slice(1).toLowerCase() : undefined;
+        let effectData: SidebarRow["effect"];
+        if (noteKind === "effect" && noteMatch) {
+          const parts = noteMatch[2]
+            .split(/\s+[·|]\s+/)
+            .map((p) => p.trim())
+            .filter(Boolean);
+          if (parts.length === 1) {
+            effectData = { active: true, name: parts[0] };
+          } else if (parts.length === 2) {
+            effectData = { active: true, name: parts[0], detail: parts[1] };
+          } else if (parts.length >= 3) {
+            effectData = {
+              active: true,
+              who: parts[0],
+              name: parts[1],
+              detail: parts[2],
+              ...(parts[3] ? { until: parts.slice(3).join(" · ") } : {}),
+            };
+          }
+        } else if (noteKind === "effect-end" && noteMatch) {
+          effectData = { active: false, name: noteMatch[2].trim() };
+        }
         items.push({
           id,
           kind: "meta",
           rows: [
             {
-              icon: { glyph: "※" },
+              icon: effectData ? { glyph: effectData.active ? "+" : "−" } : { glyph: "※" },
               ...(noteMatch ? { label: noteLabel, content: noteMatch[2] } : { content: seg.entry.text }),
+              ...(effectData ? { effect: effectData } : {}),
               pills: [],
             },
             ...continuationRows(extras),
@@ -2186,6 +2230,9 @@ function isAttachedRuleOrEffect(prev: SidebarItem | undefined, item: SidebarItem
   if (prev.kind === "action" && /^Travels to\b/i.test(head)) {
     return /^(?:Group Travel Check|Preparations)\b/i.test(rule);
   }
+  if (prev.kind === "action" && /^Short rest\b/i.test(head)) {
+    return /^Short rest on the road\b/i.test(rule);
+  }
   if (prev.kind === "action" && /^Encounter\s*·/i.test(head)) {
     return /^Encounter\s*·/i.test(rule);
   }
@@ -2287,7 +2334,19 @@ function isZeroMechanicAction(item: SidebarItem): boolean {
   if (leadingActionCall(r0.content) || findActionCalls(r0.content).length > 0) return false;
   for (let i = 0; i < item.rows.length; i++) {
     const r = item.rows[i];
-    if (r.rollable || r.detail || r.rule || r.scene || r.economy || r.foe || r.leaves || r.extraLeaves) return false;
+    if (
+      r.rollable ||
+      r.detail ||
+      r.rule ||
+      r.verdict ||
+      r.effect ||
+      r.scene ||
+      r.economy ||
+      r.foe ||
+      r.leaves ||
+      r.extraLeaves
+    )
+      return false;
     if (r.pills.length > 0 || (r.inflicts && r.inflicts.length > 0)) return false;
     if (i > 0) {
       const isPlainOutcome = !!r.icon && "lucide" in r.icon && r.icon.lucide === "CornerDownRight";
@@ -2739,10 +2798,476 @@ function mergeSidebarItems(
     i--;
   }
 
-  return merged.map((item) => ({
+  const normalized = merged.map((item) => ({
     ...item,
     rows: item.rows.map((row) => (row.pills.length > 1 ? { ...row, pills: coalescePills(row.pills) } : row)),
   }));
+  return enrichJourneyCards(normalized);
+}
+
+const capitalize = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+const isRollRow = (r: SidebarRow) => !!r.rollable && !r.detail;
+const rollLabelOf = (r: SidebarRow) => (r.content.split("|")[0] ?? "").trim();
+
+function rowCheckResult(r: SidebarRow): { ok: boolean; margin?: number; stoodIn?: boolean } | undefined {
+  const trailing = r.content.match(/(?:->|→)\s*(\S.*)$/)?.[1];
+  const raw = (r.derivedResult ?? trailing ?? "").trim();
+  if (!/^(success|fail)/i.test(raw)) return undefined;
+  const total = r.content.match(/=\s*(\d+)\s+vs\b/)?.[1];
+  const dc = r.content.match(/\bvs\s+(?:DC\s+)?(\d+)/i)?.[1];
+  return {
+    ok: /^success/i.test(raw),
+    ...(total && dc ? { margin: Number(total) - Number(dc) } : {}),
+    ...(raw && /\bstands\s+in\b/i.test(raw) ? { stoodIn: true } : {}),
+  };
+}
+
+function updateMatchingPill(
+  rows: SidebarRow[],
+  match: (p: SidebarPill) => boolean,
+  updater: (p: SidebarPill) => SidebarPill
+): boolean {
+  for (let i = 0; i < rows.length; i++) {
+    const idx = rows[i].pills.findIndex(match);
+    if (idx >= 0) {
+      const nextPills = [...rows[i].pills];
+      nextPills[idx] = updater(nextPills[idx]);
+      rows[i] = { ...rows[i], pills: nextPills };
+      return true;
+    }
+  }
+  return false;
+}
+
+function setVerdictRow(rows: SidebarRow[], verdict: SidebarRow): void {
+  const existing = rows.findIndex((r) => !!r.verdict);
+  if (existing >= 0) rows[existing] = verdict;
+  else rows.push(verdict);
+}
+
+const isJePill = (p: SidebarPill) => p.dialKey?.toUpperCase() === "JE" || /^encounters left$/i.test(p.name);
+const isJdPill = (p: SidebarPill) => p.dialKey?.toUpperCase() === "JD" || /^journey difficulty$/i.test(p.name);
+
+/**
+ * Enrich journey cards (Travel, Encounter lead/group, Journey's End, Short rest on the road)
+ * natively from their own rolls & pills — and absorb any legacy `(rule: …)` summaries from
+ * older logs into the same compact pill qualifiers, effect badges, and semantic verdict rows.
+ * Idempotent: safe to run both after `mergeSidebarItems` and again after `withCheckResults`.
+ */
+function enrichJourneyCards(items: SidebarItem[]): SidebarItem[] {
+  return items.map(enrichJourneyCard);
+}
+
+function enrichJourneyCard(item: SidebarItem): SidebarItem {
+  if (item.rows.length === 0) return item;
+  const head = item.rows[0]?.content ?? "";
+
+  // 1. Travel stage: Preparations → JD pill delta + effect chips; Group Travel Check → JE pill breakdown.
+  if (item.kind === "action" && /^Travels to\b/i.test(head)) {
+    const legacyPreps: string[] = [];
+    const legacyGtc: string[] = [];
+    const rows: SidebarRow[] = [];
+    for (const r of item.rows) {
+      if (r.rule && /^Preparations\b/i.test(r.content)) {
+        legacyPreps.push(r.content);
+        continue;
+      }
+      if (r.rule && /^Group Travel Check\b/i.test(r.content)) {
+        legacyGtc.push(r.content);
+        continue;
+      }
+      rows.push(r);
+    }
+
+    const prepRows = rows.filter((r) => isRollRow(r) && /^Prepare\s*·/i.test(rollLabelOf(r)));
+    const roleRows = rows.filter((r) => isRollRow(r) && !/^Prepare\s*·/i.test(rollLabelOf(r)));
+    let prepsPending = false;
+
+    if (legacyPreps.length > 0) {
+      const raw = legacyPreps[legacyPreps.length - 1];
+      if (/before them\s*$/i.test(raw)) {
+        prepsPending = true;
+        updateMatchingPill(rows, isJdPill, (p) => ({ ...p, detail: "awaiting preparations", title: raw }));
+      } else {
+        const pm = raw.match(
+          /^Preparations\s*·\s*(?:(.+?)\s*·\s*)?Journey Difficulty\s+(\d+)\s*(?:→|->)\s*(\d+)(\s*\([^)]+\))?(?:\s*·\s*(.+))?$/i
+        );
+        if (pm) {
+          const how = pm[1]?.trim();
+          const base = pm[2];
+          const dc = pm[3];
+          const floor = pm[4]?.trim().replace(/^\(|\)$/g, "");
+          const benefits = pm[5]?.trim();
+          const detail = [how, floor].filter(Boolean).join(", ") || undefined;
+          const updatedJd = updateMatchingPill(rows, isJdPill, (p) => ({
+            ...p,
+            value: base !== dc ? `${base} → ${dc}` : dc,
+            ...(detail ? { detail } : {}),
+            title: raw,
+          }));
+          if (!updatedJd && base !== dc) {
+            rows[rows.length - 1] = {
+              ...rows[rows.length - 1],
+              pills: [
+                ...rows[rows.length - 1].pills,
+                {
+                  name: "Journey Difficulty",
+                  value: `${base} → ${dc}`,
+                  kind: "dial",
+                  dialKey: "JD",
+                  ...(detail ? { detail } : {}),
+                  title: raw,
+                },
+              ],
+            };
+          }
+          if (benefits) {
+            for (const entry of benefits.split(/;\s*/)) {
+              const bm = entry.match(/^([^:]+):\s*(.+)$/);
+              if (!bm) continue;
+              const name = bm[1].trim();
+              const already = rows.some((r) => r.effect && r.effect.name.toLowerCase() === name.toLowerCase());
+              if (!already) {
+                rows.push({
+                  icon: { glyph: "+" },
+                  label: "Effect",
+                  content: `Party · ${name} · ${bm[2].trim()} · until journey's end`,
+                  effect: { active: true, who: "Party", name, detail: bm[2].trim(), until: "until journey's end" },
+                  pills: [],
+                });
+              }
+            }
+          }
+        }
+      }
+    } else if (prepRows.length > 0) {
+      const prepResults = prepRows.map((r) => ({
+        name: rollLabelOf(r)
+          .replace(/^Prepare\s*·\s*/i, "")
+          .trim(),
+        res: rowCheckResult(r),
+      }));
+      if (prepResults.some((x) => !x.res)) {
+        prepsPending = true;
+        updateMatchingPill(rows, isJdPill, (p) => ({ ...p, detail: "awaiting preparations" }));
+      } else {
+        let delta = 0;
+        const parts: string[] = [];
+        for (const { name, res } of prepResults) {
+          const prep = preparationOf(name);
+          if (!prep || !res) continue;
+          const d = res.ok ? (prep.success ?? 0) + ((res.margin ?? 0) >= 5 ? (prep.by5 ?? 0) : 0) : (prep.failure ?? 0);
+          delta += d;
+          if (d) parts.push(`${prep.name} ${d < 0 ? `−${-d}` : `+${d}`}`);
+        }
+        if (delta !== 0) {
+          const detail = parts.join(", ");
+          updateMatchingPill(rows, isJdPill, (p) => {
+            const dc = /^\d+$/.test(p.value ?? "") ? Number(p.value) : undefined;
+            if (dc != null && dc > MIN_DIFFICULTY) {
+              return { ...p, value: `${dc - delta} → ${dc}`, detail };
+            }
+            return { ...p, detail: dc === MIN_DIFFICULTY ? `${detail}, min ${MIN_DIFFICULTY}` : detail };
+          });
+        }
+      }
+    }
+
+    const legacyLength = legacyGtc
+      .map((s) => s.match(/\b(Short|Medium|Long|Very Long)\s+journey\b/i)?.[1] as JourneyLength | undefined)
+      .find(Boolean);
+    const length = legacyLength ?? journeyLengthOf(head);
+    const roleResults = roleRows.map(rowCheckResult);
+    const allRolesJudged = roleRows.length > 0 && roleResults.every((r): r is NonNullable<typeof r> => !!r);
+
+    if (allRolesJudged && !prepsPending) {
+      const g = groupTravelOutcome(
+        roleResults.map((r) => r.ok),
+        length
+      );
+      const base = BASE_ENCOUNTERS[length];
+      const step = g.change === 0 ? `base ${base}` : `${base} ${g.change > 0 ? "+" : "−"}${Math.abs(g.change)}`;
+      const detail = `${g.succeeded}/${g.checks} passed · ${step}`;
+      const many = g.encounters === 1 ? "encounter" : "encounters";
+      const sum =
+        g.change === 0
+          ? `${g.encounters}`
+          : `${base} ${g.change > 0 ? "+" : "−"}${Math.abs(g.change)} = ${g.encounters}`;
+      const title = `${length} journey · ${g.succeeded} of ${g.checks} succeeded (${g.outcome}): ${sum} ${many}`;
+      const updatedJe = updateMatchingPill(rows, isJePill, (p) => ({ ...p, detail, title }));
+      if (!updatedJe) {
+        const polarity: "good" | "bad" | "neutral" = g.change < 0 ? "good" : g.change > 0 ? "bad" : "neutral";
+        setVerdictRow(rows, {
+          icon: { glyph: "→" },
+          content: `${g.succeeded}/${g.checks} passed · ${length} journey (${sum} ${many})`,
+          verdict: polarity,
+          pills: [],
+        });
+      }
+    } else if (legacyGtc.length > 0) {
+      const raw = legacyGtc[legacyGtc.length - 1];
+      const gm = raw.match(
+        /^Group Travel Check\s*·\s*([^·]+?)\s*·\s*(\d+)\s+of\s+(\d+)\s+succeeded,\s*([^:]+):\s*(.+)$/i
+      );
+      if (gm) {
+        const detail = `${gm[2]}/${gm[3]} passed · ${gm[5].replace(/\s*=\s*\d+\s+encounters?$/i, "").trim()}`;
+        const updatedJe = updateMatchingPill(rows, isJePill, (p) => ({ ...p, detail, title: raw }));
+        if (!updatedJe) {
+          setVerdictRow(rows, {
+            icon: { glyph: "→" },
+            content: `${gm[2]}/${gm[3]} passed · ${gm[1].trim()} (${gm[5].trim()})`,
+            verdict: "neutral",
+            pills: [],
+          });
+        }
+      } else if (/before the checks\s*$/i.test(raw)) {
+        updateMatchingPill(rows, isJePill, (p) => ({
+          ...p,
+          detail: prepsPending ? "base · awaiting preparations" : "base · awaiting checks",
+          title: raw,
+        }));
+      }
+    } else if (roleRows.length > 0) {
+      updateMatchingPill(rows, isJePill, (p) => ({
+        ...p,
+        detail: prepsPending ? "base · awaiting preparations" : "base · awaiting checks",
+      }));
+    }
+
+    return { ...item, rows };
+  }
+
+  // 2. Encounter lead check: strip repeated prefix, render a semantic verdict row.
+  const leadHead =
+    item.kind === "action"
+      ? head.match(/^Encounter\s*·\s*(.+?):\s*the\s+(Leader|Outrider|Quartermaster|Sentry)'s\s+check\b/i)
+      : null;
+  if (leadHead) {
+    const legacy: string[] = [];
+    const rows: SidebarRow[] = [];
+    for (const r of item.rows) {
+      if (r.rule && /^Encounter\s*·/i.test(r.content)) {
+        legacy.push(r.content);
+        continue;
+      }
+      rows.push(r);
+    }
+    const type = encounterOf(leadHead[1]);
+    const rollRow = rows.find(isRollRow);
+    const r = rollRow ? rowCheckResult(rollRow) : undefined;
+    let leadRes: LeadResult | undefined = r
+      ? r.ok
+        ? (r.margin ?? 0) >= 5
+          ? "by5"
+          : "success"
+        : "failure"
+      : undefined;
+    const legacyMatch = legacy[legacy.length - 1]?.match(
+      /^Encounter\s*·\s*.+?\s*·\s*lead\s*·\s*(success by 5 or more|success|failure)\s*:\s*(.+)$/i
+    );
+    if (!leadRes && legacyMatch) {
+      leadRes =
+        legacyMatch[1].toLowerCase() === "success by 5 or more" ? "by5" : (legacyMatch[1].toLowerCase() as LeadResult);
+    }
+    if (leadRes && type?.lead) {
+      const eff = leadEffect(type.lead, leadRes);
+      const polarity: "good" | "bad" | "neutral" =
+        leadRes === "failure" ? "bad" : leadRes === "by5" || type.lead.effect !== "vantage" ? "good" : "neutral";
+      setVerdictRow(rows, {
+        icon: { glyph: "→" },
+        content: capitalize(eff.text),
+        verdict: polarity,
+        pills: [],
+      });
+    } else if (legacyMatch) {
+      setVerdictRow(rows, {
+        icon: { glyph: "→" },
+        content: capitalize(legacyMatch[2].trim()),
+        verdict: legacyMatch[1].toLowerCase() === "failure" ? "bad" : "good",
+        pills: [],
+      });
+    }
+    return { ...item, rows };
+  }
+
+  // 3. Encounter group check: compact tally + stand-in + tier verdict, no `RULE` chrome.
+  const groupHead =
+    item.kind === "action"
+      ? head.match(
+          /^Encounter\s*·\s*(.+?)(?:\s+\((\w+)\s+it\))?:\s*the\s+group\s+check(?:\s+\(the\s+\w+,\s*(.+?),\s*may\s+stand\s+in\))?\b/i
+        )
+      : null;
+  if (groupHead) {
+    const legacy: string[] = [];
+    const rows: SidebarRow[] = [];
+    for (const r of item.rows) {
+      if (r.rule && /^Encounter\s*·/i.test(r.content)) {
+        legacy.push(r.content);
+        continue;
+      }
+      rows.push(r);
+    }
+    const type = encounterOf(groupHead[1]);
+    const check = type ? groupOf(type, groupHead[2]) : undefined;
+    const rollRows = rows.filter(isRollRow);
+    const parsed = rollRows.map((row) => ({ row, who: row.actor ?? rollLabelOf(row), res: rowCheckResult(row) }));
+    const allJudged = parsed.length > 0 && parsed.every((p) => !!p.res);
+
+    if (type && check && allJudged) {
+      if (check.individual) {
+        const failed = parsed.filter((p) => !p.res!.ok).map((p) => p.who);
+        const hasExhPill = rows.some((r) => r.pills.some((p) => /exhaustion/i.test(p.name)));
+        const text =
+          failed.length === 0
+            ? "Everyone endures it"
+            : hasExhPill
+              ? `${parsed.length - failed.length}/${parsed.length} endured`
+              : `${failed.join(", ")} ${failed.length === 1 ? check.individual.failure.text : check.individual.failure.text.replace(/^gains/, "each gain")}`;
+        setVerdictRow(rows, {
+          icon: { glyph: "→" },
+          content: text,
+          verdict: failed.length === 0 ? "good" : "bad",
+          pills: [],
+        });
+      } else {
+        const results = parsed.map((p) => ({ who: p.who, ok: p.res!.ok, stoodIn: !!p.res!.stoodIn }));
+        let succeeded = results.filter((r) => r.ok || r.stoodIn).length;
+        let standInWho = results.find((r) => r.stoodIn)?.who;
+        if (!standInWho && check.replacer && groupHead[3]) {
+          const holder = groupHead[3].trim();
+          const theirs = results.find((r) => r.who.toLowerCase() === holder.toLowerCase());
+          const failedOther = results.find((r) => !r.ok && r.who.toLowerCase() !== holder.toLowerCase());
+          if (
+            theirs?.ok &&
+            failedOther &&
+            tierOf(succeeded + 1, results.length) !== tierOf(succeeded, results.length)
+          ) {
+            succeeded++;
+            standInWho = failedOther.who;
+            failedOther.ok = true;
+          }
+        }
+        const tier = tierOf(succeeded, results.length);
+        const eff = check.tiers[tier] ?? (tier === "all" ? check.tiers.most : check.tiers.few);
+        const parts = [`${succeeded}/${results.length} succeeded`];
+        if (standInWho && check.replacer) parts.push(`${check.replacer} stood in for ${standInWho}`);
+        if (eff.text) parts.push(capitalize(eff.text));
+        if (eff.failed) {
+          const stillFailed = results.filter((r) => !r.ok && !r.stoodIn).map((r) => r.who);
+          if (stillFailed.length)
+            parts.push(`${stillFailed.join(", ")} ${stillFailed.length === 1 ? "is" : "are"} ${eff.failed}`);
+        }
+        const polarity: "good" | "bad" | "neutral" =
+          tier === "all" || tier === "most"
+            ? "good"
+            : tier === "none"
+              ? "bad"
+              : eff.failed || eff.encounters || eff.each?.some((t) => /-/.test(t))
+                ? "bad"
+                : "neutral";
+        setVerdictRow(rows, {
+          icon: { glyph: "→" },
+          content: parts.join(" · "),
+          verdict: polarity,
+          pills: [],
+        });
+      }
+    } else if (legacy.length > 0 && !/before the checks\s*$/i.test(legacy[legacy.length - 1])) {
+      const stripped = legacy[legacy.length - 1]
+        .replace(/^Encounter\s*·\s*[^·]+(?:\s*·\s*(?:Track|Avoid))?\s*·\s*/i, "")
+        .trim();
+      if (stripped) {
+        setVerdictRow(rows, { icon: { glyph: "→" }, content: capitalize(stripped), verdict: "neutral", pills: [] });
+      }
+    }
+    return { ...item, rows };
+  }
+
+  // 4. Journey's End: enrich Arrival roll tier + compact non-redundant save tally.
+  const allText = item.rows.map((r) => r.content).join(" ");
+  if (
+    (item.kind === "action" || item.kind === "oracle" || item.kind === "roll") &&
+    /\b(?:Arrives at the journey's end|Abandons the journey|The journey fails catastrophically|journey's end|journey's toll)\b/i.test(
+      allText
+    )
+  ) {
+    const legacy: string[] = [];
+    const rows: SidebarRow[] = [];
+    for (const r of item.rows) {
+      if (r.rule && /^Journey's End\b/i.test(r.content)) {
+        legacy.push(r.content);
+        continue;
+      }
+      rows.push(r);
+    }
+    if (/fails catastrophically/i.test(head)) {
+      const hasPills = rows.some((r) => r.pills.length > 0);
+      if (!hasPills) {
+        setVerdictRow(rows, {
+          icon: { glyph: "→" },
+          content: "Party broken · each gains a level of exhaustion",
+          verdict: "bad",
+          pills: [],
+        });
+      }
+      return { ...item, rows };
+    }
+    const arrive = !/\bAbandons\b/i.test(allText);
+    for (let i = 0; i < rows.length; i++) {
+      if (isRollRow(rows[i]) && /\bArrival\b/i.test(rollLabelOf(rows[i])) && !/(?:->|→)/.test(rows[i].content)) {
+        const v = rows[i].content.match(/=\s*(\d+)\s*$/)?.[1];
+        if (v) rows[i] = { ...rows[i], content: `${rows[i].content} → ${arrivalOf(Number(v)).name}` };
+      }
+    }
+    const saveRows = rows.filter((r) => isRollRow(r) && !/\bArrival\b/i.test(rollLabelOf(r)));
+    const parsedSaves = saveRows.map((row) => ({
+      who: row.actor ?? rollLabelOf(row).split(/\s*[·:]\s*/)[0],
+      res: rowCheckResult(row),
+    }));
+    if (parsedSaves.length > 0 && parsedSaves.every((s) => !!s.res)) {
+      const passed = parsedSaves.filter((s) => s.res!.ok).map((s) => s.who);
+      const failed = parsedSaves.filter((s) => !s.res!.ok).map((s) => s.who);
+      const hasTempHpPill = rows.some((r) =>
+        r.pills.some((p) => /temp hp/i.test(p.value ?? "") || /temp hp/i.test(p.name))
+      );
+      const parts = [`${passed.length}/${parsedSaves.length} saves succeeded`];
+      if (arrive && passed.length > 0 && !hasTempHpPill) {
+        parts.push(`${passed.join(", ")} ${passed.length === 1 ? "gains" : "gain"} temp HP equal to level`);
+      }
+      const polarity: "good" | "bad" | "neutral" =
+        failed.length === 0 ? "good" : passed.length === 0 ? "bad" : "neutral";
+      setVerdictRow(rows, { icon: { glyph: "→" }, content: parts.join(" · "), verdict: polarity, pills: [] });
+    } else if (legacy.length > 0 && !/before the saves\s*$/i.test(legacy[legacy.length - 1])) {
+      const stripped = legacy[legacy.length - 1].replace(/^Journey's End\s*·\s*(?:arrive|abandon)\s*·\s*/i, "").trim();
+      if (stripped) {
+        setVerdictRow(rows, { icon: { glyph: "→" }, content: capitalize(stripped), verdict: "neutral", pills: [] });
+      }
+    }
+    return { ...item, rows };
+  }
+
+  // 5. Short rest on the road: absorb legacy rule row and qualify the JE+1 pill.
+  if (item.kind === "action" && /^Short rest\b/i.test(head)) {
+    let roadRest = /^Short rest on the road\b/i.test(head);
+    const rows: SidebarRow[] = [];
+    for (const r of item.rows) {
+      if (r.rule && /^Short rest on the road\b/i.test(r.content)) {
+        roadRest = true;
+        continue;
+      }
+      rows.push(r);
+    }
+    if (roadRest) {
+      updateMatchingPill(rows, isJePill, (p) => ({
+        ...p,
+        detail: "road rest",
+        title: "Short rest on the road · once a journey: one more encounter",
+      }));
+      return { ...item, rows };
+    }
+  }
+
+  return item;
 }
 
 // Re-export so the prose view can summarize rolls from one module.

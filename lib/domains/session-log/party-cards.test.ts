@@ -53,6 +53,13 @@ describe("shortRest", () => {
       "=> {{outcome?}} [Kowyn/Hit Dice-1] [Kowyn/Wild Shape+1] [Time: +1h]",
     ]);
   });
+
+  it("records a short rest on the road with [JE+1] and no (rule:) line", () => {
+    expect(shortRest([{ member: kowyn, dice: {} }], 1, true).split("\n")).toEqual([
+      "@(Party) Short rest on the road",
+      "=> {{outcome?}} [Kowyn/Wild Shape+1] [Time: +1h] [JE+1]",
+    ]);
+  });
 });
 
 describe("longRest", () => {
@@ -116,7 +123,7 @@ describe("loot", () => {
 });
 
 describe("travel", () => {
-  it("writes a stage: where, how far, its time, each role's check and the Group Travel Check", () => {
+  it("writes a stage: where, how far, its time, each role's check and [JD]/[JE] with no (rule:) line", () => {
     expect(
       travel({
         destination: "Wisdom's Path",
@@ -131,11 +138,10 @@ describe("travel", () => {
         length: "Medium",
       }).split("\n")
     ).toEqual([
-      "@(Party) Travels to Wisdom's Path — 12 miles, forest, normal pace",
+      "@(Party) Travels to Wisdom's Path — 12 miles, medium journey, forest, normal pace",
       "d(Talon): Outrider | d20+[[Survival]]= vs DC 14 ->",
       "d(Kowyn): Sentry | d20+[[Perception]]= vs DC 14 ->",
       "=> {{outcome?}} [Time: +4h] [JD=14] [JE=2]",
-      "(rule: Group Travel Check · Medium journey, 2 encounters before the checks)",
     ]);
   });
 
@@ -160,7 +166,6 @@ describe("travel", () => {
       "@(Party) Travels to Wisdom's Path — 12 miles, slow pace",
       "d(Talon): Outrider | d20+[[Survival]]= vs DC 14 ->",
       "=> {{outcome?}} [Time: +11h] [JD=14] [JE=1]",
-      "(rule: Group Travel Check · Short journey, 1 encounter before the checks)",
     ]);
   });
 
@@ -206,13 +211,12 @@ describe("the Group Travel Check (Uncharted Journeys)", () => {
 
   // The book's example: a Medium journey, Survival and Athletics pass, Perception and Persuasion fail.
   const stage = [
-    "@(Party) Travels to the Sunrise Institute — normal pace",
+    "@(Party) Travels to the Sunrise Institute — medium journey, normal pace",
     "d(Aoifra): Outrider | d20+[[Survival]]= vs DC 15 -> Success",
     "d(Ziony): Quartermaster | d20+[[Athletics]]= vs DC 15 -> Success",
     "d(Max): Sentry | d20+[[Perception]]= vs DC 15 -> Failure",
     "d(Havard): Leader | d20+[[Persuasion]]=",
     "=> {{outcome?}} [JE=2]",
-    "(rule: Group Travel Check · Medium journey, 2 encounters before the checks)",
   ];
 
   it("waits until every check is rolled", () => {
@@ -220,17 +224,17 @@ describe("the Group Travel Check (Uncharted Journeys)", () => {
     expect(withGroupTravel(text)).toBe(text);
   });
 
-  it("then says how the party did and sets the encounters", () => {
+  it("then updates [JE] from how the party did with no (rule:) line", () => {
     const rolled = [...stage];
     rolled[4] = "d(Havard): Leader | d20+[[Persuasion]]=9 vs DC 15 -> Failure";
-    expect(withGroupTravel(rolled.join("\n")).split("\n").slice(5)).toEqual([
-      "=> {{outcome?}} [JE=3]",
-      "(rule: Group Travel Check · Medium journey · 2 of 4 succeeded, half or more of the party failed: 2 +1 = 3 encounters)",
-    ]);
+    expect(withGroupTravel(rolled.join("\n")).split("\n").slice(5)).toEqual(["=> {{outcome?}} [JE=3]"]);
   });
 
-  it("reads a result the Log judged but hasn't written yet", () => {
-    const judged = stage.map((l) => l.replace(/ -> (Success|Failure)$/, " ->"));
+  it("reads a result the Log judged, fills -> Success/Failure, and cleans up a legacy pending note", () => {
+    const judged = [
+      ...stage.map((l) => l.replace(/ -> (Success|Failure)$/, " ->")),
+      "(rule: Group Travel Check · Medium journey, 2 encounters before the checks)",
+    ];
     judged[4] = "d(Havard): Leader | d20+[[Persuasion]]=18 vs DC 15 ->";
     const results: Record<string, string> = {
       [judged[1]]: "Success",
@@ -238,14 +242,9 @@ describe("the Group Travel Check (Uncharted Journeys)", () => {
       [judged[3]]: "Failure",
       [judged[4]]: "Success",
     };
-    expect(
-      withGroupTravel(judged.join("\n"), (l) => results[l])
-        .split("\n")
-        .slice(5)
-    ).toEqual([
-      "=> {{outcome?}} [JE=2]",
-      "(rule: Group Travel Check · Medium journey · 3 of 4 succeeded, more than half the party succeeded: 2 encounters)",
-    ]);
+    const out = withGroupTravel(judged.join("\n"), (l) => results[l]).split("\n");
+    expect(out[4]).toBe("d(Havard): Leader | d20+[[Persuasion]]=18 vs DC 15 -> Success");
+    expect(out.slice(5)).toEqual(["=> {{outcome?}} [JE=2]"]);
   });
 
   it("leaves other cards' text alone", () => {

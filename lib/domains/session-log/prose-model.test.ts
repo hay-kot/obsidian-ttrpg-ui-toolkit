@@ -903,41 +903,91 @@ describe("mergeSidebarItems", () => {
     expect(items[0].rows.flatMap((r) => r.pills).map((p) => p.value)).toEqual(["+Doon (1)", "+Gilta (2)"]);
   });
 
-  it("merges Group Travel Check and Preparations rule lines into the preceding Travel block", () => {
+  it("absorbs legacy Group Travel Check and Preparations rule lines into pill qualifiers with no RULE rows", () => {
     const body = [
       "@(Party) Travels to Wisdom's Path — 70 miles, hills, normal pace",
+      "d(Jacqui): Leader | d20+[[Performance]]=11 vs DC 18 -> Failure",
       "d(Talon): Outrider | d20+[[Survival]]=19 vs DC 18 -> Success",
-      "=> We set out along the ridge. [Time: +23h]",
+      "d(Lilith): Quartermaster | d20+[[Athletics]]=24 vs DC 18 -> Success",
+      "d(Kowyn): Sentry | d20+[[Perception]]=11 vs DC 18 -> Failure",
+      "=> We set out along the ridge. [Time: +23h] [JD=13] [JE=2]",
       "(rule: Preparations · Chart Course −5 · Journey Difficulty 18 → 13)",
       "(rule: Group Travel Check · Short journey · 2 of 4 succeeded, half or more of the party failed: 1 +1 = 2 encounters)",
     ].join("\n");
-    const items = buildSidebarItems(groupIntoProse(parseLonelog(body)));
+    const entries = parseLonelog(body);
+    const decls = {
+      JD: { key: "JD", name: "Journey Difficulty", default: 0, min: 0, max: 40 },
+      JE: { key: "JE", name: "Encounters left", default: 0, min: 0, max: 6 },
+    };
+    const items = buildSidebarItems(groupIntoProse(entries), resolveDialOps(entries, decls));
     expect(items).toHaveLength(1);
     expect(items[0].kind).toBe("action");
-    const ruleRows = items[0].rows.filter((r) => r.rule);
-    expect(ruleRows.map((r) => r.content)).toEqual([
-      "Preparations · Chart Course −5 · Journey Difficulty 18 → 13",
-      "Group Travel Check · Short journey · 2 of 4 succeeded, half or more of the party failed: 1 +1 = 2 encounters",
-    ]);
+    expect(items[0].rows.some((r) => r.rule)).toBe(false);
+    const pills = items[0].rows.flatMap((r) => r.pills);
+    expect(pills.find((p) => p.dialKey === "JD")).toMatchObject({ value: "18 → 13", detail: "Chart Course −5" });
+    expect(pills.find((p) => p.dialKey === "JE")).toMatchObject({ value: "2", detail: "2/4 passed · 1 +1" });
   });
 
-  it("merges an Encounter rule summary into the preceding Encounter block", () => {
+  it("derives Group Travel Check pill breakdown natively even when no (rule:) line is written", () => {
     const body = [
+      "@(Party) Travels to Wisdom's Path — 70 miles, hills, normal pace",
+      "d(Jacqui): Leader | d20+[[Performance]]=11 vs DC 18 -> Failure",
+      "d(Talon): Outrider | d20+[[Survival]]=19 vs DC 18 -> Success",
+      "d(Lilith): Quartermaster | d20+[[Athletics]]=24 vs DC 18 -> Success",
+      "d(Kowyn): Sentry | d20+[[Perception]]=11 vs DC 18 -> Failure",
+      "=> We set out along the ridge. [Time: +23h] [JD=18] [JE=2]",
+    ].join("\n");
+    const entries = parseLonelog(body);
+    const decls = {
+      JD: { key: "JD", name: "Journey Difficulty", default: 0, min: 0, max: 40 },
+      JE: { key: "JE", name: "Encounters left", default: 0, min: 0, max: 6 },
+    };
+    const items = buildSidebarItems(groupIntoProse(entries), resolveDialOps(entries, decls));
+    expect(items).toHaveLength(1);
+    const je = items[0].rows.flatMap((r) => r.pills).find((p) => p.dialKey === "JE");
+    expect(je).toMatchObject({ value: "2", detail: "2/4 passed · 1 +1" });
+  });
+
+  it("renders an Encounter lead check's outcome as a semantic verdict row (with or without a legacy rule line)", () => {
+    const legacy = [
       "@(Party) Encounter · Deadly Fight: the Sentry's check",
       "d(Kowyn): Sentry check | d20+[[Perception]]=11 vs DC 18 -> Failure",
       "(rule: Encounter · Deadly Fight · lead · failure: ambushed: combat begins at once and the party is surprised)",
     ].join("\n");
+    const modern = [
+      "@(Party) Encounter · Deadly Fight: the Sentry's check",
+      "d(Kowyn): Sentry check | d20+[[Perception]]=11 vs DC 18 -> Failure",
+    ].join("\n");
+    for (const body of [legacy, modern]) {
+      const items = buildSidebarItems(groupIntoProse(parseLonelog(body)));
+      expect(items).toHaveLength(1);
+      expect(items[0].kind).toBe("action");
+      expect(items[0].rows.some((r) => r.rule)).toBe(false);
+      expect(items[0].rows[items[0].rows.length - 1]).toMatchObject({
+        verdict: "bad",
+        content: "Ambushed: combat begins at once and the party is surprised",
+      });
+    }
+  });
+
+  it("renders an Encounter group check's tally, stand-in, and tier verdict cleanly", () => {
+    const body = [
+      "@(Party) Encounter · Danger Afoot: the group check (the Sentry, Jacqui, may stand in)",
+      "d(Lilith): Insight | d20+[[Insight]]=10 vs DC 15 -> Failure (Sentry stands in)",
+      "d(Talon): Perception | d20+[[Perception]]=9 vs DC 15 -> Failure",
+      "d(Kowyn): Stealth | d20+[[Stealth]]=16 vs DC 15 -> Success",
+      "d(Jacqui): Perception | d20+[[Perception]]=18 vs DC 15 -> Success",
+      "=> We spotted the ambush.",
+    ].join("\n");
     const items = buildSidebarItems(groupIntoProse(parseLonelog(body)));
     expect(items).toHaveLength(1);
-    expect(items[0].kind).toBe("action");
     expect(items[0].rows[items[0].rows.length - 1]).toMatchObject({
-      label: "Rule",
-      rule: true,
-      content: "Encounter · Deadly Fight · lead · failure: ambushed: combat begins at once and the party is surprised",
+      verdict: "good",
+      content: "3/4 succeeded · Sentry stood in for Lilith · The threat is spotted: neither side is surprised",
     });
   });
 
-  it("merges a Journey's End rule summary into the preceding arrival block while leaving unrelated rules standalone", () => {
+  it("absorbs a Journey's End rule summary into a verdict row while leaving unrelated manual rules standalone", () => {
     const body = [
       "@(Party) Arrives at the journey's end",
       "=> Safe at the gate.",
@@ -946,8 +996,45 @@ describe("mergeSidebarItems", () => {
     ].join("\n");
     const items = buildSidebarItems(groupIntoProse(parseLonelog(body)));
     expect(items).toHaveLength(2);
-    expect(items[0].rows.some((r) => r.rule && r.content.startsWith("Journey's End"))).toBe(true);
+    expect(items[0].rows.some((r) => r.rule)).toBe(false);
+    expect(items[0].rows.some((r) => r.verdict === "neutral" && r.content === "4 of 4 succeeded")).toBe(true);
     expect(items[1].kind).toBe("rule");
+  });
+
+  it("folds legacy and modern Short rest on the road into the Short rest card and parses (effect:) badges", () => {
+    const legacy = [
+      "@(Party) Short rest",
+      "=> Patched up by the road. [Time: +1h] [JE+1]",
+      "(rule: Short rest on the road · once a journey: one more encounter)",
+    ].join("\n");
+    const entries = parseLonelog(legacy);
+    const decls = { JE: { key: "JE", name: "Encounters left", default: 1, min: 0, max: 6 } };
+    const items = buildSidebarItems(groupIntoProse(entries), resolveDialOps(entries, decls));
+    expect(items).toHaveLength(1);
+    expect(items[0].rows.some((r) => r.rule)).toBe(false);
+    expect(items[0].rows.flatMap((r) => r.pills).find((p) => p.dialKey === "JE")).toMatchObject({
+      detail: "road rest",
+    });
+
+    const withEffect = [
+      "@(Lilith) Sharpens the glaive",
+      "=> Worked every nick out.",
+      "(effect: Lilith · Maintenance Rituals · glaive crits on 19-20 · until the next combat)",
+      "(effect-end: Maintenance Rituals)",
+    ].join("\n");
+    const effItems = buildSidebarItems(groupIntoProse(parseLonelog(withEffect)));
+    expect(effItems).toHaveLength(1);
+    const effects = effItems[0].rows.filter((r) => r.effect).map((r) => r.effect);
+    expect(effects).toEqual([
+      {
+        active: true,
+        who: "Lilith",
+        name: "Maintenance Rituals",
+        detail: "glaive crits on 19-20",
+        until: "until the next combat",
+      },
+      { active: false, name: "Maintenance Rituals" },
+    ]);
   });
 
   it("renders a Keyed Scene world event with resolved CF pill, clean content, scene row, and absorbed bookkeeping", () => {

@@ -9,6 +9,7 @@
 import * as React from "react";
 import { useEffect, useMemo, useState } from "react";
 import type { SessionFeatureCard } from "../../domains/session-log/card-types";
+import { resolveDialOps } from "../../domains/lonelog/dial-ops";
 import { parseLonelog } from "../../domains/lonelog/parser";
 import { groupIntoProse } from "../../domains/session-log/prose-grouper";
 import {
@@ -489,17 +490,14 @@ export function PartyPopover({
   const compose = (): { text: string; summary?: string; notes?: string[] } | undefined => {
     switch (kind) {
       case "short-rest": {
+        // On a journey the rest costs time on the road: the GM rolls one more encounter.
+        const roadRest = onTheRoad && !!journey?.inProgress;
         const text = shortRest(
           chosen.map((m) => ({ member: m, dice: dice[m.name] ?? {} })),
-          num(hours, 1)
+          num(hours, 1),
+          roadRest
         );
-        // On a journey the rest costs time on the road: the GM rolls one more encounter.
-        return onTheRoad && journey?.inProgress
-          ? {
-              text: `${text.replace(/^(=>.*)$/m, `$1 [${ENCOUNTERS_LEFT}+1]`)}\n(rule: Short rest on the road · once a journey: one more encounter)`,
-              notes: ["On the road: a short rest adds one encounter, once a journey."],
-            }
-          : { text };
+        return roadRest ? { text, notes: ["On the road: a short rest adds one encounter, once a journey."] } : { text };
       }
       case "long-rest": {
         const { text, skipped } = longRest(chosen, { fed, interrupted, hours: num(hours, 8) });
@@ -721,22 +719,33 @@ export function PartyPopover({
     keyedScene.enabled
       ? appendKeyedScene(text, { ...keyedScene, trigger: keyedScene.trigger?.trim() || defaultTrigger })
       : text;
+  const previewDials = useMemo(
+    () => ({
+      [ENCOUNTERS_LEFT]: { key: ENCOUNTERS_LEFT, name: "Encounters left", default: 0, min: 0, max: 6 },
+      JD: { key: "JD", name: "Journey Difficulty", default: 0, min: 0, max: 40 },
+    }),
+    []
+  );
+  const memberLevels = useMemo(
+    () =>
+      Object.fromEntries(
+        members.map((m) => [m.name, m.hitDice.reduce((s, d) => s + d.max, 0)] as const).filter(([, lvl]) => lvl > 0)
+      ),
+    [members]
+  );
   const readLog = (t: string): SidebarItem[] => {
-    const built = buildSidebarItems(groupIntoProse(parseLonelog(t)));
+    const entries = parseLonelog(t);
+    const built = buildSidebarItems(groupIntoProse(entries), resolveDialOps(entries, previewDials));
     return withCheckResults(modifierOf ? withActorRefs(built, modifierOf) : built);
   };
-  const rolls = usePreviewRolls(readLog);
+  const rolls = usePreviewRolls(readLog, undefined, { levels: memberLevels });
   const baseResolved = out
     ? resolveWithContext(out.text, { actor: "Party", name: card.name, entities: [] }, { outcome: said })
     : "";
   const resolved = baseResolved ? withKeyedScene(baseResolved) : "";
   const written = (more?: Record<string, string>) => (out ? rolls.withRolls(resolved, more) : undefined);
   const rolled = written();
-  // (The encounters left are set by the outcome's `[JE=n]`, a resource the vault declares; the preview here
-  // doesn't read the GM Screen's declarations, so it leaves the tag out: the note under it says the count.)
-  const previewItems = rolled
-    ? readLog(rolled.text.replace(new RegExp(` ?\\[${ENCOUNTERS_LEFT}=\\d+\\]`, "g"), ""))
-    : [];
+  const previewItems = rolled ? rolled.items : [];
   const unrolled = out ? rolls.unrolled(resolved) : 0;
   const asksOutcome = !!out && /\{\{outcome\?\}\}/.test(out.text);
 

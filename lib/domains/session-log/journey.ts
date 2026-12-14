@@ -1,9 +1,10 @@
 /**
  * A journey by Uncharted Journeys, as the party's cards play it: the Preparations made before setting out,
- * each Encounter's checks, and the Journey's End. The cards write Lonelog lines with a note under them saying
- * what is still to be rolled; once the dice are judged, the transforms here work the rules out on the text
- * (the Journey Difficulty a Preparation moves, an Encounter's tier and its effects as tags, the arrival).
- * `journeyState` reads a log back: who holds each role, the Journey Difficulty, the encounters left.
+ * each Encounter's checks, and the Journey's End. Once the dice are judged, the transforms here work the
+ * rules out directly on the log lines (the Journey Difficulty a Preparation moves, an Encounter's tier and
+ * its effects as tags and `(effect: …)` lines, the arrival roll's tier) — with no redundant `(rule: …)`
+ * boilerplate. `journeyState` reads a log back: who holds each role, the Journey Difficulty, the encounters
+ * left, and any lead check awaiting its group check.
  */
 
 export type JourneyRole = "Leader" | "Outrider" | "Quartermaster" | "Sentry";
@@ -60,6 +61,12 @@ export function lineResult(line: string, resultOf: (line: string) => string | un
 }
 
 const isCheck = (line: string) => /^d\([^)]+\):/.test(line.trim());
+const hasWrittenResult = (line: string) => /(?:->|→)\s*\S/.test(line.trim());
+const withWrittenResult = (line: string, ok: boolean, note?: string): string => {
+  if (hasWrittenResult(line)) return line;
+  const res = `${ok ? "Success" : "Failure"}${note ? ` (${note})` : ""}`;
+  return /\s*(?:->|→)\s*$/.test(line) ? line.replace(/\s*(?:->|→)\s*$/, ` -> ${res}`) : `${line.trimEnd()} -> ${res}`;
+};
 const whoOf = (line: string) =>
   line
     .trim()
@@ -73,6 +80,36 @@ const labelOf = (line: string) =>
 /** A line's DC put to `dc`, and any result written after its arrow taken back, so it is judged again. */
 const withDc = (line: string, dc: number) => line.replace(/\bvs\s+DC\s+\d+/, `vs DC ${dc}`).replace(/(->|→).*$/, "->");
 
+/** End index (exclusive) of a `@(Party) ...` journey block starting at `start`. */
+export function journeyBlockEnd(lines: string[], start: number): number {
+  let end = start + 1;
+  while (end < lines.length) {
+    const t = lines[end].trim();
+    if (
+      !t ||
+      /^@/.test(t) ||
+      /^[!?]/.test(t) ||
+      /^=>\s*S\d+\b/i.test(t) ||
+      /^\[(?:COMBAT|\/COMBAT|TRAVEL|\/TRAVEL|Init:)/i.test(t) ||
+      /^(?:T\d+|R\()/.test(t) ||
+      /^(?:gen|tbl|o):/i.test(t)
+    ) {
+      break;
+    }
+    end++;
+  }
+  return end;
+}
+
+/** Append missing bracket tags onto an outcome line without duplicating tags already present. */
+function appendTags(line: string, tags: string[]): string {
+  const missing = tags.filter((tag) => !line.includes(tag));
+  return missing.length ? `${line.trimEnd()} ${missing.join(" ")}` : line;
+}
+
+/** Whether a line is a pending legacy `(rule: ... before ...)` sentinel. */
+export const LEGACY_PENDING_RULE = /^\(rule: .* before (the checks|the check|them|the saves)\)\s*$/;
+
 /** The four tiers a group check comes to (all, more than half, half or fewer, none). */
 export type Tier = "all" | "most" | "few" | "none";
 export function tierOf(succeeded: number, checks: number): Tier {
@@ -80,8 +117,6 @@ export function tierOf(succeeded: number, checks: number): Tier {
   if (succeeded === 0) return "none";
   return succeeded > checks / 2 ? "most" : "few";
 }
-
-const signed = (n: number) => (n < 0 ? `−${-n}` : `+${n}`);
 
 // ─── Preparations ─────────────────────────────────────────────────────────────
 
@@ -173,66 +208,98 @@ const PREP_NOTE = /^\(rule: Preparations · Journey Difficulty (\d+) before them
 
 /**
  * A stage's Preparations worked out once all are judged: the Journey Difficulty they leave (never below 10),
- * every role's check put to it (and judged again), the outcome's `[JD=n]` too, and the note saying how.
+ * every role's check put to it (and judged again), the outcome's `[JD=n]` too, and any ongoing benefits
+ * emitted as tracked `(effect: …)` lines. Handles both new no-`(rule:)` logs and legacy pending notes.
  */
 export function withPreparations(text: string, resultOf: (line: string) => string | undefined): string {
   const lines = text.split("\n");
-  for (let i = 0; i < lines.length; i++) {
-    const m = lines[i].trim().match(PREP_NOTE);
-    if (!m) continue;
-    const base = Number(m[1]);
-    let start = i;
-    while (start > 0 && !/^@\(Party\) Travels to\b/.test(lines[start].trim())) start--;
-    const parts: string[] = [];
-    const gains: string[] = [];
+  for (let start = 0; start < lines.length; start++) {
+    if (!/^@\(Party\) Travels to\b/.test(lines[start].trim())) continue;
+    const end = journeyBlockEnd(lines, start);
+    const prepIdxs: number[] = [];
+    let legacyIdx = -1;
+    let legacyBase: number | undefined;
+    let outcomeIdx = -1;
+    for (let j = start + 1; j < end; j++) {
+      const t = lines[j].trim();
+      if (isCheck(t) && isPrepLine(t)) prepIdxs.push(j);
+      if (outcomeIdx < 0 && /^=>/.test(t)) outcomeIdx = j;
+      const pm = t.match(PREP_NOTE);
+      if (pm) {
+        legacyIdx = j;
+        legacyBase = Number(pm[1]);
+      }
+    }
+    if (prepIdxs.length === 0) continue;
+    // Already settled when no legacy sentinel exists and every Prepare check has its written result.
+    if (legacyIdx < 0 && prepIdxs.every((k) => hasWrittenResult(lines[k]))) continue;
+
+    const results: Array<{ idx: number; prep: Preparation; r: LineResult }> = [];
     let delta = 0;
     let pending = false;
-    for (const line of lines.slice(start + 1, i)) {
-      if (!isCheck(line) || !isPrepLine(line)) continue;
-      const prep = preparationOf(labelOf(line).replace(/^Prepare · /, ""));
-      const r = lineResult(line, resultOf);
+    for (const k of prepIdxs) {
+      const prep = preparationOf(labelOf(lines[k]).replace(/^Prepare · /, ""));
       if (!prep) continue;
+      const r = lineResult(lines[k], resultOf);
       if (!r) {
         pending = true;
         break;
       }
-      const d = r.ok ? (prep.success ?? 0) + ((r.margin ?? 0) >= 5 ? (prep.by5 ?? 0) : 0) : (prep.failure ?? 0);
-      delta += d;
-      if (d) parts.push(`${prep.name} ${signed(d)}`);
-      if (r.ok && prep.benefit) gains.push(`${prep.name}: ${prep.benefit}`);
-      if (!r.ok && !d) parts.push(`${whoOf(line)} failed ${prep.name}`);
+      delta += r.ok ? (prep.success ?? 0) + ((r.margin ?? 0) >= 5 ? (prep.by5 ?? 0) : 0) : (prep.failure ?? 0);
+      results.push({ idx: k, prep, r });
     }
     if (pending) continue;
+
+    const jdMatch = outcomeIdx >= 0 ? lines[outcomeIdx].match(/\[JD=(\d+)\]/) : null;
+    const roleDcMatch = lines
+      .slice(start + 1, end)
+      .find((l) => isCheck(l) && !isPrepLine(l))
+      ?.match(/\bvs\s+DC\s+(\d+)/i);
+    const base = legacyBase ?? (jdMatch ? Number(jdMatch[1]) : roleDcMatch ? Number(roleDcMatch[1]) : undefined);
+    if (base == null) continue;
+
     const dc = Math.max(MIN_DIFFICULTY, base + delta);
-    for (let j = start + 1; j < lines.length; j++) {
-      const t = lines[j].trim();
-      if (j > i && (/^@/.test(t) || /^\(rule: (?!Group Travel Check)/.test(t))) break;
+    for (const { idx, r } of results) lines[idx] = withWrittenResult(lines[idx], r.ok);
+    for (let j = start + 1; j < end; j++) {
       if (isCheck(lines[j]) && !isPrepLine(lines[j])) lines[j] = withDc(lines[j], dc);
       if (/\[JD=\d+\]/.test(lines[j])) lines[j] = lines[j].replace(/\[JD=\d+\]/, `[JD=${dc}]`);
     }
-    const how = parts.length ? `${parts.join(", ")} · ` : "";
-    const floor = base + delta < MIN_DIFFICULTY ? " (no lower than 10)" : "";
-    const gained = gains.length ? ` · ${gains.join("; ")}` : "";
-    lines[i] = lines[i].replace(
-      PREP_NOTE,
-      `(rule: Preparations · ${how}Journey Difficulty ${base} → ${dc}${floor}${gained})`
-    );
+
+    const existingBlock = lines.slice(start + 1, end).join("\n");
+    const newEffects = results
+      .filter(({ prep, r }) => r.ok && prep.benefit)
+      .map(({ prep }) => `(effect: Party · ${prep.name} · ${prep.benefit} · until journey's end)`)
+      .filter((eff) => !existingBlock.includes(eff));
+
+    if (legacyIdx >= 0) {
+      lines.splice(legacyIdx, 1, ...newEffects);
+      if (outcomeIdx > legacyIdx) outcomeIdx += newEffects.length - 1;
+    } else if (newEffects.length > 0) {
+      const insertAt = outcomeIdx >= 0 ? outcomeIdx + 1 : end;
+      lines.splice(insertAt, 0, ...newEffects);
+    }
   }
   return lines.join("\n");
 }
 
 /** Whether a stage's Preparations still wait on their dice (its role checks wait with them). */
-export const preparationsPending = (stage: string) => stage.split("\n").some((l) => PREP_NOTE.test(l.trim()));
+export const preparationsPending = (stage: string) =>
+  stage.split("\n").some((l) => {
+    const t = l.trim();
+    return PREP_NOTE.test(t) || (isCheck(t) && isPrepLine(t) && !hasWrittenResult(t));
+  });
 
 // ─── Encounters ───────────────────────────────────────────────────────────────
 
-/** What a tier does: in words, and as tags on each member (`Exhaustion+1`), and encounters added. */
+/** What a tier does: in words, as tags on each member (`Exhaustion+1`), encounters added, or a carry-over effect. */
 export interface TierEffect {
   text: string;
   each?: string[];
   encounters?: number;
   /** For the members who failed only (Danger Afoot's surprise). */
   failed?: string;
+  /** Ongoing bonus/penalty tracked via `(effect: …)` so `openEffects` and `rpg gm brief` see it. */
+  effect?: { text: string; until: string };
 }
 
 /** A role's check that sets up the group's: the DC ±2, advantage or disadvantage, or an ambush. */
@@ -274,7 +341,10 @@ export const ENCOUNTER_TYPES: EncounterType[] = [
         all: {
           text: "a good impression: the GM rolls 1d6 for the next encounter (1–3 Natural Wonders, 4 Old Memories, 5 A Place to Rest, 6 Hidden Reserves)",
         },
-        most: { text: "each makes their next ability check with advantage" },
+        most: {
+          text: "each makes their next ability check with advantage",
+          effect: { text: "advantage on next ability check", until: "until used" },
+        },
         few: { text: "the travellers share little; no effect" },
         none: { text: "misled onto the wrong path: one more encounter", encounters: 1 },
       },
@@ -342,11 +412,15 @@ export const ENCOUNTER_TYPES: EncounterType[] = [
       replacer: "Leader",
       tiers: {
         all: { text: "burdens lifted: each gains Luck", each: ["Luck+1"] },
-        most: { text: "invigorated: each has advantage on their next check or save" },
+        most: {
+          text: "invigorated: each has advantage on their next check or save",
+          effect: { text: "advantage on next check or save", until: "until used" },
+        },
         few: { text: "just another sight; no effect" },
         none: {
           text: "small before nature: each loses Luck and has disadvantage on their next check or save",
           each: ["Luck-1"],
+          effect: { text: "disadvantage on next check or save", until: "until used" },
         },
       },
     },
@@ -399,12 +473,19 @@ export const ENCOUNTER_TYPES: EncounterType[] = [
       checks: ["History", "Religion", "Arcana"],
       replacer: "Leader",
       tiers: {
-        all: { text: "inspired: each adds 1d4 to checks, saves and attacks in the next encounter" },
+        all: {
+          text: "inspired: each adds 1d4 to checks, saves and attacks in the next encounter",
+          effect: { text: "+1d4 to checks, saves and attacks", until: "next encounter" },
+        },
         most: { text: "the place goes on the maps; no effect" },
-        few: { text: "a lingering malaise: each has disadvantage on their next check" },
+        few: {
+          text: "a lingering malaise: each has disadvantage on their next check",
+          effect: { text: "disadvantage on next check", until: "until used" },
+        },
         none: {
           text: "dejected: each loses Luck and subtracts 1d4 from checks, saves and attacks in the next encounter",
           each: ["Luck-1"],
+          effect: { text: "−1d4 to checks, saves and attacks", until: "next encounter" },
         },
       },
     },
@@ -456,8 +537,13 @@ export const encounterOf = (name: string) =>
   ENCOUNTER_TYPES.find((e) => e.name.toLowerCase() === name.trim().toLowerCase());
 
 /** A type's group check for a variant (Monster Hunt's Track or Avoid). */
-export const groupOf = (type: EncounterType, variant?: string): GroupCheck =>
-  (variant && type.variants?.[variant]) || type.group;
+export const groupOf = (type: EncounterType, variant?: string): GroupCheck => {
+  if (variant && type.variants) {
+    const key = Object.keys(type.variants).find((k) => k.toLowerCase() === variant.trim().toLowerCase());
+    if (key) return type.variants[key];
+  }
+  return type.group;
+};
 
 /** How a lead check went: by 5 or more, a success, a failure. */
 export type LeadResult = "by5" | "success" | "failure";
@@ -482,6 +568,10 @@ export function leadEffect(
 
 const LEAD_NOTE = /^\(rule: Encounter · (.+?) · lead · before the check\)\s*$/;
 const GROUP_NOTE = /^\(rule: Encounter · (.+?) · group(?: · (\w+))? · before the checks\)\s*$/;
+export const ENCOUNTER_LEAD_HEAD =
+  /^@\(Party\) Encounter · (.+?):\s*the\s+(Leader|Outrider|Quartermaster|Sentry)'s\s+check\s*$/i;
+export const ENCOUNTER_GROUP_HEAD =
+  /^@\(Party\) Encounter · (.+?)(?:\s+\((\w+)\s+it\))?:\s*the\s+group\s+check(?:\s+\(the\s+\w+,\s*(.+?),\s*may\s+stand\s+in\))?\s*$/i;
 
 /** The lines of an encounter's lead check: the role's check, at the journey's DC. */
 export function encounterLeadText(opts: { type: EncounterType; who: string; check: CheckName; dc: number }): string {
@@ -490,7 +580,6 @@ export function encounterLeadText(opts: { type: EncounterType; who: string; chec
     `@(Party) Encounter · ${opts.type.name}: the ${lead.role}'s check`,
     checkLine(opts.who, `${lead.role} check`, opts.check, opts.dc),
     "=> {{outcome?}}",
-    `(rule: Encounter · ${opts.type.name} · lead · before the check)`,
   ].join("\n");
 }
 
@@ -511,21 +600,13 @@ export function encounterGroupText(opts: {
     `@(Party) Encounter · ${opts.type.name}${variant ? ` (${variant.toLowerCase()} it)` : ""}: the group check${standIn}`,
     ...opts.picks.map((p) => checkLine(p.who, p.check, p.check, opts.dc, opts.dice ?? "d20")),
     "=> {{outcome?}}",
-    `(rule: Encounter · ${opts.type.name} · group${variant ? ` · ${variant}` : ""} · before the checks)`,
   ].join("\n");
 }
 
-/** The lines of an encounter (or the entry block) from its `@(Party) Encounter` line to its note. */
-function entryBefore(lines: string[], i: number, head: RegExp): number {
-  let start = i;
-  while (start > 0 && !head.test(lines[start].trim())) start--;
-  return start;
-}
-
 /**
- * An encounter's lead check worked out once judged: the note says how it went and what that does to the
- * group check. A group check worked out once all are judged: the role's replacement used where it helps,
- * the tier, its effects as tags on the outcome, and encounters added.
+ * An encounter's lead or group check worked out once judged: fills each check's result (`-> Success|Failure`,
+ * annotating a role stand-in when used), appends tier tags (`[who/Exhaustion+1]`, `[JE+1]`, …) to the
+ * outcome line, emits any carry-over `(effect: …)` line, and cleans up any legacy pending `(rule: …)` line.
  */
 export function withEncounter(
   text: string,
@@ -533,83 +614,114 @@ export function withEncounter(
   roles: Partial<Record<JourneyRole, string>> = {}
 ): string {
   const lines = text.split("\n");
-  for (let i = 0; i < lines.length; i++) {
-    const t = lines[i].trim();
-    const lead = t.match(LEAD_NOTE);
-    if (lead) {
-      const type = encounterOf(lead[1]);
-      const start = entryBefore(lines, i, /^@\(Party\) Encounter · /);
-      const line = lines.slice(start + 1, i).find(isCheck);
-      const r = line ? lineResult(line, resultOf) : undefined;
-      if (!type?.lead || !r) continue;
-      const result: LeadResult = r.ok ? ((r.margin ?? 0) >= 5 ? "by5" : "success") : "failure";
-      const effect = leadEffect(type.lead, result);
-      const said = result === "by5" ? "success by 5 or more" : result;
-      lines[i] = `(rule: Encounter · ${type.name} · lead · ${said}: ${effect.text})`;
+  for (let start = 0; start < lines.length; start++) {
+    const head = lines[start].trim();
+
+    const leadHead = head.match(ENCOUNTER_LEAD_HEAD);
+    if (leadHead) {
+      const type = encounterOf(leadHead[1]);
+      if (!type?.lead) continue;
+      const end = journeyBlockEnd(lines, start);
+      let checkIdx = -1;
+      let legacyIdx = -1;
+      for (let j = start + 1; j < end; j++) {
+        const t = lines[j].trim();
+        if (checkIdx < 0 && isCheck(t)) checkIdx = j;
+        if (LEAD_NOTE.test(t)) legacyIdx = j;
+      }
+      if (checkIdx < 0) continue;
+      if (legacyIdx < 0 && hasWrittenResult(lines[checkIdx])) continue;
+      const r = lineResult(lines[checkIdx], resultOf);
+      if (!r) continue;
+      lines[checkIdx] = withWrittenResult(lines[checkIdx], r.ok);
+      if (legacyIdx >= 0) lines.splice(legacyIdx, 1);
       continue;
     }
-    const group = t.match(GROUP_NOTE);
-    if (!group) continue;
-    const type = encounterOf(group[1]);
+
+    const groupHead = head.match(ENCOUNTER_GROUP_HEAD);
+    if (!groupHead) continue;
+    const type = encounterOf(groupHead[1]);
     if (!type) continue;
-    const check = groupOf(type, group[2]);
-    const start = entryBefore(lines, i, /^@\(Party\) Encounter · /);
-    const results: Array<{ who: string; ok: boolean; total?: number }> = [];
+    const end = journeyBlockEnd(lines, start);
+    const checkIdxs: number[] = [];
+    let legacyIdx = -1;
+    let legacyVariant: string | undefined;
+    let outcomeIdx = -1;
+    for (let j = start + 1; j < end; j++) {
+      const t = lines[j].trim();
+      if (isCheck(t)) checkIdxs.push(j);
+      if (outcomeIdx < 0 && /^=>/.test(t)) outcomeIdx = j;
+      const gm = t.match(GROUP_NOTE);
+      if (gm) {
+        legacyIdx = j;
+        legacyVariant = gm[2];
+      }
+    }
+    if (checkIdxs.length === 0) continue;
+    if (legacyIdx < 0 && checkIdxs.every((k) => hasWrittenResult(lines[k]))) continue;
+
+    const variant = groupHead[2] ?? legacyVariant;
+    const check = groupOf(type, variant);
+    const results: Array<{ idx: number; who: string; ok: boolean }> = [];
     let pending = false;
-    for (const line of lines.slice(start + 1, i)) {
-      if (!isCheck(line)) continue;
-      const r = lineResult(line, resultOf);
+    for (const k of checkIdxs) {
+      const r = lineResult(lines[k], resultOf);
       if (!r) {
         pending = true;
         break;
       }
-      results.push({ who: whoOf(line), ok: r.ok });
+      results.push({ idx: k, who: whoOf(lines[k]), ok: r.ok });
     }
     if (pending || results.length === 0) continue;
-    const said: string[] = [];
+
     const tags: string[] = [];
     let encounters = 0;
+    let standingEffect: string | undefined;
+    let replacedIdx = -1;
+
     if (check.individual) {
       const failed = results.filter((r) => !r.ok).map((r) => r.who);
       for (const who of failed) for (const tag of check.individual.failure.each ?? []) tags.push(`[${who}/${tag}]`);
-      said.push(
-        failed.length
-          ? `${failed.join(", ")} ${failed.length === 1 ? check.individual.failure.text : check.individual.failure.text.replace(/^gains/, "each gain")}`
-          : "everyone endures it"
-      );
     } else {
       let succeeded = results.filter((r) => r.ok).length;
       // The role may put their own result in place of another's, once: used when it lifts the tier.
-      const named = lines[start].match(/\(the \w+, (.+?), may stand in\)\s*$/)?.[1];
+      const named = groupHead[3]?.trim();
       const holder = named ?? (check.replacer ? roles[check.replacer] : undefined);
       const theirs = holder ? results.find((r) => r.who === holder) : undefined;
       const failedOther = results.find((r) => !r.ok && r.who !== holder);
       if (theirs?.ok && failedOther && tierOf(succeeded + 1, results.length) !== tierOf(succeeded, results.length)) {
         succeeded++;
-        said.push(`the ${check.replacer}'s result stands for ${failedOther.who}'s`);
+        replacedIdx = failedOther.idx;
         failedOther.ok = true;
       }
       const tier = tierOf(succeeded, results.length);
       const effect = check.tiers[tier] ?? (tier === "all" ? check.tiers.most : check.tiers.few);
-      said.unshift(`${succeeded} of ${results.length} succeeded`);
-      said.push(effect.text);
-      if (effect.failed) {
-        const failed = results.filter((r) => !r.ok).map((r) => r.who);
-        if (failed.length) said.push(`${failed.join(", ")} ${failed.length === 1 ? "is" : "are"} ${effect.failed}`);
-      }
       for (const r of results) for (const tag of effect.each ?? []) tags.push(`[${r.who}/${tag}]`);
       encounters += effect.encounters ?? 0;
+      if (effect.effect) {
+        standingEffect = `(effect: Party · ${type.name} · ${effect.effect.text} · ${effect.effect.until})`;
+      }
+    }
+
+    for (const r of results) {
+      if (r.idx === replacedIdx && check.replacer) {
+        lines[r.idx] = withWrittenResult(lines[r.idx], false, `${check.replacer} stands in`);
+      } else {
+        lines[r.idx] = withWrittenResult(lines[r.idx], r.ok);
+      }
     }
     if (encounters) tags.push(`[${ENCOUNTERS_LEFT}+${encounters}]`);
-    lines[i] =
-      `(rule: Encounter · ${type.name}${group[2] ? ` · ${group[2]}` : ""} · ${said.filter(Boolean).join(" · ")})`;
-    if (tags.length) {
-      for (let j = i - 1; j > start; j--) {
-        if (/^=>/.test(lines[j].trim())) {
-          lines[j] = `${lines[j].trimEnd()} ${tags.join(" ")}`;
-          break;
-        }
-      }
+    if (tags.length && outcomeIdx >= 0) {
+      lines[outcomeIdx] = appendTags(lines[outcomeIdx], tags);
+    }
+
+    const existingBlock = lines.slice(start + 1, end).join("\n");
+    const newEffects = standingEffect && !existingBlock.includes(standingEffect) ? [standingEffect] : [];
+    if (legacyIdx >= 0) {
+      lines.splice(legacyIdx, 1, ...newEffects);
+    } else if (newEffects.length > 0) {
+      const insertAt = outcomeIdx >= 0 ? outcomeIdx + 1 : end;
+      lines.splice(insertAt, 0, ...newEffects);
     }
   }
   return lines.join("\n");
@@ -653,7 +765,6 @@ export function arriveText(opts: {
     return [
       "@(Party) The journey fails catastrophically",
       `=> {{outcome?}} ${opts.members.map((m) => `[${m}/${exhaustion(1)}]`).join(" ")} [${ENCOUNTERS_LEFT}=0]`,
-      "(rule: Journey's End · catastrophic failure: the party is broken; each gains a level of exhaustion)",
     ].join("\n");
   }
   const dice = Math.max(1, opts.sentryWis ?? 1);
@@ -662,71 +773,82 @@ export function arriveText(opts: {
     ...opts.members.map((m) => checkLine(m, "CON save", "CON save", opts.dc, "d20", opts.quartermaster)),
     ...(opts.sentry ? [`d(${opts.sentry}): Arrival | ${dice === 1 ? "d12" : `${dice}d12kh1`}=`] : []),
     `=> {{outcome?}} [${ENCOUNTERS_LEFT}=0]`,
-    `(rule: Journey's End · ${opts.outcome === "arrive" ? "arrive" : "abandon"} · before the saves)`,
   ].join("\n");
 }
 
 const ARRIVE_NOTE = /^\(rule: Journey's End · (arrive|abandon) · before the saves\)\s*$/;
+export const ARRIVE_HEAD = /^@\(Party\) (Arrives at the journey's end|Abandons the journey)\s*$/i;
 
-export function withArrival(text: string, resultOf: (line: string) => string | undefined): string {
+export function withArrival(
+  text: string,
+  resultOf: (line: string) => string | undefined,
+  levels?: Record<string, number>
+): string {
   const lines = text.split("\n");
-  for (let i = 0; i < lines.length; i++) {
-    const m = lines[i].trim().match(ARRIVE_NOTE);
-    if (!m) continue;
-    const start = entryBefore(lines, i, /^@\(Party\) (Arrives|Abandons)\b/);
-    const saves: Array<{ who: string; ok: boolean }> = [];
+  for (let start = 0; start < lines.length; start++) {
+    const head = lines[start].trim().match(ARRIVE_HEAD);
+    if (!head) continue;
+    const arrive = /^arrives/i.test(head[1]);
+    const end = journeyBlockEnd(lines, start);
+    const saveIdxs: number[] = [];
+    let arrivalIdx = -1;
+    let legacyIdx = -1;
+    let outcomeIdx = -1;
+    for (let j = start + 1; j < end; j++) {
+      const t = lines[j].trim();
+      if (/^d\([^)]+\):\s*Arrival\s*\|/.test(t)) arrivalIdx = j;
+      else if (isCheck(t)) saveIdxs.push(j);
+      if (outcomeIdx < 0 && /^=>/.test(t)) outcomeIdx = j;
+      if (ARRIVE_NOTE.test(t)) legacyIdx = j;
+    }
+    const needsArrivalResult = arrivalIdx >= 0 && !hasWrittenResult(lines[arrivalIdx]);
+    if (legacyIdx < 0 && saveIdxs.every((k) => hasWrittenResult(lines[k])) && !needsArrivalResult) continue;
+
+    const saves: Array<{ idx: number; who: string; ok: boolean }> = [];
     let roll: number | undefined;
     let pending = false;
-    for (const line of lines.slice(start + 1, i)) {
-      if (/^d\([^)]+\):\s*Arrival\s*\|/.test(line.trim())) {
-        const v = line.match(/=\s*(\d+)\s*$/)?.[1];
-        if (!v) pending = true;
-        else roll = Number(v);
-        continue;
+    if (arrivalIdx >= 0) {
+      const v = lines[arrivalIdx].match(/=\s*(\d+)\b/)?.[1];
+      if (!v) pending = true;
+      else roll = Number(v);
+    }
+    if (!pending) {
+      for (const k of saveIdxs) {
+        const r = lineResult(lines[k], resultOf);
+        if (!r) {
+          pending = true;
+          break;
+        }
+        saves.push({ idx: k, who: whoOf(lines[k]), ok: r.ok });
       }
-      if (!isCheck(line)) continue;
-      const r = lineResult(line, resultOf);
-      if (!r) {
-        pending = true;
-        break;
-      }
-      saves.push({ who: whoOf(line), ok: r.ok });
     }
     if (pending) continue;
-    const arrive = m[1] === "arrive";
+
+    for (const s of saves) lines[s.idx] = withWrittenResult(lines[s.idx], s.ok);
+    if (arrivalIdx >= 0 && roll != null && !hasWrittenResult(lines[arrivalIdx])) {
+      lines[arrivalIdx] = `${lines[arrivalIdx].trimEnd()} -> ${arrivalOf(roll).name}`;
+    }
+
     const failed = saves.filter((s) => !s.ok).map((s) => s.who);
     const passed = saves.filter((s) => s.ok).map((s) => s.who);
     const tags = failed.map((w) => `[${w}/${exhaustion(1)}]`);
-    const said: string[] = [`${saves.length - failed.length} of ${saves.length} saves succeeded`];
-    if (arrive && passed.length)
-      said.push(
-        `${passed.join(", ")} ${passed.length === 1 ? "gains" : "gain"} temporary hit points equal to their level`
-      );
-    if (failed.length)
-      said.push(`${failed.join(", ")} ${failed.length === 1 ? "gains" : "gain"} a level of exhaustion`);
-    if (arrive && failed.length === 0) {
-      said.push("everyone held up: each gains Luck");
+    if (arrive && levels) {
+      for (const w of passed) {
+        const lvl = levels[w];
+        if (lvl && lvl > 0) tags.push(`[PC:${w}|Temp HP ${lvl}]`);
+      }
+    }
+    if (arrive && failed.length === 0 && saves.length) {
       tags.push(...saves.map((s) => `[${s.who}/Luck+1]`));
     }
     if (passed.length === 0 && saves.length) {
-      if (arrive) {
-        said.push("no one held up: each loses Luck");
-        tags.push(...saves.map((s) => `[${s.who}/Luck-1]`));
-      } else {
-        said.push("no one held up: each loses their remaining Hit Dice");
-        tags.push(...saves.map((s) => `[${s.who}/Hit Dice=0]`));
-      }
+      if (arrive) tags.push(...saves.map((s) => `[${s.who}/Luck-1]`));
+      else tags.push(...saves.map((s) => `[${s.who}/Hit Dice=0]`));
     }
-    if (roll != null) said.push(`arrival ${roll}: ${arrivalOf(roll).name}`);
-    lines[i] = `(rule: Journey's End · ${arrive ? "arrive" : "abandon"} · ${said.join(" · ")})`;
-    if (tags.length) {
-      for (let j = i - 1; j > start; j--) {
-        if (/^=>/.test(lines[j].trim())) {
-          lines[j] = `${lines[j].trimEnd()} ${tags.join(" ")}`;
-          break;
-        }
-      }
+    if (tags.length && outcomeIdx >= 0) {
+      lines[outcomeIdx] = appendTags(lines[outcomeIdx], tags);
     }
+    if (legacyIdx >= 0) lines.splice(legacyIdx, 1);
   }
   return lines.join("\n");
 }
@@ -764,7 +886,13 @@ export function journeyState(body: string): JourneyState {
   const after = lines.slice(stage);
   let encountersLeft: number | undefined;
   let ended = false;
+  let inShortRest = false;
+  let pendingLeadType: string | undefined;
   for (const line of after) {
+    if (/^@/.test(line)) {
+      inShortRest = /^@\(Party\) Short rest\b/i.test(line);
+      pendingLeadType = undefined;
+    }
     const role = line.match(/^d\(([^)]+)\):\s*(Leader|Outrider|Quartermaster|Sentry)\b/);
     if (role && !state.roles[role[2] as JourneyRole]) state.roles[role[2] as JourneyRole] = role[1].trim();
     const jd = line.match(new RegExp(`\\[${DIFFICULTY}=(\\d+)\\]`));
@@ -772,9 +900,11 @@ export function journeyState(body: string): JourneyState {
     for (const op of line.matchAll(new RegExp(`\\[${ENCOUNTERS_LEFT}([=+-])(\\d+)\\]`, "g"))) {
       const n = Number(op[2]);
       encountersLeft = op[1] === "=" ? n : Math.max(0, (encountersLeft ?? 0) + (op[1] === "+" ? n : -n));
+      if (inShortRest && op[1] === "+") state.restedOnTheRoad = true;
     }
     if (/^@\(Party\) (Arrives at the journey's end|Abandons the journey|The journey fails)/.test(line)) ended = true;
-    if (/^\(rule: Short rest on the road\b/.test(line)) state.restedOnTheRoad = true;
+    if (/^\(rule: Short rest on the road\b/i.test(line) || /^@\(Party\) Short rest on the road\b/i.test(line))
+      state.restedOnTheRoad = true;
     // A region Journey card: the encounter type it rolled or was picked for.
     if (/^gen:/.test(line)) state.lead = undefined;
     const found = TYPE_NAMES.filter((n) => line.toLowerCase().includes(n.toLowerCase()));
@@ -784,6 +914,21 @@ export function journeyState(body: string): JourneyState {
       const named = pick ? encounterOf(pick)?.name : undefined;
       if (named || !/\[.*\/.*\]/.test(line)) state.encounter = named ?? found[found.length - 1];
     }
+    // New format: read lead check directly from `@(Party) Encounter · <Type>: the <Role>'s check` + its `d(...)` row.
+    const leadHead = line.match(ENCOUNTER_LEAD_HEAD);
+    if (leadHead) pendingLeadType = encounterOf(leadHead[1])?.name ?? leadHead[1].trim();
+    if (pendingLeadType && isCheck(line)) {
+      const r = lineResult(line, () => undefined);
+      if (r) {
+        state.lead = {
+          type: pendingLeadType,
+          result: r.ok ? ((r.margin ?? 0) >= 5 ? "by5" : "success") : "failure",
+        };
+      }
+      pendingLeadType = undefined;
+    }
+    if (ENCOUNTER_GROUP_HEAD.test(line)) state.lead = undefined;
+    // Legacy format fallback.
     const lead = line.match(/^\(rule: Encounter · (.+?) · lead · (success by 5 or more|success|failure)\b/);
     if (lead)
       state.lead = { type: lead[1], result: lead[2] === "success by 5 or more" ? "by5" : (lead[2] as LeadResult) };
@@ -792,6 +937,30 @@ export function journeyState(body: string): JourneyState {
   state.inProgress = !ended;
   if (encountersLeft != null) state.encountersLeft = encountersLeft;
   return state;
+}
+
+/** Whether a log body still has a journey block waiting on checks or an Arrival roll to be settled. */
+export function hasPendingJourney(body: string): boolean {
+  if (LEGACY_PENDING_RULE.test(body)) return true;
+  const lines = body.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const t = lines[i].trim();
+    if (
+      !/^@\(Party\) Travels to\b/.test(t) &&
+      !ENCOUNTER_LEAD_HEAD.test(t) &&
+      !ENCOUNTER_GROUP_HEAD.test(t) &&
+      !ARRIVE_HEAD.test(t)
+    ) {
+      continue;
+    }
+    const end = journeyBlockEnd(lines, i);
+    for (let j = i + 1; j < end; j++) {
+      const l = lines[j].trim();
+      if (/^d\([^)]+\):\s*Arrival\s*\|/.test(l) && /=\s*\d+\s*$/.test(l)) return true;
+      if (isCheck(l) && !hasWrittenResult(l)) return true;
+    }
+  }
+  return false;
 }
 
 /** A log block's body: what follows its `---` header (or all of it). */

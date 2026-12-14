@@ -146,7 +146,7 @@ function TagStrip({ tags, edit, inline }: { tags: SidebarPill[]; edit?: SidebarE
       /* Three sections: NAME | DICE | VALUES. Each is present only when it
          has something to say, so an add pill is name + values while a draw
          is all three (with `→` pointing to the drawn entry). */
-      <span key={i} className={`lonelog-tag kind-${tag.kind}`}>
+      <span key={i} className={`lonelog-tag kind-${tag.kind}`} title={tag.title}>
         {nameNode}
         {tag.listCount != null && <span className="lonelog-tag-count">{tag.listCount}</span>}
 
@@ -201,7 +201,12 @@ function TagStrip({ tags, edit, inline }: { tags: SidebarPill[]; edit?: SidebarE
                 }
               />
             ) : (
-              tag.value && <span className="lonelog-tag-val">{tag.value}</span>
+              tag.value && (
+                <>
+                  <span className="lonelog-tag-val">{tag.value}</span>
+                  {tag.detail && <span className="lonelog-tag-detail">({tag.detail})</span>}
+                </>
+              )
             )}
           </span>
         )}
@@ -345,11 +350,13 @@ function RowContent({
   sourcePath,
   edit,
   onChoice,
+  attachedRule,
 }: {
   row: SidebarRow;
   sourcePath: string;
   edit?: SidebarEditContext;
   onChoice?: (selected: string, at?: ChoiceAt) => void;
+  attachedRule?: boolean;
 }) {
   const tableRoll = React.useContext(TableRollContext);
   // A pick says which line's dropdown it is, so its own generator is the one rewritten.
@@ -526,6 +533,58 @@ function RowContent({
       </>
     );
   }
+  if (row.effect) {
+    const eff = row.effect;
+    if (!eff.active) {
+      return (
+        <span className="lonelog-effect is-ended">
+          <span className="lonelog-effect-name">{eff.name}</span> <span className="lonelog-effect-until">ended</span>
+        </span>
+      );
+    }
+    const showWho = eff.who && !/^party$/i.test(eff.who);
+    return (
+      <span className="lonelog-effect is-active">
+        {showWho && <span className="lonelog-effect-who">{eff.who} · </span>}
+        <span className="lonelog-effect-name">{eff.name}</span>
+        {eff.detail && (
+          <span className="lonelog-effect-detail">
+            {" · "}
+            <InlineMarkdown source={eff.detail} sourcePath={sourcePath} />
+          </span>
+        )}
+        {eff.until && <span className="lonelog-effect-until"> ({eff.until})</span>}
+      </span>
+    );
+  }
+  if (row.verdict) {
+    return (
+      <span className={`lonelog-verdict is-${row.verdict}`}>
+        <InlineMarkdown source={row.content} sourcePath={sourcePath} />
+      </span>
+    );
+  }
+  if (row.rule && attachedRule) {
+    const split = row.content.match(/^([A-Z][A-Za-z0-9' -]{1,36}):\s+(.+)$/);
+    const title = split?.[1]?.trim();
+    const body = split ? split[2] : row.content;
+    if (row.content.length > 110) {
+      return (
+        <details className="lonelog-rule-disclosure" onClick={(e) => e.stopPropagation()}>
+          <summary className="lonelog-rule-summary">{title ? `Rule · ${title}` : "Rule note"}</summary>
+          <div className="lonelog-rule-body">
+            <InlineMarkdown source={body} sourcePath={sourcePath} />
+          </div>
+        </details>
+      );
+    }
+    return (
+      <span className="lonelog-rule-footnote">
+        {title && <span className="lonelog-rule-title">{title}: </span>}
+        <InlineMarkdown source={body} sourcePath={sourcePath} />
+      </span>
+    );
+  }
   const shownActors = row.actorPill
     ? [row.actorPill.label, ...(row.actorPill.page ? [row.actorPill.page] : [])]
     : undefined;
@@ -693,9 +752,25 @@ export function SidebarEntry({
     return out;
   };
   const isPillsOnly = (row: SidebarRow) =>
-    !row.actorPill && !row.scene && !row.detail && !row.content && row.pills.length > 0 && !row.economy && !row.foe;
+    !row.actorPill &&
+    !row.scene &&
+    !row.detail &&
+    !row.content &&
+    row.pills.length > 0 &&
+    !row.economy &&
+    !row.foe &&
+    !row.effect &&
+    !row.verdict;
   const isEmptyRow = (row: SidebarRow) =>
-    !row.actorPill && !row.scene && !row.detail && !row.content && row.pills.length === 0 && !row.economy && !row.foe;
+    !row.actorPill &&
+    !row.scene &&
+    !row.detail &&
+    !row.content &&
+    row.pills.length === 0 &&
+    !row.economy &&
+    !row.foe &&
+    !row.effect &&
+    !row.verdict;
 
   const isPurePillsCard = item.rows.every((r) => isPillsOnly(r) || isEmptyRow(r));
   const pureHeaderIcon = isPurePillsCard ? (item.rows.find(isPillsOnly)?.icon ?? null) : null;
@@ -846,7 +921,12 @@ export function SidebarEntry({
             }
             const inlinePills = coalescePills(inlineByRow.get(ri) ?? []);
             const isOracleCall = !!row.icon && "lucide" in row.icon && row.icon.lucide === "Dices";
-            const rowClasses = [row.rule ? "is-rule" : "", row.dividerBefore ? "has-divider" : ""]
+            const rowClasses = [
+              row.rule ? "is-rule" : "",
+              row.verdict ? `is-verdict is-verdict-${row.verdict}` : "",
+              row.effect ? `is-effect ${row.effect.active ? "is-effect-active" : "is-effect-ended"}` : "",
+              row.dividerBefore ? "has-divider" : "",
+            ]
               .filter(Boolean)
               .join(" ");
             return (
@@ -860,7 +940,13 @@ export function SidebarEntry({
                       <TagStrip tags={inlinePills} edit={edit} inline />
                     </span>
                   )}
-                  <RowContent row={row} sourcePath={sourcePath} edit={edit} onChoice={onChoice} />
+                  <RowContent
+                    row={row}
+                    sourcePath={sourcePath}
+                    edit={edit}
+                    onChoice={onChoice}
+                    attachedRule={row.rule && item.kind !== "rule"}
+                  />
                   {!isOracleCall && inlinePills.length > 0 && (
                     <span className="lonelog-row-inline-pills">
                       <TagStrip tags={inlinePills} edit={edit} inline />
