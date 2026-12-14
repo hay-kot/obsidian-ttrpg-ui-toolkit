@@ -58,7 +58,6 @@ describe("a Travel stage, played", () => {
       "d(Kowyn): Quartermaster | d20+[[Athletics]]=19 vs DC 14 -> Success",
       "d(Jacqui): Sentry | d20+[[Perception]]=13 vs DC 14 -> Failure",
       "=> {{outcome?}} [Time: +67h] [JD=14] [JE=3]",
-      "(rule: Group Travel Check · Medium journey · 1 of 4 succeeded, half or more of the party failed: 2 +1 = 3 encounters)",
     ]);
   });
 
@@ -66,21 +65,20 @@ describe("a Travel stage, played", () => {
     expect(
       play(rolled([15, 14, 16, 20]))
         .split("\n")
-        .slice(-2)
-    ).toEqual([
-      "=> {{outcome?}} [Time: +67h] [JD=14] [JE=1]",
-      "(rule: Group Travel Check · Medium journey · 4 of 4 succeeded, the whole party succeeded: 2 −1 = 1 encounter)",
-    ]);
+        .slice(-1)
+    ).toEqual(["=> {{outcome?}} [Time: +67h] [JD=14] [JE=1]"]);
   });
 
   it("waits while a check is unrolled", () => {
     const partly = stage.replace("]]= vs", "]]=6 vs");
-    expect(play(partly)).toContain("2 encounters before the checks");
+    const out = play(partly);
+    expect(out).toContain("[JE=2]");
+    expect(out).toContain("d(Talon): Outrider | d20+[[Survival]]= vs DC 14 ->");
   });
 });
 
 describe("a stage appended before its dice were rolled", () => {
-  // Append pressed with the checks unrolled: the note keeps the count before the checks.
+  // Append pressed with the checks unrolled: `[JE=2]` keeps the count before the checks.
   const appended = travel({
     destination: "Wisdom's Path",
     pace: "normal",
@@ -102,14 +100,13 @@ describe("a stage appended before its dice were rolled", () => {
     const rolled = appended
       .replace("[[Persuasion]]= vs", "[[Persuasion]]=17 vs")
       .replace("[[Survival]]= vs", "[[Survival]]=9 vs");
-    expect(
-      tallyGroupTravel(rolled, (a, n) => MODS[a]?.[n])
-        .split("\n")
-        .slice(-2)
-    ).toEqual([
+    const out = tallyGroupTravel(rolled, (a, n) => MODS[a]?.[n]);
+    expect(out.split("\n").slice(-2)).toEqual([
+      "d(Talon): Outrider | d20+[[Survival]]=9 vs DC 14 -> Failure",
       "=> We set off at dawn. [JD=14] [JE=3]",
-      "(rule: Group Travel Check · Medium journey · 1 of 2 succeeded, half or more of the party failed: 2 +1 = 3 encounters)",
     ]);
+    // Subsequent saves leave the settled stage untouched.
+    expect(tallyGroupTravel(out, (a, n) => MODS[a]?.[n])).toBe(out);
   });
 
   it("leaves a log with no stage waiting untouched", () => {

@@ -146,7 +146,7 @@ function TagStrip({ tags, edit, inline }: { tags: SidebarPill[]; edit?: SidebarE
       /* Three sections: NAME | DICE | VALUES. Each is present only when it
          has something to say, so an add pill is name + values while a draw
          is all three (with `→` pointing to the drawn entry). */
-      <span key={i} className={`lonelog-tag kind-${tag.kind}`}>
+      <span key={i} className={`lonelog-tag kind-${tag.kind}`} title={tag.title}>
         {nameNode}
         {tag.listCount != null && <span className="lonelog-tag-count">{tag.listCount}</span>}
 
@@ -201,7 +201,12 @@ function TagStrip({ tags, edit, inline }: { tags: SidebarPill[]; edit?: SidebarE
                 }
               />
             ) : (
-              tag.value && <span className="lonelog-tag-val">{tag.value}</span>
+              tag.value && (
+                <>
+                  <span className="lonelog-tag-val">{tag.value}</span>
+                  {tag.detail && <span className="lonelog-tag-detail">({tag.detail})</span>}
+                </>
+              )
             )}
           </span>
         )}
@@ -345,11 +350,15 @@ function RowContent({
   sourcePath,
   edit,
   onChoice,
+  attachedRule,
+  attachedMeta,
 }: {
   row: SidebarRow;
   sourcePath: string;
   edit?: SidebarEditContext;
   onChoice?: (selected: string, at?: ChoiceAt) => void;
+  attachedRule?: boolean;
+  attachedMeta?: boolean;
 }) {
   const tableRoll = React.useContext(TableRollContext);
   // A pick says which line's dropdown it is, so its own generator is the one rewritten.
@@ -482,7 +491,42 @@ function RowContent({
             </span>
           </span>
         ) : (
-          <InlineMarkdown source={row.content} sourcePath={sourcePath} />
+          (() => {
+            const pureNote = row.content.match(/^\(note:\s*(.+)\)$/i);
+            if (pureNote) {
+              const body = pureNote[1].trim();
+              if (body.length > 110) {
+                const preview = body.split(/\s*·\s*/)[0].trim();
+                const summary = preview.length > 68 ? `${preview.slice(0, 65).trimEnd()}…` : preview;
+                return (
+                  <details className="lonelog-rule-disclosure is-inline-note" onClick={(e) => e.stopPropagation()}>
+                    <summary className="lonelog-rule-summary">{summary}</summary>
+                    <div className="lonelog-rule-body">
+                      <InlineMarkdown source={body} sourcePath={sourcePath} />
+                    </div>
+                  </details>
+                );
+              }
+              return (
+                <span className="lonelog-note-footnote">
+                  <InlineMarkdown source={body} sourcePath={sourcePath} />
+                </span>
+              );
+            }
+            const trailingNote = row.content.match(/^(.+?)\s+\(note:\s*(.+)\)$/i);
+            if (trailingNote) {
+              return (
+                <>
+                  <InlineMarkdown source={trailingNote[1].trim()} sourcePath={sourcePath} />
+                  <span className="lonelog-note-inline">
+                    {" · "}
+                    <InlineMarkdown source={trailingNote[2].trim()} sourcePath={sourcePath} />
+                  </span>
+                </>
+              );
+            }
+            return <InlineMarkdown source={row.content} sourcePath={sourcePath} />;
+          })()
         )}
         {row.foe && <FoeHealth foe={row.foe} />}
         {row.spawns && (
@@ -524,6 +568,95 @@ function RowContent({
         {row.leaves && <TargetLeft leaves={row.leaves} extraLeaves={row.extraLeaves} sourcePath={sourcePath} />}
         {row.inflicts && <Inflicts changes={row.inflicts} />}
       </>
+    );
+  }
+  if (row.effect) {
+    const eff = row.effect;
+    if (!eff.active) {
+      return (
+        <span className="lonelog-effect is-ended">
+          <span className="lonelog-effect-name">{eff.name}</span> <span className="lonelog-effect-until">ended</span>
+        </span>
+      );
+    }
+    const showWho = eff.who && !/^party$/i.test(eff.who);
+    return (
+      <span className="lonelog-effect is-active">
+        {showWho && <span className="lonelog-effect-who">{eff.who} · </span>}
+        <span className="lonelog-effect-name">{eff.name}</span>
+        {eff.detail && (
+          <span className="lonelog-effect-detail">
+            {" · "}
+            <InlineMarkdown source={eff.detail} sourcePath={sourcePath} />
+          </span>
+        )}
+        {eff.until && <span className="lonelog-effect-until"> ({eff.until})</span>}
+      </span>
+    );
+  }
+  if (row.verdict) {
+    return (
+      <span className={`lonelog-verdict is-${row.verdict}`}>
+        <InlineMarkdown source={row.content} sourcePath={sourcePath} />
+      </span>
+    );
+  }
+  if (row.rule && attachedRule) {
+    const split = row.content.match(/^([A-Z][A-Za-z0-9' -]{1,36}):\s+(.+)$/);
+    const title = split?.[1]?.trim();
+    const body = split ? split[2] : row.content;
+    if (row.content.length > 110) {
+      return (
+        <details className="lonelog-rule-disclosure" onClick={(e) => e.stopPropagation()}>
+          <summary className="lonelog-rule-summary">{title ? `Rule · ${title}` : "Rule note"}</summary>
+          <div className="lonelog-rule-body">
+            <InlineMarkdown source={body} sourcePath={sourcePath} />
+          </div>
+        </details>
+      );
+    }
+    return (
+      <span className="lonelog-rule-footnote">
+        {title && <span className="lonelog-rule-title">{title}: </span>}
+        <InlineMarkdown source={body} sourcePath={sourcePath} />
+      </span>
+    );
+  }
+  if (row.metaKind && attachedMeta) {
+    const split = row.content.match(/^([A-Z][A-Za-z0-9' -]{1,36}):\s+(.+)$/);
+    const title = split?.[1]?.trim();
+    const body = split ? split[2] : row.content;
+    if (row.content.length > 110) {
+      return (
+        <details className="lonelog-rule-disclosure is-note" onClick={(e) => e.stopPropagation()}>
+          <summary className="lonelog-rule-summary">{title ? `Note · ${title}` : "Note"}</summary>
+          <div className="lonelog-rule-body">
+            <InlineMarkdown source={body} sourcePath={sourcePath} />
+          </div>
+        </details>
+      );
+    }
+    return (
+      <span className="lonelog-note-footnote">
+        {title && <span className="lonelog-rule-title">{title}: </span>}
+        <InlineMarkdown source={body} sourcePath={sourcePath} />
+      </span>
+    );
+  }
+  if ((row.rule || row.metaKind) && !attachedRule && !attachedMeta && row.content.length > 180) {
+    const split = row.content.match(/^([A-Z][A-Za-z0-9' -]{1,42}):\s+(.+)$/);
+    const lead = split ? split[1].trim() : `${row.content.slice(0, 72).trimEnd()}…`;
+    const body = split ? split[2] : row.content;
+    return (
+      <details className="lonelog-rule-disclosure is-standalone" onClick={(e) => e.stopPropagation()}>
+        <summary className="lonelog-rule-summary">
+          {row.label && <span className="lonelog-row-label">{row.label}</span>}
+          <span className="lonelog-rule-lead">{lead}</span>
+        </summary>
+        <div className="lonelog-rule-body">
+          <InlineMarkdown source={body} sourcePath={sourcePath} />
+        </div>
+      </details>
     );
   }
   const shownActors = row.actorPill
@@ -693,9 +826,25 @@ export function SidebarEntry({
     return out;
   };
   const isPillsOnly = (row: SidebarRow) =>
-    !row.actorPill && !row.scene && !row.detail && !row.content && row.pills.length > 0 && !row.economy && !row.foe;
+    !row.actorPill &&
+    !row.scene &&
+    !row.detail &&
+    !row.content &&
+    row.pills.length > 0 &&
+    !row.economy &&
+    !row.foe &&
+    !row.effect &&
+    !row.verdict;
   const isEmptyRow = (row: SidebarRow) =>
-    !row.actorPill && !row.scene && !row.detail && !row.content && row.pills.length === 0 && !row.economy && !row.foe;
+    !row.actorPill &&
+    !row.scene &&
+    !row.detail &&
+    !row.content &&
+    row.pills.length === 0 &&
+    !row.economy &&
+    !row.foe &&
+    !row.effect &&
+    !row.verdict;
 
   const isPurePillsCard = item.rows.every((r) => isPillsOnly(r) || isEmptyRow(r));
   const pureHeaderIcon = isPurePillsCard ? (item.rows.find(isPillsOnly)?.icon ?? null) : null;
@@ -804,10 +953,12 @@ export function SidebarEntry({
         }
     : {};
 
+  const standaloneMetaKind = item.kind === "meta" ? item.rows[0]?.metaKind : undefined;
+
   return (
     <div
       ref={anchorRef}
-      className={`lonelog-sidebar-item kind-${item.kind}${item.inRound ? " in-round" : ""}${item.group ? ` in-multiattack is-${item.group}` : ""} ${selected ? "is-selected" : ""}`}
+      className={`lonelog-sidebar-item kind-${item.kind}${standaloneMetaKind ? ` meta-${standaloneMetaKind}` : ""}${item.inRound ? " in-round" : ""}${item.group ? ` in-multiattack is-${item.group}` : ""} ${selected ? "is-selected" : ""}`}
       {...interaction}
       // Captured, because the controls inside stop their clicks from reaching the entry.
       {...(onInteract ? { onClickCapture: () => onInteract(item.id), onFocusCapture: () => onInteract(item.id) } : {})}
@@ -846,7 +997,13 @@ export function SidebarEntry({
             }
             const inlinePills = coalescePills(inlineByRow.get(ri) ?? []);
             const isOracleCall = !!row.icon && "lucide" in row.icon && row.icon.lucide === "Dices";
-            const rowClasses = [row.rule ? "is-rule" : "", row.dividerBefore ? "has-divider" : ""]
+            const rowClasses = [
+              row.rule ? "is-rule" : "",
+              row.metaKind && item.kind !== "meta" ? "is-note" : "",
+              row.verdict ? `is-verdict is-verdict-${row.verdict}` : "",
+              row.effect ? `is-effect ${row.effect.active ? "is-effect-active" : "is-effect-ended"}` : "",
+              row.dividerBefore ? "has-divider" : "",
+            ]
               .filter(Boolean)
               .join(" ");
             return (
@@ -860,7 +1017,14 @@ export function SidebarEntry({
                       <TagStrip tags={inlinePills} edit={edit} inline />
                     </span>
                   )}
-                  <RowContent row={row} sourcePath={sourcePath} edit={edit} onChoice={onChoice} />
+                  <RowContent
+                    row={row}
+                    sourcePath={sourcePath}
+                    edit={edit}
+                    onChoice={onChoice}
+                    attachedRule={row.rule && item.kind !== "rule"}
+                    attachedMeta={!!row.metaKind && item.kind !== "meta"}
+                  />
                   {!isOracleCall && inlinePills.length > 0 && (
                     <span className="lonelog-row-inline-pills">
                       <TagStrip tags={inlinePills} edit={edit} inline />

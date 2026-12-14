@@ -6,7 +6,7 @@
  */
 
 import { parseLonelog } from "../lonelog/parser";
-import { withArrival, withEncounter, withPreparations } from "./journey";
+import { hasPendingJourney, withArrival, withEncounter, withPreparations } from "./journey";
 import { withGroupTravel } from "./party-cards";
 import { groupIntoProse } from "./prose-grouper";
 import { buildSidebarItems, withActorRefs, withCheckResults } from "./prose-model";
@@ -14,13 +14,18 @@ import { buildSidebarItems, withActorRefs, withCheckResults } from "./prose-mode
 /** How a text's check lines were judged: a line's result, by its (trimmed) text. */
 export type Judge = (text: string) => (line: string) => string | undefined;
 
+export interface JourneyRuleOptions {
+  /** Each member's character level, used to emit `[PC:who|Temp HP <level>]` on arrival. */
+  levels?: Record<string, number>;
+}
+
 /** Every journey rule the text is waiting on, worked out where its dice allow. */
-export function withJourneyRules(text: string, judge: Judge): string {
+export function withJourneyRules(text: string, judge: Judge, opts?: JourneyRuleOptions): string {
   const first = judge(text);
   const prepared = withPreparations(text, first);
   // The Preparations put the role checks to a new DC: judged again against it.
   const results = prepared === text ? first : judge(prepared);
-  return withArrival(withEncounter(withGroupTravel(prepared, results), results), results);
+  return withArrival(withEncounter(withGroupTravel(prepared, results), results), results, opts?.levels);
 }
 
 /** The Log's judge: each check's result as the Log works it out, its actors' modifiers known. */
@@ -39,9 +44,10 @@ export function logJudge(resolveRef?: (actor: string, name: string) => number | 
 /** A log body with every journey stage that was waiting worked out (the Log's Save). */
 export function tallyGroupTravel(
   body: string,
-  resolveRef?: (actor: string, name: string) => number | undefined
+  resolveRef?: (actor: string, name: string) => number | undefined,
+  opts?: JourneyRuleOptions
 ): string {
   // Only a body with something still waiting is read.
-  if (!/^\(rule: .* before (the checks|the check|them|the saves)\)\s*$/m.test(body)) return body;
-  return withJourneyRules(body, logJudge(resolveRef));
+  if (!hasPendingJourney(body)) return body;
+  return withJourneyRules(body, logJudge(resolveRef), opts);
 }

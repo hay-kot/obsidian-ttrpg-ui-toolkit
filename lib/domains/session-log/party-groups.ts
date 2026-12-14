@@ -13,7 +13,14 @@
  * all member entries + closing outcome run inside one single `SidebarItem`.
  */
 
-import { coalescePills, mergeItemIds, type SidebarItem, type SidebarPill, type SidebarRow } from "./prose-model";
+import {
+  coalescePills,
+  enrichJourneyCards,
+  mergeItemIds,
+  type SidebarItem,
+  type SidebarPill,
+  type SidebarRow,
+} from "./prose-model";
 import type { ProseSegment } from "./prose-grouper";
 
 const isParty = (actor?: string) => /^party$/i.test(actor?.trim() ?? "");
@@ -123,9 +130,11 @@ export function withPartyGroups(
     });
   }
 
-  return items.flatMap((item) => {
-    if (absorbedIds.has(item.id)) return [];
-    const unified = unifiedAt.get(item.id);
-    return [unified ?? item];
-  });
+  return enrichJourneyCards(
+    items.flatMap((item) => {
+      if (absorbedIds.has(item.id)) return [];
+      const unified = unifiedAt.get(item.id);
+      return [unified ?? item];
+    })
+  );
 }

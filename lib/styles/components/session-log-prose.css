@@ -2928,39 +2928,250 @@ button.lonelog-bookkeeping-write.is-quiet {
   border-bottom: none;
 }
 
-/* Rule callouts (`(rule: …)`) vs narrative notes (`(note: …)`): Dual Temperature
-   from DESIGN.md — cool periwinkle-slate tonal step for mechanics rulings, warm
-   quiet italic marginalia for commentary. */
+/* Rule rulings (`(rule: …)`), derived verdicts, standing effects (`(effect: …)`)
+   and narrative notes (`(note: …)`): flat marginalia aligned with DESIGN.md. */
+.lonelog-tag-detail {
+  margin-left: 0.35em;
+  font-size: 0.9em;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
 .lonelog-sidebar-item.kind-rule,
 .lonelog-sidebar .lonelog-sidebar-item.kind-rule {
-  margin-block: 0.35rem;
-  padding: 0.45rem 0.5rem 0.45rem 0.1rem;
-  border: 1px solid color-mix(in srgb, #6d7cba 24%, transparent);
-  border-radius: var(--radius-s, 4px);
-  background: color-mix(in srgb, #6d7cba 8%, transparent);
+  margin-block: 0.25rem;
+  padding: 0.3rem 0.5rem 0.3rem 0.15rem;
+  border: none;
+  border-left: 2px solid color-mix(in srgb, #6d7cba 52%, transparent);
+  border-radius: 0 var(--radius-s, 4px) var(--radius-s, 4px) 0;
+  background: color-mix(in srgb, #6d7cba 4%, transparent);
 }
 
 .lonelog-sidebar-item.kind-rule .lonelog-row-icon,
-.lonelog-sidebar-item.kind-rule .lonelog-row-lucide,
-.lonelog-sidebar-table tr.is-rule .lonelog-row-icon,
-.lonelog-sidebar-table tr.is-rule .lonelog-row-lucide {
-  color: light-dark(color-mix(in srgb, #6d7cba 75%, var(--text-normal)), #a0a0d0);
-  opacity: 0.92;
+.lonelog-sidebar-item.kind-rule .lonelog-row-lucide {
+  color: light-dark(color-mix(in srgb, #6d7cba 70%, var(--text-muted)), #a0a0d0);
+  opacity: 0.85;
 }
 
-.lonelog-sidebar-item.kind-rule .lonelog-row-label,
-.lonelog-sidebar-table tr.is-rule .lonelog-row-label {
-  color: light-dark(color-mix(in srgb, #6d7cba 75%, var(--text-normal)), #a0a0d0);
+.lonelog-sidebar-item.kind-rule .lonelog-row-label {
+  color: light-dark(color-mix(in srgb, #6d7cba 70%, var(--text-muted)), #a0a0d0);
 }
 
 .lonelog-sidebar-item.kind-rule .lonelog-row-content {
   color: var(--text-normal);
+  font-size: 0.92em;
   font-style: normal;
+}
+
+/* Attached manual `(rule: …)` & `(note: …)` footnotes inside a beat card: quiet, compact, collapsible when long. */
+.lonelog-sidebar-table tr.is-rule .lonelog-row-icon,
+.lonelog-sidebar-table tr.is-rule .lonelog-row-lucide,
+.lonelog-sidebar-table tr.is-note .lonelog-row-icon,
+.lonelog-sidebar-table tr.is-note .lonelog-row-glyph {
+  color: var(--text-faint);
+  opacity: 0.78;
+}
+
+.lonelog-rule-footnote,
+.lonelog-note-footnote {
+  font-size: 0.88em;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+.lonelog-note-inline {
+  font-size: 0.9em;
+  color: var(--text-muted);
+}
+
+.lonelog-rule-title {
+  font-weight: 600;
+  color: var(--text-normal);
+}
+
+details.lonelog-rule-disclosure {
+  font-size: 0.88em;
+  color: var(--text-muted);
+}
+
+details.lonelog-rule-disclosure.is-inline-note {
+  display: inline-block;
+  vertical-align: top;
+  font-size: 0.92em;
+}
+
+details.lonelog-rule-disclosure.is-standalone {
+  font-size: 1em;
+}
+
+details.lonelog-rule-disclosure > summary.lonelog-rule-summary {
+  cursor: pointer;
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  font-size: 0.92em;
+  font-weight: 600;
+  color: var(--text-muted);
+  user-select: none;
+}
+
+details.lonelog-rule-disclosure.is-inline-note > summary.lonelog-rule-summary {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+details.lonelog-rule-disclosure.is-standalone > summary.lonelog-rule-summary {
+  font-size: 1em;
+  font-weight: 500;
+  color: var(--text-normal);
+}
+
+details.lonelog-rule-disclosure.is-standalone .lonelog-rule-lead {
+  font-weight: 500;
+}
+
+details.lonelog-rule-disclosure > summary.lonelog-rule-summary::-webkit-details-marker {
+  display: none;
+}
+
+details.lonelog-rule-disclosure > summary.lonelog-rule-summary::after {
+  content: "▸";
+  font-size: 0.8em;
+  opacity: 0.7;
+  transition: transform 0.12s ease;
+}
+
+details.lonelog-rule-disclosure[open] > summary.lonelog-rule-summary::after {
+  transform: rotate(90deg);
+}
+
+details.lonelog-rule-disclosure > .lonelog-rule-body {
+  margin-top: 0.2rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+/* Derived mechanical verdicts (Encounter lead/group check outcomes, Journey's End tally). */
+.lonelog-sidebar-table tr.is-verdict td {
+  padding-top: 0.2rem;
+  padding-bottom: 0.15rem;
+}
+
+.lonelog-sidebar-table tr.is-verdict .lonelog-row-glyph {
+  font-weight: 700;
+  opacity: 0.85;
+}
+
+.lonelog-sidebar-table tr.is-verdict-good .lonelog-row-glyph,
+.lonelog-verdict.is-good {
+  color: light-dark(color-mix(in srgb, #1b7f72 88%, var(--text-normal)), #64d8cb);
+}
+
+.lonelog-sidebar-table tr.is-verdict-bad .lonelog-row-glyph,
+.lonelog-verdict.is-bad {
+  color: light-dark(color-mix(in srgb, #b83b3b 88%, var(--text-normal)), #e57373);
+}
+
+.lonelog-sidebar-table tr.is-verdict-neutral .lonelog-row-glyph,
+.lonelog-verdict.is-neutral {
+  color: var(--text-muted);
+}
+
+.lonelog-verdict {
+  font-size: 0.92em;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+/* Standing effects (`(effect: …)` / `(effect-end: …)`): compact tonal badge. */
+.lonelog-sidebar-table tr.is-effect-active .lonelog-row-glyph {
+  color: light-dark(color-mix(in srgb, #6d52a8 85%, var(--text-normal)), #b39ddb);
+  font-weight: 700;
+}
+
+.lonelog-sidebar-table tr.is-effect-ended .lonelog-row-glyph {
+  color: var(--text-faint);
+  font-weight: 700;
+}
+
+.lonelog-effect {
+  font-size: 0.88em;
+  line-height: 1.4;
+}
+
+.lonelog-effect.is-active .lonelog-effect-who {
+  font-size: 0.84em;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.lonelog-effect.is-active .lonelog-effect-name {
+  font-weight: 600;
+  color: light-dark(color-mix(in srgb, #6d52a8 85%, var(--text-normal)), #b39ddb);
+}
+
+.lonelog-effect.is-active .lonelog-effect-detail {
+  color: var(--text-normal);
+}
+
+.lonelog-effect .lonelog-effect-until {
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.lonelog-effect.is-ended .lonelog-effect-name {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+
+/* Standalone `(note: …)`, `(post: …)`, `(hook: …)` marginalia: flat left-bordered rhythm matching `.kind-rule`. */
+.lonelog-sidebar-item.kind-meta.meta-note,
+.lonelog-sidebar .lonelog-sidebar-item.kind-meta.meta-note,
+.lonelog-sidebar-item.kind-meta.meta-post,
+.lonelog-sidebar .lonelog-sidebar-item.kind-meta.meta-post,
+.lonelog-sidebar-item.kind-meta.meta-hook,
+.lonelog-sidebar .lonelog-sidebar-item.kind-meta.meta-hook {
+  margin-block: 0.22rem;
+  padding: 0.26rem 0.5rem 0.26rem 0.15rem;
+  border: none;
+  border-radius: 0 var(--radius-s, 4px) var(--radius-s, 4px) 0;
+}
+
+.lonelog-sidebar-item.kind-meta.meta-note,
+.lonelog-sidebar .lonelog-sidebar-item.kind-meta.meta-note {
+  border-left: 2px solid color-mix(in srgb, var(--text-muted) 42%, transparent);
+  background: color-mix(in srgb, var(--text-muted) 4%, transparent);
+}
+
+.lonelog-sidebar-item.kind-meta.meta-post,
+.lonelog-sidebar .lonelog-sidebar-item.kind-meta.meta-post {
+  border-left: 2px solid color-mix(in srgb, #2e7d7b 52%, transparent);
+  background: color-mix(in srgb, #2e7d7b 4%, transparent);
+}
+
+.lonelog-sidebar-item.kind-meta.meta-post .lonelog-row-lucide,
+.lonelog-sidebar-item.kind-meta.meta-post .lonelog-row-label {
+  color: light-dark(color-mix(in srgb, #2e7d7b 85%, var(--text-muted)), #64c4be);
+}
+
+.lonelog-sidebar-item.kind-meta.meta-hook,
+.lonelog-sidebar .lonelog-sidebar-item.kind-meta.meta-hook {
+  border-left: 2px solid color-mix(in srgb, #b57c1c 56%, transparent);
+  background: color-mix(in srgb, #b57c1c 5%, transparent);
+}
+
+.lonelog-sidebar-item.kind-meta.meta-hook .lonelog-row-lucide,
+.lonelog-sidebar-item.kind-meta.meta-hook .lonelog-row-label {
+  color: light-dark(color-mix(in srgb, #b57c1c 88%, var(--text-muted)), #e0b050);
 }
 
 .lonelog-sidebar-item.kind-meta .lonelog-row-content {
   color: var(--text-muted);
-  font-style: italic;
+  font-size: 0.92em;
+  font-style: normal;
 }
 
 .lonelog-sidebar-item.kind-meta .lonelog-row-label {

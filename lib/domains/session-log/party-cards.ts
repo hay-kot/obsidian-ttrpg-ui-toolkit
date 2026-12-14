@@ -21,8 +21,8 @@ import type { TerrainId, WeatherId } from "../hexmap/terrain";
 import {
   DIFFICULTY,
   ENCOUNTERS_LEFT,
+  journeyBlockEnd,
   preparationLines,
-  preparationNote,
   preparationsPending,
   type PreparationPick,
 } from "./journey";
@@ -59,8 +59,8 @@ export interface ShortRestChoice {
   dice: Record<string, number>;
 }
 
-export function shortRest(choices: ShortRestChoice[], hours = 1): string {
-  const lines = ["@(Party) Short rest"];
+export function shortRest(choices: ShortRestChoice[], hours = 1, onTheRoad = false): string {
+  const lines = [onTheRoad ? "@(Party) Short rest on the road" : "@(Party) Short rest"];
   const tags: string[] = [];
   for (const { member, dice } of choices) {
     const spent = Object.entries(dice).filter(([, n]) => n > 0);
@@ -78,7 +78,8 @@ export function shortRest(choices: ShortRestChoice[], hours = 1): string {
       if (u.spent > 0 && onShortRest(u.recovery)) tags.push(`[${member.name}/${u.name}+${u.spent}]`);
   }
   // How it went — and every change, and the time it took, on the one outcome line.
-  lines.push(`=> {{outcome?}} ${[...tags, `[Time: +${hours}h]`].join(" ")}`);
+  const tail = [...tags, `[Time: +${hours}h]`, ...(onTheRoad ? [`[${ENCOUNTERS_LEFT}+1]`] : [])];
+  lines.push(`=> {{outcome?}} ${tail.join(" ")}`);
   return lines.join("\n");
 }
 
@@ -332,13 +333,19 @@ export interface TravelOptions {
  */
 export { ENCOUNTERS_LEFT } from "./journey";
 
-/** The note the Group Travel Check writes before its checks are rolled; `withGroupTravel` fills it in after. */
-const groupTravelNote = (length: JourneyLength) => {
-  const base = BASE_ENCOUNTERS[length];
-  return `(rule: Group Travel Check · ${length} journey, ${base} ${base === 1 ? "encounter" : "encounters"} before the checks)`;
-};
 const GROUP_TRAVEL_NOTE =
   /^\(rule: Group Travel Check · (Short|Medium|Long|Very Long) journey, \d+ encounters? before the checks\)$/;
+
+/** Read a journey stage's length from its header line (explicit `medium journey`, else miles, else Short). */
+export function journeyLengthOf(header: string): JourneyLength {
+  const explicit = header.match(/\b(very long|short|medium|long)\s+journey\b/i)?.[1]?.toLowerCase();
+  if (explicit === "very long") return "Very Long";
+  if (explicit === "long") return "Long";
+  if (explicit === "medium") return "Medium";
+  if (explicit === "short") return "Short";
+  const miles = header.match(/\b(\d+)\s+miles?\b/i)?.[1];
+  return lengthOfMiles(miles ? Number(miles) : undefined);
+}
 
 /**
  * One stage of a journey: where to, how far, the ground, the pace, and the Group Travel Check (Uncharted
@@ -348,7 +355,9 @@ const GROUP_TRAVEL_NOTE =
 export function travelPlan(opts: TravelOptions): TravelPlan {
   const perHour = PACE_MILES_PER_DAY[opts.pace] / 8;
   const hours = opts.miles ? Math.max(1, Math.round((opts.miles / perHour) * (opts.timeFactor ?? 1))) : undefined;
-  const what = [opts.miles ? `${opts.miles} miles` : "", opts.terrain ?? "", `${opts.pace} pace`]
+  const lengthLabel =
+    !opts.miles || opts.length !== lengthOfMiles(opts.miles) ? `${opts.length.toLowerCase()} journey` : "";
+  const what = [opts.miles ? `${opts.miles} miles` : "", lengthLabel, opts.terrain ?? "", `${opts.pace} pace`]
     .filter(Boolean)
     .join(", ");
   const lines = [`@(Party) Travels to ${opts.destination} — ${what}`];
@@ -370,13 +379,10 @@ export function travelPlan(opts: TravelOptions): TravelPlan {
     const label = `${r.role}${r.option ? ` · ${r.option}` : ""}${second ? " (second role)" : ""}${shared ? `, with ${r.also}` : ""}`;
     lines.push(`d(${r.who}): ${label} | ${dice}+[[${r.skill}]]= vs DC ${opts.dc} ->`);
   }
-  // The outcome closes the stage's entry; the notes after it say how the Preparations and the Group Travel
-  // Check went.
+  // The outcome closes the stage's entry with `[Time]`, `[JD]` and `[JE]`; Reading View derives the breakdown.
   lines.push(
     `=> {{outcome?}}${hours ? ` [Time: +${hours}h]` : ""} [${DIFFICULTY}=${opts.dc}] [${ENCOUNTERS_LEFT}=${BASE_ENCOUNTERS[opts.length]}]`
   );
-  if (preps.length) lines.push(preparationNote(opts.dc));
-  lines.push(groupTravelNote(opts.length));
   return { text: lines.join("\n"), ...(hours ? { hours } : {}), skipped };
 }
 
@@ -386,56 +392,62 @@ export function travel(opts: TravelOptions): string {
 }
 
 /**
- * A stage's Group Travel Check worked out: once every check of the stage has its result (written after
- * `->`, or given by `resultOf` for a line the Log has judged), its note says how the party did and the
- * encounters that leaves, and the outcome's `[JE=n]` follows. A text with no such note, or with a
- * check not yet rolled, comes back as it was.
+ * A stage's Group Travel Check worked out: once every role check of the stage has its result (written after
+ * `->`, or given by `resultOf` for a line the Log has judged), the outcome's `[JE=n]` is updated directly
+ * and any bare `->` role checks receive their result. Cleans up any legacy pending `(rule: …)` sentinel.
  */
 export function withGroupTravel(
   text: string,
   resultOf: (line: string) => string | undefined = () => undefined
 ): string {
   const lines = text.split("\n");
-  for (let i = 0; i < lines.length; i++) {
-    const note = lines[i].trim().match(GROUP_TRAVEL_NOTE);
-    if (!note) continue;
-    const length = note[1] as JourneyLength;
+  const set = new RegExp(`\\[${ENCOUNTERS_LEFT}=\\d+\\]`);
+  for (let start = 0; start < lines.length; start++) {
+    if (!/^@\(Party\) Travels to\b/.test(lines[start].trim())) continue;
+    const end = journeyBlockEnd(lines, start);
     // Its checks wait for the Preparations, which move their DC.
-    let from = i;
-    while (from > 0 && !/^@\(Party\) Travels to\b/.test(lines[from].trim())) from--;
-    if (preparationsPending(lines.slice(from, i).join("\n"))) continue;
-    // The stage: its `@(Party) Travels` line, its role checks and its outcome, all before this note.
-    let start = i;
-    while (start > 0 && !/^@\(Party\) Travels to\b/.test(lines[start].trim())) start--;
-    const results: boolean[] = [];
+    if (preparationsPending(lines.slice(start, end).join("\n"))) continue;
+
+    let legacyIdx = -1;
+    let legacyLength: JourneyLength | undefined;
+    const checks: Array<{ idx: number; ok: boolean; bare: boolean }> = [];
     let unrolled = false;
-    for (const line of lines.slice(start + 1, i)) {
-      const t = line.trim();
+    for (let j = start + 1; j < end; j++) {
+      const t = lines[j].trim();
+      const note = t.match(GROUP_TRAVEL_NOTE);
+      if (note) {
+        legacyIdx = j;
+        legacyLength = note[1] as JourneyLength;
+        continue;
+      }
       if (!/^d\([^)]+\):/.test(t) || /^d\([^)]+\):\s*Prepare · /.test(t)) continue;
       const written = t.match(/(?:->|→)\s*(\S.*)$/)?.[1];
       const result = (written ?? resultOf(t) ?? "").trim();
-      if (/^success/i.test(result)) results.push(true);
-      else if (/^fail/i.test(result)) results.push(false);
+      if (/^success/i.test(result)) checks.push({ idx: j, ok: true, bare: !written });
+      else if (/^fail/i.test(result)) checks.push({ idx: j, ok: false, bare: !written });
       else unrolled = true;
     }
-    if (unrolled) continue;
-    const g = groupTravelOutcome(results, length);
-    const base = BASE_ENCOUNTERS[length];
-    const sum =
-      g.change === 0 ? `${g.encounters}` : `${base} ${g.change > 0 ? "+" : "−"}${Math.abs(g.change)} = ${g.encounters}`;
-    const many = g.encounters === 1 ? "encounter" : "encounters";
-    lines[i] = lines[i].replace(
-      GROUP_TRAVEL_NOTE,
-      `(rule: Group Travel Check · ${length} journey · ${g.succeeded} of ${g.checks} succeeded, ${g.outcome}: ${sum} ${many})`
+    if (unrolled || checks.length === 0) continue;
+
+    const length = legacyLength ?? journeyLengthOf(lines[start]);
+    const g = groupTravelOutcome(
+      checks.map((c) => c.ok),
+      length
     );
-    // The stage's outcome sets the encounters left.
-    const set = new RegExp(`\\[${ENCOUNTERS_LEFT}=\\d+\\]`);
-    for (let j = i - 1; j > start; j--) {
+    for (const c of checks) {
+      if (c.bare) {
+        lines[c.idx] = /\s*(?:->|→)\s*$/.test(lines[c.idx])
+          ? lines[c.idx].replace(/\s*(?:->|→)\s*$/, ` -> ${c.ok ? "Success" : "Failure"}`)
+          : `${lines[c.idx].trimEnd()} -> ${c.ok ? "Success" : "Failure"}`;
+      }
+    }
+    for (let j = start + 1; j < end; j++) {
       if (set.test(lines[j])) {
         lines[j] = lines[j].replace(set, `[${ENCOUNTERS_LEFT}=${g.encounters}]`);
         break;
       }
     }
+    if (legacyIdx >= 0) lines.splice(legacyIdx, 1);
   }
   return lines.join("\n");
 }
