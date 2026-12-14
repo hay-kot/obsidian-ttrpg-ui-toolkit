@@ -56,7 +56,7 @@ function pcOpRegex(): RegExp {
  * collides with a line-initial `@(Actor)` action or an `@[[file]]` call token.
  */
 function listOpRegex(): RegExp {
-  return /\[([A-Z][a-z][A-Za-z ]*?)\s*(?:@\s*([^\][]*?)|([+-])\s*([^\][]+?)|(\?))\]/g;
+  return /\[([A-Z][a-z][A-Za-z ]*?)\s*(?:@(!?)\s*([^\][]*?)|([+-])\s*([^\][]+?)|(\?))\]/g;
 }
 
 /**
@@ -74,50 +74,66 @@ function parseListRolls(body: string): number[] | null {
     .map((r) => r.v);
 }
 
+/** Mask `[Kind:...]` tags and `[[wikilinks]]` with equal-length spaces so
+ *  `dialOpRegex`, `pcOpRegex`, and `listOpRegex` never match inside `[[Many-Handed Owl]]`. */
+function maskLinksAndKindTags(text: string): string {
+  const kindRe = new RegExp(`\\[(?:#)?(?:${TAG_KINDS}):${TAG_BODY}\\]`, "g");
+  return text.replace(kindRe, (m) => " ".repeat(m.length)).replace(/\[\[[^\]\n]+\]\]/g, (m) => " ".repeat(m.length));
+}
+
 /**
  * Remove all persistent `[...]` tags from a string, leaving only narration.
  * Used to derive a consequence's prose `conclusion` from its raw `text`.
  */
 export function stripTags(text: string): string {
   const re = new RegExp(`\\[(?:#)?(?:${TAG_KINDS}):${TAG_BODY}\\]`, "g");
-  return text
-    .replace(re, "")
+  const withoutKindTags = text.replace(re, "");
+  const links: string[] = [];
+  const masked = withoutKindTags.replace(/\[\[[^\]\n]+\]\]/g, (m) => {
+    const idx = links.push(m) - 1;
+    return `\uE010${idx}\uE011`;
+  });
+  return masked
     .replace(dialOpRegex(), "")
     .replace(pcOpRegex(), "")
     .replace(listOpRegex(), "")
+    .replace(/\uE010(\d+)\uE011/g, (_m, i) => links[Number(i)])
     .replace(/\s{2,}/g, " ")
     .trim();
 }
 
 /** List ops in a string, in left-to-right order. */
 function extractListOps(text: string): ListOpTag[] {
+  const masked = maskLinksAndKindTags(text);
   const found: ListOpTag[] = [];
   const re = listOpRegex();
-  for (let m = re.exec(text); m; m = re.exec(text)) {
+  for (let m = re.exec(masked); m; m = re.exec(masked)) {
     const name = m[1].trim();
-    if (m[2] !== undefined) {
-      // `[Name@ …]` — a ROLL. Bare (`[Name@]`) is unrolled; otherwise the body
-      // records the result: the dice (section + row) or an explicit entry pick.
-      const body = m[2].trim();
+    if (m[3] !== undefined) {
+      // `[Name@ …]` or `[Name@! …]` — a ROLL (`@!` also discards the drawn entry).
+      // Bare (`[Name@]`) is unrolled; otherwise the body records the result: the
+      // dice (section + row) or an explicit entry pick.
+      const discard = m[2] === "!" ? { discard: true } : {};
+      const body = m[3].trim();
       if (!body) {
-        found.push({ kind: "list-op", name, op: "roll" });
+        found.push({ kind: "list-op", name, op: "roll", ...discard });
         continue;
       }
       const rolls = parseListRolls(body);
       if (rolls) {
-        found.push({ kind: "list-op", name, op: "roll", rolled: true, rolls });
+        found.push({ kind: "list-op", name, op: "roll", rolled: true, rolls, ...discard });
       } else {
-        found.push({ kind: "list-op", name, op: "roll", rolled: true, entry: body });
+        found.push({ kind: "list-op", name, op: "roll", rolled: true, entry: body, ...discard });
       }
-    } else if (m[5] === "?") {
+    } else if (m[6] === "?") {
       found.push({ kind: "list-op", name, op: "inspect" });
     } else {
       // `[Name+ A Mouse; Brian]` is shorthand for two ops — a `;`-separated body
       // yields one tag per entry, so it is EXACTLY equivalent to writing
       // `[Name+ A Mouse][Name+ Brian]`. The separator is a SEMICOLON because
       // commas occur naturally inside entries ("Bertha, the Angry Avian").
-      const op = m[3] === "+" ? "add" : "remove";
-      for (const part of (m[4] ?? "").split(";")) {
+      const op = m[4] === "+" ? "add" : "remove";
+      for (const part of (m[5] ?? "").split(";")) {
         const entry = part.trim();
         if (entry) found.push({ kind: "list-op", name, op, entry });
       }
@@ -128,11 +144,12 @@ function extractListOps(text: string): ListOpTag[] {
 
 /** Session + PC resource ops in a string, in left-to-right order. */
 function extractResourceOps(text: string): DialOpTag[] {
+  const masked = maskLinksAndKindTags(text);
   const found: { index: number; tag: DialOpTag }[] = [];
   const opOf = (sym: string | undefined, q: string | undefined): DialOpTag["op"] =>
     q === "?" ? "inspect" : sym === "+" ? "inc" : sym === "-" ? "dec" : "set";
   const sRe = dialOpRegex();
-  for (let m = sRe.exec(text); m; m = sRe.exec(text)) {
+  for (let m = sRe.exec(masked); m; m = sRe.exec(masked)) {
     const op = opOf(m[2], m[5]);
     // `[TP:0/15]`: a set that also gives the resource its length for this log.
     const max = m[4] && op === "set" ? { max: parseInt(m[4], 10) } : {};
@@ -142,7 +159,7 @@ function extractResourceOps(text: string): DialOpTag[] {
     });
   }
   const pRe = pcOpRegex();
-  for (let m = pRe.exec(text); m; m = pRe.exec(text)) {
+  for (let m = pRe.exec(masked); m; m = pRe.exec(masked)) {
     const op = opOf(m[3], m[5]);
     found.push({
       index: m.index,

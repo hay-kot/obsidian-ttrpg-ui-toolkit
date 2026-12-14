@@ -27,7 +27,7 @@ function ops(log: string, decls = CF): ResolvedDialOp[] {
 describe("resolveDialOps", () => {
   it("inspect reports the default when no op has changed it", () => {
     expect(ops("[CF?]")).toEqual([
-      { key: "CF", name: "Chaos Factor", op: "inspect", amount: undefined, current: 5, min: 1, max: 9 },
+      { key: "CF", name: "Chaos Factor", op: "inspect", amount: undefined, prev: 5, current: 5, min: 1, max: 9 },
     ]);
   });
 

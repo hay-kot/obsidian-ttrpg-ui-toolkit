@@ -374,6 +374,21 @@ describe("detectMetaFromSource — a log with its head", () => {
       "feature.gm"
     );
   });
+
+  it("detects a headless or `---`-prefixed `rpg log` starting with `(note:)` / `(rule:)` / `### S#`", () => {
+    const log2 = [
+      "(note: Carried over from Talon's journal as it ended, Day 5 of the journey.)",
+      "=> [Time: Day 1, 15:00] [CF=3]",
+      '? [CF-1] Does the "Back to the shrine" scene happen as expected?',
+      "gen: Testing the Expected Scene",
+      "  Alterations: d10=6 vs CF -> Expected Scene",
+      "=> S12 Back to the Shrine",
+    ].join("\n");
+    expect(detectMetaFromSource(log2)).toBe("log");
+    expect(detectMetaFromSource(`---\n${log2}`)).toBe("log");
+    expect(detectMetaFromSource("---\n(rule: Surprised: no move or action on turn 1.)\nT1\nR(Jacqui)")).toBe("log");
+    expect(detectMetaFromSource("### S12 Back to the Shrine\n@(Jacqui) Opens the contract\nd: d20+2=15")).toBe("log");
+  });
 });
 
 describe("detectMetaFromSource — encounter catalog", () => {

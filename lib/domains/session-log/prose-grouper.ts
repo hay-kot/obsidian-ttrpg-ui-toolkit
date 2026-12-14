@@ -1,3 +1,7 @@
+import { actionTarget } from "./action-call";
+import { matchActor } from "./actors";
+import { combatantKey } from "./initiative";
+import { parseSceneMarker } from "lib/domains/lonelog/parser";
 import type {
   LonelogEntry,
   SceneEntry,
@@ -63,6 +67,32 @@ export type ProseSegment = ProseSegmentKind & {
   /** Working/detail lines (indented under the block) — surfaced in the sidebar only. */
   continuations?: string[];
 };
+
+/** Whether `a` and `b` refer to the same actor (ignoring wikilink brackets/aliases). */
+function sameWho(a: string | undefined, b: string | undefined): boolean {
+  if (!a || !b) return false;
+  const ka = combatantKey(a);
+  const kb = combatantKey(b);
+  if (!ka || !kb) return false;
+  return ka === kb || matchActor(ka, [{ name: kb }]) >= 0 || matchActor(kb, [{ name: ka }]) >= 0;
+}
+
+/** True when a `consequence` line carries personal PC resource/state tags exclusively for
+ *  someone other than `action`'s actor or target — preventing cross-actor pill hijacking
+ *  (e.g. Kowyn's `[Kowyn/1st-Circle Slot-1]` attaching onto Stenar B, or `[Kowyn/Wild Shape-1]`
+ *  attaching onto Lilith's coin payment). */
+function belongsToDifferentActor(action: ActionEntry, next: ConsequenceEntry, alreadyHasConsequence: boolean): boolean {
+  if (!action.actor || /^party$/i.test(action.actor.trim())) return false;
+  const target = actionTarget(action.text);
+  const owners: string[] = [];
+  for (const t of next.tags) {
+    if (t.kind === "dial-op" && t.pc) owners.push(t.pc);
+    else if (t.kind === "pc" && alreadyHasConsequence) owners.push(t.name);
+    else if (t.kind === "inventory" && t.owner && alreadyHasConsequence) owners.push(t.owner);
+  }
+  if (owners.length === 0) return false;
+  return owners.every((who) => !sameWho(who, action.actor) && !sameWho(who, target));
+}
 
 export function groupIntoProse(entries: LonelogEntry[]): ProseSegment[] {
   const segments: ProseSegment[] = [];
@@ -135,8 +165,10 @@ export function groupIntoProse(entries: LonelogEntry[]): ProseSegment[] {
         while (i < entries.length) {
           const next = entries[i];
           if (next.type === "roll") rolls.push(next);
-          else if (next.type === "consequence") consequences.push(next);
-          else if (next.type === "continuation") continuations.push(next.text);
+          else if (next.type === "consequence") {
+            if (belongsToDifferentActor(entry, next, consequences.length > 0)) break;
+            consequences.push(next);
+          } else if (next.type === "continuation") continuations.push(next.text);
           else break;
           i++;
         }
@@ -152,8 +184,13 @@ export function groupIntoProse(entries: LonelogEntry[]): ProseSegment[] {
         while (i < entries.length) {
           const next = entries[i];
           if (next.type === "roll") rolls.push(next);
-          else if (next.type === "consequence") consequences.push(next);
-          else if (next.type === "continuation") continuations.push(next.text);
+          else if (next.type === "consequence") {
+            consequences.push(next);
+            if (parseSceneMarker((next.conclusion ?? "").trim())) {
+              i++;
+              break;
+            }
+          } else if (next.type === "continuation") continuations.push(next.text);
           else break;
           i++;
         }
@@ -182,8 +219,13 @@ export function groupIntoProse(entries: LonelogEntry[]): ProseSegment[] {
           else if (next.type === "roll") rolls.push(next);
           else if (next.type === "generator") generators.push(next);
           else if (next.type === "table_roll") tables.push(next);
-          else if (next.type === "consequence") consequences.push(next);
-          else if (next.type === "continuation") continuations.push(next.text);
+          else if (next.type === "consequence") {
+            consequences.push(next);
+            if (parseSceneMarker((next.conclusion ?? "").trim())) {
+              i++;
+              break;
+            }
+          } else if (next.type === "continuation") continuations.push(next.text);
           else break;
           i++;
         }

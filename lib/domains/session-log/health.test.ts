@@ -353,4 +353,52 @@ describe("damage as the GM writes it", () => {
     );
     expect(h.now("Stenar B")).toEqual({ current: 18, max: 21 });
   });
+
+  it("reconciles a multi-part turn's closing [PC:Name|HP-N] tag instead of double-counting, and never emits 15/10 HP", () => {
+    const base = (name: string) => (/^lilith$/i.test(name) ? { current: 12, max: 12 } : stenar(name));
+    const h = foldHealth(
+      segments([
+        "[COMBAT]",
+        "T2",
+        "R(Thug)",
+        '@(Thug) @[[Thug]].action("Club") → Lilith',
+        "d: Attack | 2d20kh1+4=[10,17]=21 vs 16 -> Success",
+        "d: Bludgeoning damage | 2d4+2=[4,1]=7",
+        '@(Thug) @[[Thug]].bonus("Sucker Punch") → Lilith',
+        "d: Lilith: DEX save vs Sucker Punch | 1d20+1=12 vs 12 -> Success",
+        "=> The club crunched into Lilith's ribs. [PC:Lilith|HP-7]",
+        "R(Kowyn)",
+        '@(Kowyn) @[[Kowyn]].action("Nature\'s Gift") → Lilith',
+        "d: Healing | 2d4=[1,4]=5",
+        "=> Warmth straightened her back. [PC:Lilith|HP+5] [PC:Kowyn|Beast HP 4] [PC:Kowyn|HP 15/10]",
+      ]),
+      base,
+      () => undefined,
+      () => true
+    );
+    expect(h.now("Lilith")).toEqual({ current: 10, max: 12 });
+    expect(h.now("Kowyn")).toEqual({ current: 10, max: 10 });
+  });
+
+  it("attaches multi-target AoE leaves + extraLeaves on the damage row and strips parentheticals for AC", () => {
+    const segs = segments([
+      '@(Kowyn) @[[Kowyn]].action("Thunderwave") → Stenar A, Stenar B',
+      "d: Stenar A · CON save (Thunderwave) | d20+2=8 vs 14 -> Failure",
+      "d: Stenar B · CON save (Thunderwave) | d20+2=15 vs 14 -> Success",
+      "d: Thunder damage | 2d8=[4,3]=7",
+      '@(Lilith) @[[Lilith]].spell("Fire Bolt") → Kobold, A (Sling)',
+      "d: Spell attack | 1d20+4=23",
+    ]);
+    const h = foldHealth(segs, stenar);
+    const items = withCheckResults(
+      withTargetAc(withTargetHealth(buildSidebarItems(segs), h.hits, h.at), (name) =>
+        /kobold/i.test(name) ? 12 : undefined
+      )
+    );
+    const dmgRow = items[0].rows.find((r) => /Thunder damage/.test(r.content))!;
+    expect(dmgRow.leaves).toEqual({ target: "Stenar A", left: "14/21 HP" });
+    expect(dmgRow.extraLeaves).toEqual([{ target: "Stenar B", left: "18/21 HP" }]);
+    expect(items[1].rows[1].content).toBe("Spell attack | 1d20+4=23 vs AC → Hit");
+    expect(items[1].rows[1].vars?.AC).toBe(12);
+  });
 });

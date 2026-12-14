@@ -14,6 +14,8 @@
 import * as React from "react";
 import { Lucide } from "lib/ui/primitives/Lucide";
 import { ActorPill } from "./action-call";
+import { CardSpreadRow } from "./card-spread-view";
+import { combatantKey } from "lib/domains/session-log/initiative";
 import { InlineMarkdown } from "./inline-markdown";
 import { ChoiceOnlyView, ChoiceSelect, DieChip, FormulaView, WordPicker, type DieEditContext } from "./formula";
 import {
@@ -31,7 +33,7 @@ import type { ConditionChange } from "lib/domains/session-log/conditions";
 import type { RoundEconomy } from "lib/domains/session-log/round-economy";
 import { ListSheetModal } from "./list-sheet-modal";
 import { TableRollContext } from "./table-roll-context";
-import { dieEditKey, resultEditKey } from "lib/domains/session-log/prose-model";
+import { coalescePills, dieEditKey, resultEditKey } from "lib/domains/session-log/prose-model";
 import type { SidebarItem, SidebarRow, RowIcon, SceneRowData, SidebarPill } from "lib/domains/session-log/prose-model";
 import type { ChoiceAt } from "lib/domains/session-log/choice";
 
@@ -92,116 +94,146 @@ function FoeHealth({ foe }: { foe: { current?: number; max?: number; state?: str
  * An entry's tags as a typographic "dateline" run: each tag is a muted
  * small-caps key (tinted by category) followed by its emphasized value.
  */
-function TagStrip({ tags, edit }: { tags: SidebarPill[]; edit?: SidebarEditContext }) {
-  return (
-    <span className="lonelog-tag-strip">
-      {tags.map((tag, i) => {
-        // A consult pill (`[Characters?]`) is PICKABLE: the reader can override
-        // the rolled entry, which is written back into the token as `?= entry`.
-        const pickable = tag.options && tag.options.length > 0 && tag.source && tag.token && edit?.onTokenChange;
-        const isListBlock = !pickable && !!tag.items && tag.items.length > 0 && !tag.dice?.length;
-        const nameNode = (
-          <span className="lonelog-tag-name">
-            {tag.sheet ? (
-              // The list name opens the printed sheet — which rolls land
-              // where, and how a repeated entry occupies several slots.
-              <button
-                type="button"
-                className="lonelog-tag-key lonelog-tag-key--sheet"
-                title={`Show the ${tag.name} sheet`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  const app = (globalThis as unknown as { app?: unknown }).app;
-                  if (app) new ListSheetModal(app as never, tag.sheet!.decl, tag.sheet!.entries).open();
-                }}
-              >
-                {tag.name}
-              </button>
-            ) : (
-              <span className="lonelog-tag-key">{tag.name}</span>
-            )}
-          </span>
-        );
-        if (isListBlock) {
-          return (
-            <span key={i} className={`lonelog-tag kind-${tag.kind} is-list-block`}>
-              <span className="lonelog-tag-head">
-                {nameNode}
-                {tag.listCount != null && <span className="lonelog-tag-count">{tag.listCount}</span>}
-              </span>
-              <span className="lonelog-tag-items">
-                {tag.items!.map((entry, j) => (
-                  <span key={j} className="lonelog-tag-item">
-                    {tag.listOp && <span className="lonelog-tag-op">{tag.listOp}</span>}
-                    <span className="lonelog-tag-item-text">{entry}</span>
-                  </span>
-                ))}
-              </span>
-            </span>
-          );
-        }
-        return (
-          /* Three sections: NAME | DICE | VALUES. Each is present only when it
-             has something to say, so an add pill is name + values while a draw
-             is all three. */
-          <span key={i} className={`lonelog-tag kind-${tag.kind}`}>
+function TagStrip({ tags, edit, inline }: { tags: SidebarPill[]; edit?: SidebarEditContext; inline?: boolean }) {
+  const renderPill = (tag: SidebarPill, i: number) => {
+    // A consult pill (`[Characters?]`) is PICKABLE: the reader can override
+    // the rolled entry, which is written back into the token as `?= entry`.
+    const pickable = tag.options && tag.options.length > 0 && tag.source && tag.token && edit?.onTokenChange;
+    const isListBlock = !pickable && !!tag.items && tag.items.length > 0 && !tag.dice?.length;
+    const nameNode = (
+      <span className="lonelog-tag-name">
+        {tag.sheet ? (
+          // The list name opens the printed sheet — which rolls land
+          // where, and how a repeated entry occupies several slots.
+          <button
+            type="button"
+            className="lonelog-tag-key lonelog-tag-key--sheet"
+            title={`Show the ${tag.name} sheet`}
+            onClick={(e) => {
+              e.stopPropagation();
+              const app = (globalThis as unknown as { app?: unknown }).app;
+              if (app) new ListSheetModal(app as never, tag.sheet!.decl, tag.sheet!.entries).open();
+            }}
+          >
+            {tag.name}
+          </button>
+        ) : (
+          <span className="lonelog-tag-key">{tag.name}</span>
+        )}
+      </span>
+    );
+    if (isListBlock) {
+      return (
+        <span key={i} className={`lonelog-tag kind-${tag.kind} is-list-block`}>
+          <span className="lonelog-tag-head">
             {nameNode}
+            {tag.listCount != null && <span className="lonelog-tag-count">{tag.listCount}</span>}
+          </span>
+          <span className="lonelog-tag-items">
+            {tag.items!.map((entry, j) => (
+              <span key={j} className="lonelog-tag-item">
+                {tag.listOp && <span className="lonelog-tag-op">{tag.listOp}</span>}
+                <span className="lonelog-tag-item-text">{entry}</span>
+              </span>
+            ))}
+          </span>
+        </span>
+      );
+    }
+    const hasDrawDice = !!tag.dice && tag.dice.length > 0;
+    const opSigil = tag.token && /@!/.test(tag.token) ? "@!" : "@";
+    return (
+      /* Three sections: NAME | DICE | VALUES. Each is present only when it
+         has something to say, so an add pill is name + values while a draw
+         is all three (with `→` pointing to the drawn entry). */
+      <span key={i} className={`lonelog-tag kind-${tag.kind}`}>
+        {nameNode}
+        {tag.listCount != null && <span className="lonelog-tag-count">{tag.listCount}</span>}
 
-            {tag.dice && tag.dice.length > 0 && (
-              <span className="lonelog-tag-dice">
-                {tag.dice.map((d, j) => {
-                  // Editing a roll rewrites the whole token, so every value is
-                  // sent together — the others keep what they had.
-                  const write = (raw: string) => {
-                    const next = tag.dice!.map((o, k) => (k === j ? (raw === "" ? undefined : Number(raw)) : o.value));
-                    // Positional: the log records WHAT was rolled, never which die.
-                    const spec = tag.dice!.map((_o, k) => `r${k + 1}=${next[k] ?? ""}`).join(" ");
-                    edit!.onTokenChange!(tag.source!, tag.token!, `[${tag.name}@ ${spec}]`, tag.sourceNth ?? 0);
-                  };
-                  const editable = tag.source && tag.token && edit?.onTokenChange;
-                  const shown = d.value != null ? String(d.value) : "";
-                  const role = d.label === "sec" ? "Section" : "Row";
-                  return (
-                    <DieChip
-                      key={`d${j}`}
-                      sides={d.sides}
-                      sidesLabel={String(d.sides)}
-                      label={d.label}
-                      value={shown}
-                      // Parenthesised, so appending "— click to reroll" does not read
-                      // as a sentence with two dashes in it.
-                      title={`${role} roll (d${d.sides})`}
-                      edit={editable ? { onChange: write, max: d.sides } : undefined}
-                      // The section and row dice reroll like any other: the draw is
-                      // two rolls, so each is thrown on its own rather than as a pair.
-                      onRoll={editable ? () => write(String(rollDie(d.sides))) : undefined}
-                    />
-                  );
-                })}
+        {hasDrawDice && (
+          <span className="lonelog-tag-dice">
+            {tag.dice!.map((d, j) => {
+              // Editing a roll rewrites the whole token, so every value is
+              // sent together — the others keep what they had.
+              const write = (raw: string) => {
+                const next = tag.dice!.map((o, k) => (k === j ? (raw === "" ? undefined : Number(raw)) : o.value));
+                // Positional: the log records WHAT was rolled, never which die.
+                const spec = tag.dice!.map((_o, k) => `r${k + 1}=${next[k] ?? ""}`).join(" ");
+                edit!.onTokenChange!(tag.source!, tag.token!, `[${tag.name}${opSigil} ${spec}]`, tag.sourceNth ?? 0);
+              };
+              const editable = tag.source && tag.token && edit?.onTokenChange;
+              const shown = d.value != null ? String(d.value) : "";
+              const role = d.label === "sec" ? "Section" : "Row";
+              return (
+                <DieChip
+                  key={`d${j}`}
+                  sides={d.sides}
+                  sidesLabel={String(d.sides)}
+                  label={d.label}
+                  value={shown}
+                  // Parenthesised, so appending "— click to reroll" does not read
+                  // as a sentence with two dashes in it.
+                  title={`${role} roll (d${d.sides})`}
+                  edit={editable ? { onChange: write, max: d.sides } : undefined}
+                  // The section and row dice reroll like any other: the draw is
+                  // two rolls, so each is thrown on its own rather than as a pair.
+                  onRoll={editable ? () => write(String(rollDie(d.sides))) : undefined}
+                />
+              );
+            })}
+          </span>
+        )}
+
+        {(tag.value || pickable) && (
+          <span className="lonelog-tag-values">
+            {hasDrawDice && (
+              <span className="lonelog-formula-yields" aria-hidden="true">
+                →
               </span>
             )}
-
-            {(tag.value || pickable) && (
-              <span className="lonelog-tag-values">
-                {pickable ? (
-                  // Same quiet inline control a follow-up choice uses: a label
-                  // that sizes to the selection, not a boxed <select>.
-                  <ChoiceSelect
-                    choice={{ options: tag.options!, selected: tag.value ?? "", raw: tag.token! }}
-                    onPick={(picked) =>
-                      edit!.onTokenChange!(tag.source!, tag.token!, `[${tag.name}@ ${picked}]`, tag.sourceNth ?? 0)
-                    }
-                  />
-                ) : (
-                  tag.value && <span className="lonelog-tag-val">{tag.value}</span>
-                )}
-              </span>
+            {pickable ? (
+              // Same quiet inline control a follow-up choice uses: a label
+              // that sizes to the selection, not a boxed <select>.
+              <ChoiceSelect
+                choice={{ options: tag.options!, selected: tag.value ?? "", raw: tag.token! }}
+                onPick={(picked) =>
+                  edit!.onTokenChange!(tag.source!, tag.token!, `[${tag.name}${opSigil} ${picked}]`, tag.sourceNth ?? 0)
+                }
+              />
+            ) : (
+              tag.value && <span className="lonelog-tag-val">{tag.value}</span>
             )}
           </span>
-        );
-      })}
-    </span>
-  );
+        )}
+      </span>
+    );
+  };
+
+  // Compact bulk carryover list blocks (>6 total list items in one strip, e.g. Log 2's
+  // 5 threads + 15 characters) behind a neat summary disclosure so carryover never
+  // creates a 774px wall of chips.
+  const isBulkList = (t: SidebarPill) =>
+    !(t.options && t.options.length > 0 && t.source && t.token && edit?.onTokenChange) &&
+    !!t.items &&
+    t.items.length > 0 &&
+    !t.dice?.length;
+  const bulkLists = tags.filter(isBulkList);
+  const totalListItems = bulkLists.reduce((sum, t) => sum + (t.items?.length ?? 0), 0);
+  if (!inline && totalListItems > 6) {
+    const regular = tags.filter((t) => !isBulkList(t));
+    const summaryParts = bulkLists.map((t) => `${t.listCount ?? t.items!.length} ${t.name.toLowerCase()}`);
+    return (
+      <span className="lonelog-tag-strip">
+        {regular.map((t, i) => renderPill(t, i))}
+        <details className="lonelog-carryover-lists" onClick={(e) => e.stopPropagation()}>
+          <summary className="lonelog-carryover-summary">Carried over · {summaryParts.join(" · ")}</summary>
+          <div className="lonelog-carryover-body">{bulkLists.map((t, i) => renderPill(t, regular.length + i))}</div>
+        </details>
+      </span>
+    );
+  }
+
+  return <span className={`lonelog-tag-strip${inline ? " is-inline" : ""}`}>{tags.map(renderPill)}</span>;
 }
 
 function SceneEditor({
@@ -489,11 +521,24 @@ function RowContent({
         ) : (
           <FormulaView formula={formulas[0]} edit={rollEdit} />
         )}
-        {row.leaves && <TargetLeft leaves={row.leaves} sourcePath={sourcePath} />}
+        {row.leaves && <TargetLeft leaves={row.leaves} extraLeaves={row.extraLeaves} sourcePath={sourcePath} />}
         {row.inflicts && <Inflicts changes={row.inflicts} />}
       </>
     );
   }
+  const shownActors = row.actorPill
+    ? [row.actorPill.label, ...(row.actorPill.page ? [row.actorPill.page] : [])]
+    : undefined;
+  const isActionHeader =
+    !row.detail &&
+    !row.scene &&
+    !row.rule &&
+    (!!row.actorPill ||
+      (!!row.icon && "glyph" in row.icon && row.icon.glyph === "@") ||
+      /^@?\[\[[^\]]+\]\]\.\w+\(/.test(row.content));
+  const qualifierMatch = isActionHeader ? row.content.match(/^(.*\S)\s+(\([^()]+\))\s*$/) : null;
+  const mainContent = qualifierMatch ? qualifierMatch[1] : row.content;
+  const qualifier = qualifierMatch ? qualifierMatch[2] : undefined;
   return (
     <>
       {row.actorPill && (
@@ -502,7 +547,15 @@ function RowContent({
         </>
       )}
       {row.label && <span className="lonelog-row-label">{row.label}</span>}
-      <InlineMarkdown source={row.content} sourcePath={sourcePath} />
+      {mainContent && <InlineMarkdown source={mainContent} sourcePath={sourcePath} alreadyShownActors={shownActors} />}
+      {qualifier && (
+        <>
+          {" "}
+          <span className="lonelog-action-qualifier">
+            <InlineMarkdown source={qualifier} sourcePath={sourcePath} alreadyShownActors={shownActors} />
+          </span>
+        </>
+      )}
       {row.inflicts && <Inflicts changes={row.inflicts} />}
       {row.economy && <RoundTally economy={row.economy} />}
     </>
@@ -555,32 +608,46 @@ function RoundTally({ economy }: { economy: RoundEconomy }) {
 }
 
 /** The conditions an entry gave its target (`pinned`) or lifted, by what left them. */
-function Inflicts({ changes }: { changes: ConditionChange[] }) {
+function Inflicts({ changes }: { changes: Array<ConditionChange & { who?: string }> }) {
   return (
     <span className="lonelog-row-inflicts">
       {changes.map((c) => (
         <span
-          key={`${c.add ? "+" : "-"}${c.condition}`}
+          key={`${c.who ?? ""}:${c.add ? "+" : "-"}${c.condition}`}
           className={`lonelog-row-inflict${c.add ? "" : " is-lifted"}`}
-          title={`${c.add ? "Leaves it" : "Frees it from being"} ${c.condition}${c.from ? ` (${c.from})` : ""}`}
+          title={`${c.who ? `${c.who}: ` : ""}${c.add ? "Leaves it" : "Frees it from being"} ${c.condition}${c.from ? ` (${c.from})` : ""}`}
         >
-          {c.condition}
+          {c.who ? `${c.who} · ` : ""}
+          {c.add ? `+${c.condition}` : `−${c.condition}`}
         </span>
       ))}
     </span>
   );
 }
 
-/** What a damage row left its target with: `→ Fat Kobold, A KO` — the target a
- *  link (as the log wrote it), its health after it. */
-function TargetLeft({ leaves, sourcePath }: { leaves: { target: string; left: string }; sourcePath: string }) {
+/** What a damage row left its target(s) with: `→ Fat Kobold, A KO` (and `· Stenar B 15/21 HP` for AoE). */
+function TargetLeft({
+  leaves,
+  extraLeaves,
+  sourcePath,
+}: {
+  leaves: { target: string; left: string };
+  extraLeaves?: Array<{ target: string; left: string }>;
+  sourcePath: string;
+}) {
+  const all = [leaves, ...(extraLeaves ?? [])];
   return (
     <span className="lonelog-row-leaves">
       <span className="lonelog-row-leaves-arrow" aria-hidden="true">
         →
       </span>{" "}
-      <InlineMarkdown source={leaves.target} sourcePath={sourcePath} className="lonelog-row-leaves-target" />{" "}
-      <span className={`lonelog-row-leaves-left${leaves.left === "KO" ? " is-ko" : ""}`}>{leaves.left}</span>
+      {all.map((entry, idx) => (
+        <React.Fragment key={`${entry.target}:${idx}`}>
+          {idx > 0 && <span className="lonelog-row-leaves-sep"> · </span>}
+          <InlineMarkdown source={entry.target} sourcePath={sourcePath} className="lonelog-row-leaves-target" />{" "}
+          <span className={`lonelog-row-leaves-left${entry.left === "KO" ? " is-ko" : ""}`}>{entry.left}</span>
+        </React.Fragment>
+      ))}
     </span>
   );
 }
@@ -608,7 +675,7 @@ export interface SidebarEntryProps {
  */
 /** What a tap inside an entry is meant for when it is not the entry itself. */
 const ENTRY_CONTROLS =
-  ".lonelog-roll-chip, .lonelog-roll-full, .lonelog-row-detail.is-child, button, select, input, textarea, a, [role='button']";
+  ".lonelog-roll-chip, .lonelog-roll-full, .lonelog-row-detail.is-child, .lonelog-tarot-card, button, select, input, textarea, a, [role='button']";
 
 export function SidebarEntry({
   item,
@@ -620,19 +687,86 @@ export function SidebarEntry({
   onInteract,
   onChoice,
 }: SidebarEntryProps) {
-  const tags = item.rows.flatMap((row) => row.pills);
-  // A "pills-only" row (icon + pills, no content — e.g. a dial change) has its
-  // pills shown in the dateline strip; render its icon there and skip the empty
-  // body row, so the icon sits beside the pill instead of orphaned below it.
   const joinedAfter = (ri: number) => {
     const out: SidebarRow[] = [];
     for (let j = ri + 1; item.rows[j]?.joined && item.rows[j].detail; j++) out.push(item.rows[j]);
     return out;
   };
-  const isPillsOnly = (row: SidebarRow) => !row.scene && !row.detail && !row.content && row.pills.length > 0;
+  const isPillsOnly = (row: SidebarRow) =>
+    !row.actorPill && !row.scene && !row.detail && !row.content && row.pills.length > 0 && !row.economy && !row.foe;
   const isEmptyRow = (row: SidebarRow) =>
-    !row.scene && !row.detail && !row.content && row.pills.length === 0 && !row.economy && !row.foe;
-  const headerIcon = item.rows.find(isPillsOnly)?.icon ?? null;
+    !row.actorPill && !row.scene && !row.detail && !row.content && row.pills.length === 0 && !row.economy && !row.foe;
+
+  const isPurePillsCard = item.rows.every((r) => isPillsOnly(r) || isEmptyRow(r));
+  const pureHeaderIcon = isPurePillsCard ? (item.rows.find(isPillsOnly)?.icon ?? null) : null;
+
+  // Partition pills so consequence/loot/resource tags stay inline or at the bottom of
+  // the card instead of hoisting above `?`/`@` headers or overriding the card's icon:
+  //   - Pure pills-only cards render a single icon + TagStrip row.
+  //   - Normal cards keep only leading absorbed setup pills + card-level framing pills
+  //     (`MULTIATTACK`, `SHORT REST`, `CF` / scene `CHAOS FACTOR`) in `topPills` (with no
+  //     `↳` icon override), keep step-level `MOVE`/`WARN` and `o:` Fate Chart pills inline
+  //     on the exact step row that owns them, and collect trailing state/loot/list pills
+  //     into `footerPills` at the bottom of the card.
+  const firstContentIdx = item.rows.findIndex((r) => !isPillsOnly(r) && !isEmptyRow(r));
+  const isStepInlinePill = (p: SidebarPill, row: SidebarRow): boolean => {
+    if (row.icon && "lucide" in row.icon && row.icon.lucide === "Dices") return true;
+    if (p.kind === "multiattack") return true;
+    const isConsequence = !!row.icon && "lucide" in row.icon && row.icon.lucide === "CornerDownRight";
+    if (!isConsequence && (p.kind === "move" || p.kind === "move-over" || p.kind === "warn")) return true;
+    return false;
+  };
+  const isTopFramingPill = (p: SidebarPill, ri: number): boolean => {
+    if (ri < firstContentIdx) return true;
+    if (p.kind === "multiattack") return ri === firstContentIdx;
+    if (ri === firstContentIdx && (item.kind === "oracle" || item.kind === "world-event")) {
+      if (p.kind === "cf" || (p.kind === "dial" && !p.pcOp)) return true;
+    }
+    return false;
+  };
+
+  const topRaw: SidebarPill[] = [];
+  const footerRaw: SidebarPill[] = [];
+  const inlineByRow = new Map<number, SidebarPill[]>();
+
+  if (!isPurePillsCard) {
+    // Suppress footer/top `[PC:Name|HP±N]` pills when an inline `→ Name X/Y HP` badge
+    // already renders on a damage/healing roll row in the same card.
+    const leavesActors = new Set<string>();
+    for (const r of item.rows) {
+      if (r.leaves) leavesActors.add(combatantKey(r.leaves.target));
+      for (const ex of r.extraLeaves ?? []) leavesActors.add(combatantKey(ex.target));
+    }
+    const isDuplicateHpPill = (p: SidebarPill): boolean =>
+      !!p.hpActor && leavesActors.size > 0 && leavesActors.has(combatantKey(p.hpActor));
+
+    const topDialKeys = new Set<string>();
+    item.rows.forEach((row, ri) => {
+      for (const p of row.pills) {
+        if (isDuplicateHpPill(p)) continue;
+        if (isTopFramingPill(p, ri) && p.dialKey && !p.pcOp) topDialKeys.add(p.dialKey.toUpperCase());
+      }
+    });
+    item.rows.forEach((row, ri) => {
+      for (const p of row.pills) {
+        if (isDuplicateHpPill(p)) continue;
+        const matchesTopDial = !!p.dialKey && !p.pcOp && topDialKeys.has(p.dialKey.toUpperCase());
+        if (isTopFramingPill(p, ri) || matchesTopDial) {
+          topRaw.push(p);
+        } else if (isStepInlinePill(p, row)) {
+          const list = inlineByRow.get(ri) ?? [];
+          list.push(p);
+          inlineByRow.set(ri, list);
+        } else {
+          footerRaw.push(p);
+        }
+      }
+    });
+  }
+
+  const topPills = isPurePillsCard ? coalescePills(item.rows.flatMap((r) => r.pills)) : coalescePills(topRaw);
+  const footerPills = isPurePillsCard ? [] : coalescePills(footerRaw);
+
   // Entries that nest inputs (scene editor or editable dice) can't be a button;
   // they stay mouse-clickable. Read-only entries are keyboard-activatable buttons.
   const editableEntry = !!edit && (item.rows.some((row) => row.scene) || hasEditableValue(item.rows));
@@ -680,41 +814,69 @@ export function SidebarEntry({
     >
       <table className="lonelog-sidebar-table">
         <tbody>
-          {tags.length > 0 && (
+          {topPills.length > 0 && (
             <tr>
-              <td className="lonelog-row-icon">{headerIcon && <RowIconView icon={headerIcon} />}</td>
+              <td className="lonelog-row-icon">{pureHeaderIcon && <RowIconView icon={pureHeaderIcon} />}</td>
               <td className="lonelog-tag-strip-cell">
-                <TagStrip tags={tags} edit={edit} />
+                <TagStrip tags={topPills} edit={edit} />
               </td>
             </tr>
           )}
-          {item.rows.map((row, ri) =>
-            isPillsOnly(row) || isEmptyRow(row) || (row.joined && item.rows[ri - 1]?.detail) ? null : row.detail ? (
-              <tr key={ri}>
-                <td className="lonelog-row-detail-cell" colSpan={2}>
-                  {joinedAfter(ri).length > 0 ? (
-                    // Rows written `& label: …` ride on this one's line, each with its own die.
-                    <div className="lonelog-row-joined">
-                      {[row, ...joinedAfter(ri)].map((part, k) => (
-                        <RowContent key={k} row={part} sourcePath={sourcePath} edit={edit} onChoice={onChoice} />
-                      ))}
-                      {edit && <RollBoth rows={[row, ...joinedAfter(ri)]} edit={edit} />}
-                    </div>
-                  ) : (
-                    <RowContent row={row} sourcePath={sourcePath} edit={edit} onChoice={onChoice} />
-                  )}
-                </td>
-              </tr>
-            ) : (
-              <tr key={ri} className={row.rule ? "is-rule" : undefined}>
+          <CardSpreadRow item={item} sourcePath={sourcePath} edit={edit} />
+          {item.rows.map((row, ri) => {
+            if (isPillsOnly(row) || isEmptyRow(row) || (row.joined && item.rows[ri - 1]?.detail)) return null;
+            if (row.detail) {
+              return (
+                <tr key={ri} className={row.dividerBefore ? "has-divider" : undefined}>
+                  <td className="lonelog-row-detail-cell" colSpan={2}>
+                    {joinedAfter(ri).length > 0 ? (
+                      // Rows written `& label: …` ride on this one's line, each with its own die.
+                      <div className="lonelog-row-joined">
+                        {[row, ...joinedAfter(ri)].map((part, k) => (
+                          <RowContent key={k} row={part} sourcePath={sourcePath} edit={edit} onChoice={onChoice} />
+                        ))}
+                        {edit && <RollBoth rows={[row, ...joinedAfter(ri)]} edit={edit} />}
+                      </div>
+                    ) : (
+                      <RowContent row={row} sourcePath={sourcePath} edit={edit} onChoice={onChoice} />
+                    )}
+                  </td>
+                </tr>
+              );
+            }
+            const inlinePills = coalescePills(inlineByRow.get(ri) ?? []);
+            const isOracleCall = !!row.icon && "lucide" in row.icon && row.icon.lucide === "Dices";
+            const rowClasses = [row.rule ? "is-rule" : "", row.dividerBefore ? "has-divider" : ""]
+              .filter(Boolean)
+              .join(" ");
+            return (
+              <tr key={ri} className={rowClasses || undefined}>
                 <td className="lonelog-row-icon">
                   <RowIconView icon={row.icon} />
                 </td>
                 <td className="lonelog-row-content">
+                  {isOracleCall && inlinePills.length > 0 && (
+                    <span className="lonelog-row-inline-pills is-before">
+                      <TagStrip tags={inlinePills} edit={edit} inline />
+                    </span>
+                  )}
                   <RowContent row={row} sourcePath={sourcePath} edit={edit} onChoice={onChoice} />
+                  {!isOracleCall && inlinePills.length > 0 && (
+                    <span className="lonelog-row-inline-pills">
+                      <TagStrip tags={inlinePills} edit={edit} inline />
+                    </span>
+                  )}
                 </td>
               </tr>
-            )
+            );
+          })}
+          {footerPills.length > 0 && (
+            <tr className="lonelog-footer-pills-row">
+              <td className="lonelog-row-icon" />
+              <td className="lonelog-tag-strip-cell is-footer">
+                <TagStrip tags={footerPills} edit={edit} />
+              </td>
+            </tr>
           )}
         </tbody>
       </table>

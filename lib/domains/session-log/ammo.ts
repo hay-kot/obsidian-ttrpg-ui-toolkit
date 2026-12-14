@@ -128,8 +128,13 @@ export function withAmmoCounts(
   }
   if (after.size === 0) return items;
   return items.map((item) => {
-    const counts = after.get(item.id);
-    if (!counts) return item;
+    const ids = [item.id, ...(item.sourceIds ?? [])];
+    const counts = new Map<string, { n: number; cap?: number }>();
+    for (const sid of ids) {
+      const m = after.get(sid);
+      if (m) for (const [k, v] of m) counts.set(k, v);
+    }
+    if (counts.size === 0) return item;
     return {
       ...item,
       rows: item.rows.map((row) => {

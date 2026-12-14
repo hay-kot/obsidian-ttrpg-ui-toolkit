@@ -20,12 +20,14 @@ import {
   PICK_ROLL_FROM,
   PICK_TOKEN,
   chooseTables,
+  matchTableRowIndex,
   parseBranchRef,
   parsePickSpec,
   partText,
   pickResult,
   pickSides,
   resolveTableRoll,
+  rowFirstRollValue,
 } from "./steps";
 import { NESTED_SEP, applyChoicePick, keepPicked } from "../session-log/choice";
 import { parseFormula, rolledValue, setDiceValue } from "../session-log/formula";
@@ -533,23 +535,55 @@ function selfDescribedTable(line: string, stepCtx?: GMStepContext): GMStep | und
  * Re-resolve an appended step line after its die changed: fill the `->` from the
  * step's `table` (looked-up row), `likelihood` (Fate Chart), or `interpret`
  * (comparison map). Blanks the result when the die is cleared.
+ *
+ * When `drawnRows` is supplied (within a `gen:` spread) and the target table has
+ * `@unique`, a roll landing on an already-drawn row steps forward to the next
+ * undrawn row and updates the line's die value to match.
  */
 function reResolveStepLine(
   line: string,
   step: GMStep,
   stepCtx: GMStepContext | undefined,
-  cf: number | undefined
+  cf: number | undefined,
+  drawnRows?: Map<string, Set<number>>
 ): string {
   const arrow = line.match(/->|→/);
   if (!arrow) return line;
-  const head = line.slice(0, line.indexOf(arrow[0])).replace(/\s*$/, "");
-  const { content } = splitRowLabel(head);
-  const n = rolledValue(content);
+  let head = line.slice(0, line.indexOf(arrow[0])).replace(/\s*$/, "");
+  let { content } = splitRowLabel(head);
+  let n = rolledValue(content);
   if (n == null) return `${head} -> `;
+  const applyUnique = (tableRef: string, table: TableDef) => {
+    if (!table.unique || !drawnRows || table.rows.length === 0 || n == null) return;
+    let seen = drawnRows.get(tableRef);
+    if (!seen) {
+      seen = new Set<number>();
+      drawnRows.set(tableRef, seen);
+    }
+    let idx = matchTableRowIndex(table, n);
+    if (idx < 0) return;
+    if (seen.has(idx) && seen.size < table.rows.length) {
+      for (let k = 1; k < table.rows.length; k++) {
+        const cand = (idx + k) % table.rows.length;
+        if (!seen.has(cand)) {
+          idx = cand;
+          break;
+        }
+      }
+      const nextRoll = rowFirstRollValue(table.rows[idx]);
+      if (nextRoll != null) {
+        n = nextRoll;
+        head = head.replace(/\b(\d*d\d+)=\d+/i, `$1=${nextRoll}`);
+        content = splitRowLabel(head).content;
+      }
+    }
+    seen.add(idx);
+  };
   let result: string | null = null;
   if (step.table) {
     const table = stepCtx?.tables?.[step.table];
     if (table) {
+      applyUnique(step.table, table);
       const filled = resolveTableRoll(`${content} ->`, table).match(/->\s*(\S.*)$/);
       result = filled ? filled[1].trim() : null;
     }
@@ -560,12 +594,9 @@ function reResolveStepLine(
     // line, not re-derived from the step).
     const refM = content.match(/^(@?\[\[[^\]\n]+\]\](?:#[\w./-]+)?)/);
     const table = refM ? stepCtx?.tables?.[refM[1]] : undefined;
-    if (table) {
-      const filled = resolveTableRoll(
-        `${content} ->`,
-        table,
-        refM ? stepCtx?.alternatives?.[refM[1]] : undefined
-      ).match(/->\s*(\S.*)$/);
+    if (table && refM) {
+      applyUnique(refM[1], table);
+      const filled = resolveTableRoll(`${content} ->`, table, stepCtx?.alternatives?.[refM[1]]).match(/->\s*(\S.*)$/);
       result = filled ? filled[1].trim() : null;
     }
   } else if (step.likelihood && cf != null) {
@@ -673,15 +704,18 @@ export function resolveGmBody(body: string, features: GMFeature[], stepCtx?: GMS
   const gens = genByName(features);
   const soloLabels = autoInsertLabels(stepCtx);
   let cur: GMGeneratorAspect | null = null;
+  let drawnRows = new Map<string, Set<number>>();
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     const genM = line.match(/^gen:\s*(.+)$/);
     if (genM) {
       cur = gens[genM[1].trim()] ?? null;
+      drawnRows = new Map<string, Set<number>>();
       continue;
     }
     if (!/^\s/.test(line)) {
       cur = null; // left the gen block (a new entry head)
+      drawnRows = new Map<string, Set<number>>();
       continue;
     }
     if (!cur || !/->|→/.test(line)) continue;
@@ -698,7 +732,7 @@ export function resolveGmBody(body: string, features: GMFeature[], stepCtx?: GMS
     const childLabel = label?.replace(/^\+\s+/, "");
     const tableRef = childLabel ? stepCtx?.stepTables?.[childLabel] : undefined;
     if (tableRef) {
-      lines[i] = reResolveStepLine(line, { table: tableRef }, stepCtx, cf);
+      lines[i] = reResolveStepLine(line, { table: tableRef }, stepCtx, cf, drawnRows);
       // Interpret the rolled RESULT (by regex) and chain the matched follow-up
       // as a nested (`+ `, one indent deeper) step — Event Focus "NPC Action" →
       // `@[[Characters]]`. Clears a stale ramification below first (so a re-roll
@@ -728,13 +762,13 @@ export function resolveGmBody(body: string, features: GMFeature[], stepCtx?: GMS
       // that label, but it names its table itself, so it fills from it.
       const rowStep = ownStep ?? selfDescribedTable(line, stepCtx);
       if (rowStep && (rowStep.table || rowStep.tables || rowStep.likelihood || rowStep.interpret)) {
-        lines[i] = reResolveStepLine(line, rowStep, stepCtx, cf);
+        lines[i] = reResolveStepLine(line, rowStep, stepCtx, cf, drawnRows);
       }
       continue;
     }
     const step = label ? (steps[label] ?? steps[label.replace(/ \d+$/, "")]) : undefined;
     if (step && (step.table || step.tables || step.likelihood || step.interpret)) {
-      lines[i] = reResolveStepLine(line, step, stepCtx, cf);
+      lines[i] = reResolveStepLine(line, step, stepCtx, cf, drawnRows);
       continue;
     }
     // A generator working line — match it to one of the generator's steps by its

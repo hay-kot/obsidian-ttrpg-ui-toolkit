@@ -1,143 +1,43 @@
-# Block Format Update
+# Legacy Block History & Migration
 
-## New Unified `rpg` Namespace
+`obsidian-rpg-ui` began as a fork of `hay-kot/obsidian-dnd-ui-toolkit` and evolved through three generations of code blocks into a multi-system TTRPG environment.
 
-Starting with version 2.0, all code blocks use a unified `rpg` namespace with a meta identifier to specify the block type.
+## What Changed
 
-### What Changed?
+### 1. Unified `rpg <type>` Code Fence Namespace
 
-All code blocks now use the format `` ```rpg <type> `` instead of individual block types.
+All plugin blocks now live under a single `rpg` code-block language with a meta type (including 4+ backtick fences when nesting blocks inside `rpg rule.tab` or `rpg feature.gm`):
 
-### Block Type Mapping
-
-| Old Format | New Format | Status |
-|------------|------------|--------|
-| `` ```ability `` | `` ```rpg attributes `` | ✅ Backward compatible |
-| `` ```skills `` | `` ```rpg skills `` | ✅ Backward compatible |
-| `` ```healthpoints `` | `` ```rpg healthpoints `` | ✅ Backward compatible |
-| `` ```stats `` | `` ```rpg stats `` | ✅ Backward compatible |
-| `` ```badges `` | `` ```rpg badges `` | ✅ Backward compatible |
-| `` ```consumable `` | `` ```rpg consumable `` | ✅ Backward compatible |
-| `` ```initiative `` | `` ```rpg initiative `` | ✅ Backward compatible |
-| `` ```spell-components `` | `` ```rpg spell `` | ✅ Backward compatible |
-| `` ```event-btns `` | `` ```rpg events `` | ✅ Backward compatible |
-
-### Do I Need to Update My Documents?
-
-**No!** All old block types continue to work. The plugin maintains full backward compatibility.
-
-However, we recommend using the new format for new documents:
-
-**Old Format (still works):**
-```ability
-abilities:
-  strength: 14
-  dexterity: 16
-```
-
-**New Format (recommended):**
-```rpg attributes
-abilities:
-  strength: 14
-  dexterity: 16
-```
-
-### Why the Change?
-
-The unified namespace enables:
-- **Future multi-system support** - Support for Pathfinder, Fate, and other RPG systems
-- **New block types** - System definitions, inventory, features, session logs, and battle maps
-- **Cleaner codebase** - Single registration point instead of 9+ separate processors
-- **Better organization** - All RPG-related blocks under one namespace
-
-### Examples
-
-#### Abilities → Attributes
-
-**Before:**
-````md
-```ability
-abilities:
-  strength: 16
-  dexterity: 14
-  constitution: 15
-  intelligence: 10
-  wisdom: 12
-  charisma: 8
-proficiencies:
-  - strength
-  - constitution
-```
-````
-
-**After:**
-````md
-```rpg attributes
-abilities:
-  strength: 16
-  dexterity: 14
-  constitution: 15
-  intelligence: 10
-  wisdom: 12
-  charisma: 8
-proficiencies:
-  - strength
-  - constitution
-```
-````
-
-#### Event Buttons → Events
-
-**Before:**
-````md
-```event-btns
-items:
-  - name: Short Rest
-    value: short-rest
-  - name: Long Rest
-    value: long-rest
-```
-````
-
-**After:**
-````md
-```rpg events
-items:
-  - name: Short Rest
-    value: short-rest
-  - name: Long Rest
-    value: long-rest
-```
-````
-
-#### Spell Components → Spell
-
-**Before:**
-````md
-```spell-components
-verbal: true
-somatic: true
-material: false
-```
-````
-
-**After:**
 ````md
 ```rpg spell
-verbal: true
-somatic: true
-material: false
+circle: 1
+school: Evocation
+casting: 1 action
+range: 60 feet
+components: V, S
+duration: Instantaneous
 ```
 ````
 
-### Coming Soon
+Only ```` ```initiative ```` is still registered as a bare non-`rpg` legacy fence alias (`LEGACY_MAPPINGS` in `lib/plugin/view-registry.ts`); prefer ```` ```rpg initiative ```` in new notes.
 
-The unified namespace sets the foundation for exciting new features:
+### 2. Removal of First-Generation Standalone Sheet Widgets
 
-- **Multi-system support** - Define custom RPG systems in markdown
-- **Inventory management** - Track equipment and items
-- **Character features** - Class features, feats, and traits
-- **Session logs** - Structured session notes with automatic state updates
-- **Battle maps** - Hex and square grid maps with tokens
+Earlier versions of the toolkit used standalone hardcoded 5e YAML blocks (`ability` / `rpg attributes`, `rpg skills`, `rpg stats`, `rpg badges`, `rpg healthpoints`, `rpg consumable`, `rpg events` / `event-btns`, and `sections:`-based `rpg inventory`).
 
-Stay tuned for Phase 2!
+Those standalone widget views were retired in favor of **TypeScript system entity blocks** (`rpg character.*`, `rpg item.*`, `rpg stat.*`, `rpg feature.*`), which compute modifiers, saves, AC, skills, proficiencies, spell slots, and action cards directly from your vault's compendium notes rather than duplicating numbers across disconnected YAML blocks.
+
+| Retired Block | Current Replacement |
+| --- | --- |
+| `ability` / `rpg attributes` | `rpg character.stats` (or `rpg character.sheet`) — see [Character Sheet Overview](./character-sheet/overview.md) |
+| `skills` / `rpg skills` | `rpg character.skills` (proficiencies & expertise flow automatically from class, background, lineage, and talent choices) |
+| `stats` / `rpg badges` | `rpg character.health`, `rpg character.senses`, and `rpg character.rolls` |
+| `healthpoints` / `rpg healthpoints` | `rpg character.health` (or `rpg character.sheet`) with persistent HP, temp HP, hit dice, death saves, conditions, and exhaustion |
+| `consumable` / `rpg consumable` | `resources:` / `uses:` on `rpg feature.details` (tracked in `character.features` `spent:` and in `rpg log` via `[PC/Resource-1]`) |
+| `event-btns` / `rpg events` | Rest and downtime cards in the [Session Log](./session-log.md) Party drawer, plus sheet bookkeeping write-back |
+| `spell-components` | `rpg spell` (standalone spell card) and `rpg character.spells` (caster cantrips, prepared spells, slots, and rituals) |
+| `rpg inventory` (`sections:` shape) | `rpg character.inventory` (compendium-linked `items:`, `loadouts:`, nested container `contents:`, and `currency:`) or standalone `rpg inventory` (`items:` list) |
+
+### 3. Markdown System Blocks → TypeScript System Folders
+
+Markdown-based system definitions (`rpg system`, `system.attributes`, `system.skills`, `system.expressions`, `system.conditions`) remain readable as read-only display blocks, while active game systems are authored as TypeScript modules (`<system>/config/index.ts`) bundled on load via `esbuild-wasm`. See [TypeScript System Definitions](./concepts/system-architecture.md).

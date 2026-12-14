@@ -159,4 +159,9 @@ export interface TableDef {
    * roll reads a row. The PDF import writes it on a table whose numbers have gaps.
    */
   reroll?: boolean;
+  /**
+   * `@unique`: draws within a multi-row `gen:` spread happen without replacement — a second roll in
+   * the same spread that lands on an already-drawn row advances to the next undrawn row.
+   */
+  unique?: boolean;
 }

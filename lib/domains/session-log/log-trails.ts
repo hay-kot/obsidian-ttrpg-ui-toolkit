@@ -9,7 +9,100 @@
  * place's run by its key.
  */
 
-import type { ProseNode, ProseScene, SidebarItem } from "./prose-model";
+import { coalescePills, type ProseNode, type ProseScene, type SidebarItem, type SidebarPill } from "./prose-model";
+
+/** Format a single pill concisely for an inline trail summary (`+2 characters`, `Time +10m`). */
+function summarizePill(p: SidebarPill): string {
+  if (p.kind === "list" && p.listOp && p.items?.length) {
+    const count = p.items.length;
+    const noun = count === 1 ? p.name.toLowerCase().replace(/s$/, "") : p.name.toLowerCase();
+    return `${p.listOp}${count} ${noun}`;
+  }
+  return p.value ? `${p.name} ${p.value}` : p.name;
+}
+
+/** Trim plain words cleanly without leaving dangling quotes, parens, or articles. */
+function trimWords(raw: string, maxWords = 4): string {
+  const cleaned = raw
+    .replace(/\[\[([^\]|]*\|)?([^\]]*)\]\]/g, "$2")
+    .replace(/@?[^@"()]*?\.\w+\("([^"]+)"\)/g, "$1")
+    .replace(/@\(([^)]*)\)\s*/g, "")
+    .replace(/\[[^\]]*\]\s*/g, "")
+    .replace(/[*_`~#>@]/g, "")
+    .replace(/[""]/g, '"')
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!cleaned) return "";
+  const words = cleaned.split(" ").slice(0, maxWords);
+  while (words.length > 1 && /^(?:the|a|an|of|to|in|on|at|for|with|and|or|"|')$/i.test(words[words.length - 1])) {
+    words.pop();
+  }
+  return words.join(" ").replace(/^["'(]+|["'(,:;]+$/g, "");
+}
+
+/** A compact, meaningful summary for one Log entry in stacked/mobile trails. */
+export function entryWords(item: SidebarItem): string {
+  // 1. Scene-start card: prefer `Expected Scene` / `Altered Scene` / `Interrupt Scene`, else `Scene N`.
+  const sceneRow = item.rows.find((r) => r.scene);
+  if (sceneRow?.scene) {
+    for (const r of item.rows) {
+      const m = r.content.match(/(?:->|→)\s*((?:Expected|Altered|Interrupt)\s+Scene)\b/i);
+      if (m) return m[1];
+    }
+    return `Scene ${sceneRow.scene.number}`;
+  }
+
+  // 2. Oracle card: pair a short topic with the oracle answer (`Yes`, `No`, etc.) when present.
+  if (item.kind === "oracle") {
+    const answerRow = item.rows.find(
+      (r) => r.icon && "lucide" in r.icon && (r.icon.lucide === "Dices" || r.icon.lucide === "ArrowRight")
+    );
+    const rawAns = answerRow?.content.includes("→")
+      ? answerRow.content.split("→").pop()?.trim()
+      : answerRow?.icon && "lucide" in answerRow.icon && answerRow.icon.lucide === "ArrowRight"
+        ? answerRow.content.trim()
+        : undefined;
+    const ans = rawAns?.replace(/\s*\([^)]*\)\s*$/, "").trim();
+    const qRow = item.rows.find((r) => r.content);
+    const topic = qRow ? trimWords(qRow.content.replace(/\?+$/, ""), ans ? 3 : 4) : "";
+    if (ans && topic) return `${topic} → ${ans}`;
+    if (ans) return `Oracle → ${ans}`;
+    if (topic) return topic;
+  }
+
+  // 3. Standalone roll / check card: `Label → Outcome` (e.g. `Stealth → Success`, `Common Gemstones ×7`).
+  if (item.kind === "roll") {
+    const r0 = item.rows.find((r) => r.content);
+    if (r0) {
+      const bar = r0.content.indexOf("|");
+      const label = bar > 0 ? trimWords(r0.content.slice(0, bar), 4) : "";
+      const outcome = r0.content.match(/(?:->|→)\s*([^;]+)$/)?.[1]?.trim();
+      const shortOutcome = outcome && outcome.split(/\s+/).length <= 2 ? outcome : undefined;
+      if (label && shortOutcome && !r0.content.includes(";")) return `${label} → ${shortOutcome}`;
+      if (label) return label;
+    }
+  }
+
+  // 4. Action / turn / general content row.
+  const row = item.rows.find((r) => r.content);
+  if (row) {
+    const base = row.content.includes("|") ? row.content.split("|")[0] : row.content;
+    const actor = row.actorPill?.label;
+    const words = trimWords(base, actor ? 3 : 4);
+    if (actor && words && !words.toLowerCase().startsWith(actor.toLowerCase())) {
+      return `${actor} · ${words}`;
+    }
+    if (words) return words;
+  }
+
+  // 5. Tag-only / pill-only bookkeeping card (`+2 characters`, `Time +10m`, `Chaos Factor 4 → 3`).
+  const pills = coalescePills(item.rows.flatMap((r) => r.pills));
+  if (pills.length > 0) {
+    return pills.slice(0, 2).map(summarizePill).join(" · ");
+  }
+
+  return "";
+}
 
 /** Where a run of entries goes: before everything, after a scene's heading, or after a passage. */
 export const TRAIL_START = "start";

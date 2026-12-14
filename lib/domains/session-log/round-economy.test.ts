@@ -64,7 +64,7 @@ describe("a round's economy", () => {
     expect([three.action, three.attacks]).toEqual([2, 3]);
   });
 
-  it("draws a Multiattack's line and its attacks together", () => {
+  it("draws a Multiattack's line and its attacks together inside the actor's unified turn card", () => {
     const multi = (_a: string, name?: string) => (name === "Multiattack" ? { count: 2, attacks: [] } : undefined);
     const segs = segments([
       "[COMBAT]",
@@ -76,9 +76,11 @@ describe("a round's economy", () => {
       "d: Attack | d20+4=9 vs AC 16",
     ]);
     const items = withRoundEconomy(buildSidebarItems(segs), roundEconomies(segs, kindOf, multi));
-    const attacks = items.filter((i) => i.kind === "action");
-    expect(attacks.map((i) => i.group)).toEqual(["part", "last"]);
-    expect(attacks[0].rows[0].pills[0]).toEqual({ name: "Multiattack", value: "2 attacks", kind: "multiattack" });
+    expect(items).toHaveLength(1);
+    expect(items[0].kind).toBe("turn");
+    expect(items[0].rows[0].content).toBe("Tinkerer's round");
+    expect(items[0].rows[1].pills[0]).toEqual({ name: "Multiattack", value: "2 attacks", kind: "multiattack" });
+    expect(items[0].rows.some((r) => r.content.includes('action("Multiattack")'))).toBe(false);
   });
 
   it("counts what rides with an attack when it's a bonus action of its own", () => {
@@ -131,10 +133,11 @@ describe("a round's economy", () => {
       [{ actor: "Lilith", name: "Opportunity Attack" }],
     ]);
     const items = withRoundEconomy(buildSidebarItems(segs), economies);
-    const glaive = items.find((i) => i.rows[0]?.content.includes("Glaive"));
-    expect(items.some((i) => i.rows[0]?.content.includes("Opportunity Attack"))).toBe(false);
-    expect([glaive?.group, glaive?.rows[0].pills[0]]).toEqual([
-      "last",
+    expect(items).toHaveLength(1);
+    const glaiveRow = items[0].rows.find((r) => r.content.includes("Glaive"));
+    expect(items[0].rows.some((r) => r.content.includes("Opportunity Attack"))).toBe(false);
+    expect([glaiveRow?.dividerBefore, glaiveRow?.pills[0]]).toEqual([
+      true,
       { name: "Opportunity Attack", value: "1 attack", kind: "multiattack" },
     ]);
   });
@@ -206,7 +209,9 @@ describe("a round's economy", () => {
     expect(huntsman).toMatchObject({ action: 1, attacks: 2 });
     expect(huntsman.multiattack?.strikes.length).toBe(2);
     const items = withRoundEconomy(buildSidebarItems(segs), economies);
-    expect(items.filter((i) => i.kind === "action").map((i) => i.group)).toEqual(["part", "last"]);
+    expect(items).toHaveLength(2); // Turn 1 + Huntsman's unified turn card
+    expect(items[1].kind).toBe("turn");
+    expect(items[1].rows[1].pills[0]).toEqual({ name: "Multiattack", value: "2 attacks", kind: "multiattack" });
   });
 
   it("strips wikilink markup from reacted actor labels", () => {
@@ -225,10 +230,14 @@ describe("a round's economy", () => {
     expect(stenarB.reaction).toBe(1);
   });
 
-  it("marks items inside a combat round with inRound and stops after [/COMBAT]", () => {
+  it("joins a combatant's round into one inRound turn card, stops after [/COMBAT], and collapses consecutive Surprised turns", () => {
     const segs = segments([
       "[COMBAT]",
       "T1",
+      "R(Jacqui Ilitul)",
+      "@(Jacqui) Surprised",
+      "R(Talon Pallton)",
+      "@(Talon) Surprised",
       "R(Kowyn)",
       '@(Kowyn) @[[Kowyn]].action("Icicle Javelin") → Kobold',
       '@(Kowyn) @[[Kowyn]].action("Nature\'s Gift") → Jacqui',
@@ -236,13 +245,32 @@ describe("a round's economy", () => {
       "@(Party) Short rest",
     ]);
     const items = withRoundEconomy(buildSidebarItems(segs), roundEconomies(segs, kindOf));
-    const flags = items.map((i) => [i.kind, !!i.inRound]);
+    const flags = items.map((i) => [i.kind, !!i.inRound, i.rows[0].content]);
     expect(flags).toEqual([
-      ["round", false],
-      ["turn", false],
-      ["action", true],
-      ["action", true],
-      ["action", false],
+      ["round", false, "Turn 1"],
+      ["turn", true, "Surprised — Jacqui, Talon (skip first turn)"],
+      ["turn", true, "Kowyn's round"],
+      ["action", false, "Short rest"],
     ]);
+  });
+
+  it("reconciles turn-end self -prone onto an earlier Stands up step in the same turn card", () => {
+    const segs = segments([
+      "[COMBAT]",
+      "T3",
+      "R(Kowyn)",
+      "@(Kowyn) Stands up",
+      '@(Kowyn) @[[Kowyn]].action("Magnetobolt º") → Stenar B',
+      "d: Attack | 2d20kh1+6=[4,16]=22 vs 13 -> Success",
+      "d: Force damage | 1d6=5",
+      "d: Stenar B · STR save (Magnetobolt) | d20+2=10 vs 14 -> Failure",
+      "=> Kowyn scrambled up and yanked it flat. [PC:Kowyn|-prone] [F:Stenar B|+prone]",
+    ]);
+    const items = withRoundEconomy(buildSidebarItems(segs), roundEconomies(segs, kindOf));
+    const turnCard = items.find((i) => i.kind === "turn")!;
+    const standRow = turnCard.rows.find((r) => r.content === "Stands up")!;
+    const magRow = turnCard.rows.find((r) => r.content.includes("Magnetobolt"))!;
+    expect(standRow.inflicts).toEqual([{ add: false, condition: "prone" }]);
+    expect(magRow.inflicts).toBeUndefined();
   });
 });

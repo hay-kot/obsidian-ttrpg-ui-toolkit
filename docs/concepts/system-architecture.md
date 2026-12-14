@@ -1,186 +1,141 @@
-# System Architecture
+# TypeScript System Definitions
 
-The RPG UI Toolkit uses a flexible system abstraction layer that allows multiple RPG systems (D&D 5e, Fate, etc.) to be supported with their own rules and mechanics.
+`obsidian-rpg-ui` separates **plugin infrastructure** (Markdown post-processing, state persistence, Lonelog parsing, maps, tables, PDF import, CLI execution) from **game-system mechanics** (ability scores, proficiency formulas, character-sheet layout, entity blocks, compendium lookups, and custom `@[[…]]` views).
 
-## Overview
+A game system lives right inside your vault as a TypeScript folder—such as `tales-of-the-valiant/config/`—bundled on the fly in Obsidian (desktop and mobile) via `esbuild-wasm` and cached in `.system-bundle-cache/` keyed by plugin version. When no custom system is mapped for a folder, the plugin falls back to its built-in D&D 5e baseline (`lib/systems/dnd5e.ts`).
 
-A **system** defines:
-- Core attributes (e.g., Strength, Dexterity for D&D 5e)
-- Skills and their attribute associations
-- Mathematical expressions for calculations
-- Feature types and their display order
-- Entity types (character, class, race, monster, etc.)
-- Provider/Collector relationships for features
+## Folder Mapping & IDE Setup
 
-## Feature Provider/Collector Pattern
+1. Create a folder in your vault with an `index.ts` entry point (for example `my-system/config/index.ts`).
+2. In **Settings › Dnd UI Toolkit › Systems & links › Systems**, map your campaign/compendium folder paths to `my-system/config`.
+3. Add a `tsconfig.json` at your vault root so your editor resolves `"rpg-ui-toolkit"` types (`api.d.ts`):
 
-The system uses a provider/collector pattern to manage features across different entity types:
-
-### Feature Collectors
-
-**Collectors** are entity types that **receive and display** features from other files. Examples:
-- `character` - Player characters
-- `monster` - NPCs and creatures
-
-A character note automatically collects features from:
-- Their class (based on frontmatter `class` field)
-- Their race (based on frontmatter `race` field)
-- Direct features defined in the character's own `rpg features` block
-
-### Feature Providers
-
-**Providers** are entity types that **define features to pass on** to collectors. Examples:
-- `class` - D&D classes (Fighter, Wizard, etc.)
-- `race` - D&D races (Human, Elf, etc.)
-
-A class note defines features that characters of that class will receive, often with level requirements.
-
-### Example Flow
-
-```
-Fighter.md (class provider)
-├─ rpg features
-│  └─ Second Wind (level 1, type: bonus_action)
-│  └─ Action Surge (level 2, type: active)
-│  └─ Extra Attack (level 5, type: passive)
-
-Human.md (race provider)
-├─ rpg features
-│  └─ Extra Language (no level requirement)
-│  └─ Versatile (+1 to all abilities)
-
-Conan.md (character collector)
-├─ frontmatter: class: Fighter, race: Human, level: 5
-└─ Displays all features:
-   - Second Wind (from Fighter)
-   - Action Surge (from Fighter)
-   - Extra Attack (from Fighter)
-   - Extra Language (from Human)
-   - Versatile (from Human)
-```
-
-## System Definition
-
-In the system configuration (`lib/systems/dnd5e.ts` for D&D 5e), you define:
-
-### Feature System Configuration
-
-The `features` object in the system defines the complete feature system:
-
-```typescript
-features: {
-  categories: [
-    { id: "action", label: "Action", icon: "⚔️" },
-    { id: "bonus_action", label: "Bonus Action", icon: "⚡" },
-    { id: "reaction", label: "Reaction", icon: "🛡️" },
-    { id: "passive", label: "Passive", icon: "👁️" },
-    { id: "active", label: "Active", icon: "✨" },
-  ],
-  providers: ["class", "race"],
-  collectors: ["character", "monster"],
-}
-```
-
-**The order in the `categories` array determines the display order** when features are grouped by type.
-
-The `providers` and `collectors` arrays define which entity types participate in the feature inheritance system. These arrays reference entity type names defined in the `entities` configuration.
-
-### Spellcasting System Configuration
-
-The `spellcasting` object in the system defines spell circles (levels), spell lists, and caster relationships:
-
-```typescript
-spellcasting: {
-  circles: [
-    { id: "cantrip", label: "Cantrip", icon: "✨" },
-    { id: "1", label: "1st Level", icon: "1️⃣" },
-    { id: "2", label: "2nd Level", icon: "2️⃣" },
-    // ... up to 9th level
-  ],
-  lists: [
-    { id: "wizard", label: "Wizard Spells", icon: "📚" },
-    { id: "cleric", label: "Cleric Spells", icon: "✝️" },
-    { id: "druid", label: "Druid Spells", icon: "🌿" },
-    // ... other spell lists
-  ],
-  providers: ["class", "subclass"],
-  collectors: ["character", "monster"],
-}
-```
-
-**The order in the `circles` array determines the display order** when spells are grouped by level.
-
-**The `lists` array defines different spell sources** available in the system. In D&D 5e, each class has its own spell list (Wizard Spells, Cleric Spells, etc.). This allows:
-- Spells to be categorized by which classes can access them
-- Different spell sources for multiclass characters
-- Spell list filtering and organization
-
-Similar to features, spellcasting uses a provider/collector pattern:
-- **Providers** (class, subclass) define spell lists and grant access to specific spells
-- **Collectors** (character, monster) learn and cast spells from those lists
-
-This allows different magic systems:
-- D&D 5e uses 10 circles (Cantrip + 1st-9th level) and 9 spell lists (one per spellcasting class)
-- Other systems might use different structures (e.g., Fate uses "spells" as aspects, or systems without discrete spell lists)
-
-### Entity Type Definitions
-
-Each entity type in `entities` has two parts: frontmatter field definitions and default features:
-
-```typescript
-entities: {
-  character: {
-    frontmatter: [
-      { name: "proficiency_bonus", type: "number", default: 2 },
-      { name: "level", type: "number", default: 1 }
-    ],
-    features: [
-      { name: "Dash", type: "action", description: "Double your speed..." },
-      { name: "Opportunity Attack", type: "reaction", description: "..." }
-    ]
-  },
-  class: {
-    frontmatter: [
-      { name: "hit_die", type: "string", default: "d8" }
-    ]
-  },
-  subclass: {
-    frontmatter: [
-      { name: "parent_class", type: "string", default: "" }
-    ]
-  },
-  race: {
-    frontmatter: [
-      { name: "size", type: "string", default: "medium" },
-      { name: "speed", type: "number", default: 30 }
-    ]
+```json
+{
+  "compilerOptions": {
+    "jsx": "react",
+    "paths": {
+      "rpg-ui-toolkit": [".obsidian/plugins/obsidian-rpg-ui/api.d.ts"]
+    }
   }
 }
 ```
 
-**Frontmatter fields** define the data structure for notes of that entity type.
+Whenever any Markdown note inside a mapped system folder changes, the plugin invalidates that system's bundle and re-renders open character sheets automatically. You can also force a rebuild anytime with the command **Reload systems & re-render active views**.
 
-**Default features** (optional) define features available to all entities of that type. For example, in D&D 5e, all characters can Dash, Dodge, and make Opportunity Attacks. These default features are automatically available without needing to be defined in individual character notes.
+---
 
-Entity roles (provider vs collector) are defined in the `features.providers` and `features.collectors` arrays, not in the entity definitions themselves.
+## Defining a System (`CreateSystem`)
 
-## Phase 2 vs Phase 3
+`index.ts` exports `system = CreateSystem(...)` and optionally `export { ruleViews }`:
 
-**Phase 2 (Current):**
-- System defined in code (`lib/systems/dnd5e.ts`)
-- D&D 5e is the only built-in system
-- All files use D&D 5e system
+```ts
+import { CreateSystem, CreateEntity } from "rpg-ui-toolkit";
+import attributes from "./attributes";
+import character from "./entities/character";
+import item from "./entities/item";
+import stat from "./entities/stat";
+export { ruleViews } from "./rule-views";
 
-**Phase 3 (Future):**
-- Systems defined in markdown files using `rpg system` blocks
-- Multiple systems can coexist
-- Folder-based system assignment
-- Custom systems without code changes
+export const system = CreateSystem(async ({ wiki }) => ({
+  name: "Tales of the Valiant",
+  attributes,
+  skills: await wiki.folder("glossary/skills"),
+  conditions: await wiki.folder("glossary/conditions"),
 
-## Benefits
+  entities: {
+    character,
+    item,
+    stat,
+    class: CreateEntity(() => ({
+      frontmatter: [{ name: "hit_die", type: "string", default: "d8" }],
+    })),
+    subclass: CreateEntity(() => ({
+      frontmatter: [{ name: "parent_class", type: "string", default: "" }],
+    })),
+    lineage: CreateEntity(() => ({
+      frontmatter: [
+        { name: "size", type: "string", default: "medium" },
+        { name: "speed", type: "number", default: 30 },
+      ],
+    })),
+    heritage: CreateEntity(() => ({ frontmatter: [] })),
+    background: CreateEntity(() => ({ frontmatter: [] })),
+  },
 
-1. **Separation of Concerns**: Features are defined where they logically belong (class notes, race notes)
-2. **Reusability**: Multiple characters can reference the same class/race notes
-3. **Maintainability**: Update a class feature once, all characters of that class see the change
-4. **Extensibility**: Easy to add new provider types (backgrounds, feats, magic items)
-5. **Flexibility**: Works with any RPG system, not just D&D 5e
+  features: {
+    categories: [
+      { id: "action", label: "Action", icon: "⚔️" },
+      { id: "bonus_action", label: "Bonus Action", icon: "⚡" },
+      { id: "reaction", label: "Reaction", icon: "🛡️" },
+      { id: "free_action", label: "Free Action", icon: "✨" },
+      { id: "passive", label: "Passive", icon: "📋" },
+      { id: "resource", label: "Resource" },
+    ],
+    providers: ["class", "subclass", "lineage", "heritage", "background"],
+    collectors: ["character", "monster"],
+  },
+
+  spellcasting: {
+    circles: [
+      { id: "cantrip", label: "Cantrip", icon: "0" },
+      { id: "1", label: "1st Level", icon: "1" },
+      // … up to 9th circle
+    ],
+    lists: [
+      { id: "cleric", label: "Cleric Spells" },
+      { id: "druid", label: "Druid Spells" },
+      { id: "wizard", label: "Wizard Spells" },
+    ],
+    providers: ["class", "subclass"],
+    collectors: ["character", "monster"],
+    casters: {
+      full: { name: "Full Caster", levelConversion: (l) => l },
+      half: { name: "Half Caster", levelConversion: (l) => Math.floor(l / 2) },
+      third: { name: "Third Caster", levelConversion: (l) => Math.floor(l / 3) },
+    },
+  },
+}));
+```
+
+### The `wiki` Vault Reader
+
+Inside `CreateSystem` and `CreateEntity`, `wiki.file(path)` and `wiki.folder(path)` read Markdown notes from the system's vault tree and return rich descriptors with frontmatter keys promoted to top-level properties alongside `$path`, `$name`, `$contents`, `$tags`, and `$aliases`.
+
+---
+
+## Defining Entities, Expressions & Blocks (`CreateEntity`)
+
+Each entity (`character`, `item`, `stat`, `feature`) defines:
+
+- **`lookup` / `lookups`**: Pre-indexed compendium maps built from `wiki.folder(...)` (classes, subclasses, lineages, talents, spells, weapons, armor, magic items, containers).
+- **`expressions`**: Pure derived calculations shared across blocks, the session log, and the `rpg` CLI—such as `CharacterLevel`, `ProficiencyBonus`, `ArmorClass`, `HitPoints`, `Modifier(name)`, `SpellSlots(caster)`, and `SessionActions`.
+- **`blocks`**: React components (`CreateComponent`) dispatched whenever a note renders `rpg <entity>.<block>` (for example `rpg character.header`, `rpg item.magic`, `rpg stat.monster`).
+
+### Component Props & Live YAML Patching
+
+Every entity block component receives:
+
+| Prop | What It Provides |
+| --- | --- |
+| `self` | Parsed YAML of this fence, plus setter helpers that rewrite keys back into the note via `patchYamlBlock` and refresh sibling blocks. |
+| `blocks` | Parsed YAML of all sibling `rpg <entity>.*` blocks in the same note (so `character.rolls` reads `character.inventory` and `character.stats`). |
+| `system` | System attributes, skills, conditions, and traits. |
+| `sourcePath`, `app`, `trigger` | Host note path, Obsidian `App` handle, and per-note entity event bus. |
+| Lookups & `expressions` | Bound compendium indexes and computed entity expressions. |
+
+### `SessionActions`: Bridging Sheets to the Session Log
+
+When an entity defines a `SessionActions` expression (`character` and `stat`), [`rpg log`](../session-log.md) calls it automatically for every party member and combat foe—turning equipped weapons, loadouts, weapon options, prepared spells, tools, class tactics, toggles, and passives into interactive cards in the log's hotbar without duplicating rules.
+
+---
+
+## Custom `@[[…]]` Views (`ruleViews`)
+
+Exporting `ruleViews` from `config/index.ts` registers custom inline rendering functions (`h1`–`h6`, `bare`, `float`, `callout`, `spread`, `commentary`, `row`, `tab`, `banner`, `stat`, `spell`, `magic`, `danger`, or your own views) for [`@[[File]].view(args)`](../components/rules-and-references.md).
+
+`"rpg-ui-toolkit"` exports ready-made UI primitives and domain helpers—including `Markdown`, `RuleSide`, `StatblockMonster`, `StatblockVehicle`, `StatblockGroup`, `ItemMagicCard`, `SpellCard`, `resolveStatFeatures`, `getRuleValue`, and `resolveVaultImage`—so system definitions stay concise.
+
+## Read-Only Markdown System Blocks
+
+For inspecting or prototyping standalone system specs in prose, the plugin also renders `rpg system`, `rpg system.attributes`, `rpg system.skills`, `rpg system.expressions`, and `rpg system.conditions` as read-only reference cards (`lib/views/SystemViews.tsx`).

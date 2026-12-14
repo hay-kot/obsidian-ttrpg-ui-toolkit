@@ -2193,8 +2193,9 @@ p.rpg-item-magic-card__subtitle {
   border-bottom: none;
 }
 .lonelog-sidebar-item.in-multiattack {
-  margin-left: 0.15rem;
-  padding-left: 0.6rem;
+  margin-inline: 0.15rem;
+  padding-inline: 0.55rem 0.45rem;
+  background: color-mix(in srgb, var(--log-ink, var(--text-accent)) 5%, transparent);
 }
 .lonelog-sidebar-item.in-multiattack table.lonelog-sidebar-table,
 .lonelog-sidebar-item:has(+ .lonelog-sidebar-item.in-multiattack) table.lonelog-sidebar-table {
@@ -2202,20 +2203,24 @@ p.rpg-item-magic-card__subtitle {
   margin-bottom: 0;
 }
 .lonelog-sidebar-item.in-multiattack:not(.in-multiattack + .in-multiattack) {
-  margin-top: 0.3rem;
+  margin-top: 0.35rem;
+  padding-top: 0.45rem;
+  border-top-left-radius: 6px;
+  border-top-right-radius: 6px;
 }
 .lonelog-sidebar-item.in-multiattack.is-part {
   border-bottom: none;
-  padding-bottom: 0.1rem;
-}
-.lonelog-sidebar-item.in-multiattack:not(.in-multiattack + .in-multiattack) {
-  border-top-right-radius: 6px;
+  padding-bottom: 0.35rem;
 }
 .lonelog-sidebar-item.in-multiattack.is-last {
+  margin-bottom: 0.35rem;
+  padding-bottom: 0.45rem;
+  border-bottom: none;
+  border-bottom-left-radius: 6px;
   border-bottom-right-radius: 6px;
 }
 .lonelog-sidebar-item.in-multiattack.is-part + .lonelog-sidebar-item.in-multiattack {
-  padding-top: 0.15rem;
+  padding-top: 0.35rem;
   background-image:
     linear-gradient(
       to right,
@@ -2231,6 +2236,9 @@ p.rpg-item-magic-card__subtitle {
 .lonelog-sidebar .lonelog-sidebar-item:hover {
   background: color-mix(in srgb, var(--log-ink, var(--text-accent)) 6%, transparent);
 }
+.lonelog-sidebar .lonelog-sidebar-item.in-multiattack:hover {
+  background-color: color-mix(in srgb, var(--log-ink, var(--text-accent)) 9%, transparent);
+}
 .lonelog-sidebar .lonelog-sidebar-item.is-selected {
   background: light-dark(rgba(109, 124, 186, 0.12), rgba(109, 124, 186, 0.2));
 }
@@ -2240,6 +2248,7 @@ p.rpg-item-magic-card__subtitle {
 }
 .lonelog-sidebar-table {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
   margin: 0;
 }
@@ -2254,16 +2263,18 @@ p.rpg-item-magic-card__subtitle {
   line-height: 1.45;
 }
 .lonelog-sidebar-table td.lonelog-row-icon {
-  width: 1.25em;
-  min-width: 1.25em;
-  box-sizing: content-box;
+  width: 2rem;
+  min-width: 2rem;
+  box-sizing: border-box;
   padding: 0.05rem 0.35rem 0.05rem 0.4rem;
   text-align: center;
   white-space: nowrap;
   color: var(--text-muted);
 }
 .lonelog-row-content {
-  width: 100%;
+  width: auto;
+  min-width: 0;
+  overflow-wrap: break-word;
 }
 .lonelog-row-detail {
   display: block;
@@ -2307,6 +2318,20 @@ p.rpg-item-magic-card__subtitle {
   color: var(--text-normal);
   font-weight: 500;
   white-space: pre-line;
+}
+.lonelog-formula-result.is-long,
+.lonelog-entries textarea.lonelog-formula-result-input.is-long {
+  font-weight: 400;
+}
+.lonelog-formula-result.is-long.is-editable {
+  cursor: text;
+}
+.lonelog-formula-result-lead {
+  font-weight: 600;
+}
+.lonelog-detail-reason {
+  color: var(--text-muted);
+  font-style: italic;
 }
 .lonelog-choice {
   position: relative;
@@ -2577,26 +2602,148 @@ p.rpg-item-magic-card__subtitle {
   opacity: 0.7;
 }
 .lonelog-tag-strip-cell {
+  width: auto;
+  min-width: 0;
+  overflow-wrap: break-word;
   padding-bottom: 0.25rem !important;
+}
+.lonelog-tag-strip-cell.is-footer {
+  padding-top: 0.22rem !important;
+  padding-bottom: 0.05rem !important;
+}
+.lonelog-row-inline-pills {
+  display: inline-block;
+  margin-left: 0.45em;
+  vertical-align: baseline;
+}
+.lonelog-row-inline-pills.is-before {
+  display: block;
+  margin-left: 0;
+  margin-bottom: 0.1rem;
+}
+.lonelog-tag-strip.is-inline {
+  display: inline;
+}
+details.lonelog-carryover-lists {
+  margin: 0.25rem 0 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+summary.lonelog-carryover-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  padding: 0.08rem 0.45rem;
+  border-radius: 4px;
+  background: color-mix(in srgb, light-dark(#7a4b8c, #c39bd8) 11%, transparent);
+  color: color-mix(in srgb, light-dark(#7a4b8c, #c39bd8) 72%, var(--text-normal));
+  font-size: max(11px, 0.84em);
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+  list-style: none;
+}
+summary.lonelog-carryover-summary::-webkit-details-marker {
+  display: none;
+}
+summary.lonelog-carryover-summary::before {
+  content: "\25b8";
+  font-size: 0.9em;
+  opacity: 0.8;
+}
+details.lonelog-carryover-lists[open] > summary.lonelog-carryover-summary::before {
+  content: "\25be";
+}
+.lonelog-carryover-body {
+  margin-top: 0.35rem;
 }
 .lonelog-tag-strip {
   display: block;
   line-height: 1.5;
+  overflow-wrap: break-word;
 }
-.lonelog-tag {
+.lonelog-tag:not(.is-list-block) {
+  display: inline-block;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.lonelog-tag:not(.is-list-block) .lonelog-tag-val {
   white-space: nowrap;
 }
-.lonelog-tag + .lonelog-tag::before {
+.lonelog-tag.kind-dial .lonelog-tag-val,
+.lonelog-tag.kind-weather .lonelog-tag-val,
+.lonelog-tag.kind-group .lonelog-tag-val {
+  white-space: normal;
+}
+.lonelog-tag:not(.is-list-block):has(+ .lonelog-tag:not(.is-list-block))::after {
   content: "\b7";
   margin: 0 0.45em;
   color: var(--text-faint);
   font-weight: 400;
+}
+.lonelog-action-qualifier {
+  color: var(--text-muted);
+  font-weight: 400;
+  font-size: 0.92em;
+}
+.lonelog-tag.is-list-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  margin-bottom: 0.35rem;
+}
+.lonelog-tag.is-list-block:last-child {
+  margin-bottom: 0;
+}
+.lonelog-tag-head {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.3rem;
+}
+.lonelog-tag-head .lonelog-tag-key,
+.lonelog-tag-head .lonelog-tag-key--sheet {
+  margin-right: 0;
+}
+.lonelog-tag-count {
+  font-size: 0.8em;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-faint);
+}
+.lonelog-tag-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.22rem 0.28rem;
+}
+.lonelog-tag-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.25em;
+  max-width: 100%;
+  padding: 0.08rem 0.4rem;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--lonelog-tag-hue, var(--text-muted)) 9%, transparent);
+  line-height: 1.35;
+  overflow-wrap: break-word;
+}
+.lonelog-tag-op {
+  flex-shrink: 0;
+  font-weight: 700;
+  color: var(--lonelog-tag-hue, var(--text-muted));
+  opacity: 0.85;
+}
+.lonelog-tag-item-text {
+  color: var(--text-normal);
+  font-weight: 500;
 }
 .lonelog-tag-key {
   font-size: 0.86em;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
+  white-space: nowrap;
   color: var(--lonelog-tag-hue, var(--text-muted));
   opacity: 0.85;
   margin-right: 0.3em;
@@ -2687,6 +2834,27 @@ p.rpg-item-magic-card__subtitle {
 .lonelog-tag.kind-warn {
   --lonelog-tag-hue: light-dark(#c0524f, #e57373);
 }
+.lonelog-tag.kind-move,
+.lonelog-tag.kind-move-over,
+.lonelog-tag.kind-warn,
+.lonelog-tag.kind-cf {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: keep-all;
+}
+.lonelog-tag.kind-move-over {
+  --lonelog-tag-hue: light-dark(#9a5b00, #f0b44c);
+  display: inline-flex;
+  align-items: baseline;
+  padding: 0 0.38em;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, light-dark(#9a5b00, #f0b44c) 48%, transparent);
+  background: color-mix(in srgb, light-dark(#9a5b00, #f0b44c) 12%, transparent);
+}
+.lonelog-tag.kind-move-over .lonelog-tag-val {
+  color: light-dark(#8a5000, #f0b44c);
+  font-weight: 600;
+}
 .lonelog-tag.kind-pc {
   --lonelog-tag-hue: light-dark(#4d5aa0, #a0a0d0);
 }
@@ -2743,6 +2911,7 @@ p.rpg-item-magic-card__subtitle {
   display: inline;
 }
 .lonelog-tag-dice {
+  white-space: nowrap;
   margin-right: 0.5em;
 }
 .lonelog-roll-chip + .lonelog-roll-chip {
@@ -3371,38 +3540,55 @@ button.lonelog-bookkeeping-write.is-quiet {
   margin: 0;
 }
 .lonelog-sidebar .lonelog-sidebar-item.kind-round,
-.lonelog-sidebar .lonelog-sidebar-item.kind-turn,
-.lonelog-entries .lonelog-sidebar-item.kind-round,
-.lonelog-entries .lonelog-sidebar-item.kind-turn {
-  padding: 0.35rem 0.1rem 0;
+.lonelog-entries .lonelog-sidebar-item.kind-round {
+  padding: 0.45rem 0.1rem 0.2rem;
   border-bottom: none;
   color: var(--text-muted);
 }
-.lonelog-sidebar-item.kind-round + .lonelog-sidebar-item,
-.lonelog-sidebar-item.kind-turn + .lonelog-sidebar-item {
-  padding-top: 0.1rem;
+.lonelog-sidebar .lonelog-sidebar-item.kind-turn,
+.lonelog-entries .lonelog-sidebar-item.kind-turn {
+  padding-block: 0.55rem;
+  border-bottom: 1px solid var(--log-rule, var(--background-modifier-border));
+  color: var(--text-normal);
+}
+.lonelog-sidebar-item.kind-turn tbody > tr:first-child > td {
+  color: var(--text-muted);
+  padding-bottom: 0.2rem;
+}
+.lonelog-sidebar-table tr.has-divider > td {
+  padding-top: 0.32rem;
+  border-top: 1px dashed color-mix(in srgb, var(--log-rule, var(--background-modifier-border)) 75%, transparent);
+}
+.lonelog-sidebar-item.kind-round + .lonelog-sidebar-item {
+  padding-top: 0.2rem;
 }
 .lonelog-sidebar-item.kind-round .lonelog-row-content {
   font-weight: 600;
   letter-spacing: 0.02em;
 }
 .lonelog-economy {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 0.3em;
-  margin-left: 0.6em;
-  vertical-align: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.28em 0.35em;
+  margin: 0.28rem 0 0;
 }
 .lonelog-economy-slot {
-  padding: 0 0.4em;
-  border: 1px dashed var(--background-modifier-border);
+  padding: 0 0.45em;
+  border: 1px dashed color-mix(in srgb, var(--log-rule, var(--background-modifier-border)) 75%, var(--text-faint));
   border-radius: 999px;
   font-size: 0.72em;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   line-height: 1.5;
+  white-space: nowrap;
+  flex-shrink: 0;
   color: var(--text-faint);
+}
+.lonelog-economy-sub {
+  margin-left: 0.28em;
+  opacity: 0.85;
 }
 .lonelog-economy-slot.is-used {
   border-style: solid;
@@ -3411,14 +3597,17 @@ button.lonelog-bookkeeping-write.is-quiet {
   color: var(--log-ink, var(--text-accent));
 }
 .lonelog-economy-slot.is-over {
-  border-color: light-dark(#b3261e, #ef6a5d);
-  background: color-mix(in srgb, light-dark(#b3261e, #ef6a5d) 14%, transparent);
-  color: light-dark(#b3261e, #ef6a5d);
+  border-style: solid;
+  border-color: color-mix(in srgb, light-dark(#9a5b00, #f0b44c) 65%, transparent);
+  background: color-mix(in srgb, light-dark(#9a5b00, #f0b44c) 14%, transparent);
+  color: light-dark(#8a5000, #f0b44c);
 }
 .lonelog-economy-attacks {
   font-size: max(0.82em, 12px);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
   color: var(--text-muted);
 }
 .lonelog-economy-reacted {
@@ -3738,6 +3927,59 @@ button.lonelog-bookkeeping-write.is-quiet {
 .lonelog-sidebar .lonelog-sidebar-item {
   padding-block: 0.6rem;
   border-bottom: 1px solid var(--log-rule, var(--background-modifier-border));
+}
+.lonelog-sidebar .lonelog-sidebar-item:has(+ .lonelog-sidebar-item.kind-round),
+.lonelog-entries .lonelog-sidebar-item:has(+ .lonelog-sidebar-item.kind-round) {
+  border-bottom: 1px solid var(--log-rule, var(--background-modifier-border));
+}
+.lonelog-sidebar .lonelog-sidebar-item.kind-round + .lonelog-sidebar-item.kind-turn,
+.lonelog-entries .lonelog-sidebar-item.kind-round + .lonelog-sidebar-item.kind-turn {
+  margin-top: 0;
+  padding-top: 0.25rem;
+  border-top: none;
+}
+.lonelog-sidebar .lonelog-sidebar-item.in-multiattack {
+  padding-block: 0.45rem;
+}
+.lonelog-sidebar .lonelog-sidebar-item.in-multiattack.is-part {
+  padding-bottom: 0.35rem;
+  border-bottom: none;
+}
+.lonelog-sidebar .lonelog-sidebar-item.in-multiattack.is-part + .lonelog-sidebar-item.in-multiattack {
+  padding-top: 0.35rem;
+}
+.lonelog-sidebar .lonelog-sidebar-item.in-multiattack.is-last {
+  border-bottom: none;
+}
+.lonelog-sidebar-item.kind-rule,
+.lonelog-sidebar .lonelog-sidebar-item.kind-rule {
+  margin-block: 0.35rem;
+  padding: 0.45rem 0.5rem 0.45rem 0.1rem;
+  border: 1px solid color-mix(in srgb, #6d7cba 24%, transparent);
+  border-radius: var(--radius-s, 4px);
+  background: color-mix(in srgb, #6d7cba 8%, transparent);
+}
+.lonelog-sidebar-item.kind-rule .lonelog-row-icon,
+.lonelog-sidebar-item.kind-rule .lonelog-row-lucide,
+.lonelog-sidebar-table tr.is-rule .lonelog-row-icon,
+.lonelog-sidebar-table tr.is-rule .lonelog-row-lucide {
+  color: light-dark(color-mix(in srgb, #6d7cba 75%, var(--text-normal)), #a0a0d0);
+  opacity: 0.92;
+}
+.lonelog-sidebar-item.kind-rule .lonelog-row-label,
+.lonelog-sidebar-table tr.is-rule .lonelog-row-label {
+  color: light-dark(color-mix(in srgb, #6d7cba 75%, var(--text-normal)), #a0a0d0);
+}
+.lonelog-sidebar-item.kind-rule .lonelog-row-content {
+  color: var(--text-normal);
+  font-style: normal;
+}
+.lonelog-sidebar-item.kind-meta .lonelog-row-content {
+  color: var(--text-muted);
+  font-style: italic;
+}
+.lonelog-sidebar-item.kind-meta .lonelog-row-label {
+  font-style: normal;
 }
 .lonelog-sidebar .lonelog-sidebar-item:last-child {
   border-bottom: none;
@@ -4415,6 +4657,319 @@ body.is-mobile button.lonelog-trail-head {
 .lonelog-card-stack.is-status .card-stack-label {
   color: light-dark(#a8690a, #e9b354);
   font-weight: 700;
+}
+.lonelog-tarot-spread-cell {
+  padding: 0.35rem 0.4rem 0.55rem;
+}
+.lonelog-tarot-spread {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.55rem 0.65rem;
+  border-radius: 6px;
+  border: 1px solid light-dark(rgba(162, 122, 54, 0.3), rgba(214, 174, 88, 0.25));
+  background: light-dark(linear-gradient(180deg, rgba(247, 241, 229, 0.7), rgba(238, 229, 212, 0.45)), linear-gradient(180deg, rgba(28, 22, 38, 0.72), rgba(18, 14, 26, 0.55)));
+}
+.lonelog-tarot-toolbar {
+  display: flex;
+  justify-content: flex-end;
+}
+.lonelog-tarot-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.22rem;
+  min-width: 0;
+}
+.lonelog-tarot-role {
+  font-size: 0.62rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  text-align: center;
+  line-height: 1.15;
+  max-width: 7.5rem;
+}
+.lonelog-tarot-card {
+  --tarot-w: 5.4rem;
+  --tarot-h: 8.8rem;
+  position: relative;
+  display: flex;
+  width: var(--tarot-w);
+  height: var(--tarot-h);
+  padding: 0;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1.5px solid light-dark(#9e7832, #d4ac54);
+  background: light-dark(#241934, #171024);
+  box-shadow: 0 2px 7px rgba(0, 0, 0, 0.28), inset 0 0 0 1px rgba(212, 172, 84, 0.28);
+  transition:
+    transform 0.18s ease,
+    box-shadow 0.18s ease,
+    border-color 0.18s ease;
+}
+.lonelog-tarot-slot.is-compact .lonelog-tarot-card {
+  --tarot-w: 4.35rem;
+  --tarot-h: 7.1rem;
+}
+.lonelog-tarot-card.is-interactive {
+  cursor: pointer;
+}
+.lonelog-tarot-card.is-interactive:hover {
+  transform: translateY(-2px);
+  border-color: light-dark(#bd8e38, #f0c96b);
+  box-shadow: 0 5px 12px rgba(0, 0, 0, 0.36), inset 0 0 0 1px rgba(240, 201, 107, 0.45);
+}
+.lonelog-tarot-art-wrap {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.28s ease;
+}
+.lonelog-tarot-slot.is-reversed:not(.is-sideways) .lonelog-tarot-art-wrap {
+  transform: rotate(180deg);
+}
+.lonelog-tarot-slot.is-sideways .lonelog-tarot-card {
+  transform: rotate(-90deg);
+}
+.lonelog-tarot-slot.is-sideways.is-reversed .lonelog-tarot-card {
+  transform: rotate(90deg);
+}
+.lonelog-tarot-slot.is-sideways .lonelog-tarot-card.is-interactive:hover {
+  transform: rotate(-90deg) scale(1.04);
+}
+.lonelog-tarot-slot.is-sideways.is-reversed .lonelog-tarot-card.is-interactive:hover {
+  transform: rotate(90deg) scale(1.04);
+}
+.lonelog-tarot-art {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.lonelog-tarot-back {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  width: 100%;
+  height: 100%;
+  background:
+    radial-gradient(
+      circle at 50% 45%,
+      rgba(212, 172, 84, 0.22),
+      transparent 68%),
+    repeating-linear-gradient(
+      45deg,
+      rgba(212, 172, 84, 0.06) 0 4px,
+      transparent 4px 8px),
+    linear-gradient(
+      160deg,
+      #2b1d3d,
+      #160f24);
+  color: #e3be6c;
+}
+.lonelog-tarot-back-ring {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 999px;
+  border: 1px solid rgba(227, 190, 108, 0.45);
+}
+.lonelog-tarot-back-hint {
+  font-size: 0.6rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.85;
+}
+.lonelog-tarot-fallback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  padding: 0.35rem;
+  text-align: center;
+  color: #ecd295;
+}
+.lonelog-tarot-fallback-name {
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1.15;
+}
+.lonelog-tarot-caption {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-wrap: wrap;
+  justify-content: center;
+  font-size: 0.68rem;
+  line-height: 1.2;
+}
+.lonelog-tarot-name {
+  font-weight: 700;
+  color: var(--text-normal);
+}
+.lonelog-tarot-orient {
+  font-size: 0.58rem;
+  font-weight: 700;
+  padding: 0.05rem 0.28rem;
+  border-radius: 3px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.lonelog-tarot-orient.is-up {
+  color: light-dark(#24643b, #7fd49e);
+  background: light-dark(rgba(36, 100, 59, 0.12), rgba(127, 212, 158, 0.14));
+}
+.lonelog-tarot-orient.is-rev {
+  color: light-dark(#8b2c2c, #f09292);
+  background: light-dark(rgba(139, 44, 44, 0.12), rgba(240, 146, 146, 0.16));
+}
+.lonelog-tarot-single {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  flex-wrap: wrap;
+}
+.lonelog-tarot-reading {
+  flex: 1 1 11rem;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.lonelog-tarot-signifier {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.lonelog-tarot-sig-badge {
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 0.1rem 0.38rem;
+  border-radius: 4px;
+  color: light-dark(#6b4c14, #efd089);
+  background: light-dark(rgba(180, 134, 46, 0.16), rgba(214, 174, 88, 0.18));
+}
+.lonelog-tarot-pos-text {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  font-style: italic;
+}
+.lonelog-tarot-meaning {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.42;
+  color: var(--text-normal);
+}
+.lonelog-tarot-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 0.65rem;
+}
+.lonelog-tarot-cross5 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(4.5rem, auto));
+  grid-template-areas: ". top ." "left center right" ". bottom .";
+  justify-content: center;
+  align-items: center;
+  gap: 0.45rem 0.65rem;
+}
+.lonelog-tarot-area-top {
+  grid-area: top;
+}
+.lonelog-tarot-area-left {
+  grid-area: left;
+}
+.lonelog-tarot-area-center {
+  grid-area: center;
+}
+.lonelog-tarot-area-right {
+  grid-area: right;
+}
+.lonelog-tarot-area-bottom {
+  grid-area: bottom;
+}
+.lonelog-tarot-cross9 {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(4.4rem, auto));
+  grid-template-areas: ". . . ch1 ." "start journey entrance ch2 goal" ". . . ch3 .";
+  justify-content: center;
+  align-items: center;
+  gap: 0.45rem 0.55rem;
+  overflow-x: auto;
+}
+.lonelog-tarot-c9-start {
+  grid-area: start;
+}
+.lonelog-tarot-c9-journey {
+  grid-area: journey;
+}
+.lonelog-tarot-c9-entrance {
+  grid-area: entrance;
+}
+.lonelog-tarot-c9-ch1 {
+  grid-area: ch1;
+}
+.lonelog-tarot-c9-ch2 {
+  grid-area: ch2;
+}
+.lonelog-tarot-c9-ch3 {
+  grid-area: ch3;
+}
+.lonelog-tarot-c9-goal {
+  grid-area: goal;
+}
+.lonelog-tarot-crossed-station {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0 0.7rem;
+}
+.lonelog-tarot-crossed-pair {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 7.1rem;
+  min-height: 7.4rem;
+}
+.lonelog-tarot-across-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.lonelog-tarot-across-overlay .lonelog-tarot-card {
+  pointer-events: auto;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+}
+.lonelog-tarot-crossed-names {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  font-size: 0.64rem;
+  font-weight: 600;
+  color: var(--text-normal);
+  text-align: center;
+}
+.lonelog-tarot-cross-sep {
+  color: var(--text-muted);
 }
 
 /* lib/styles/components/session-log-popover.css */
@@ -24014,6 +24569,20 @@ p.rpg-statblock-subtitle {
 .markdown-source-view.mod-cm6 section[aria-details="Character Skills"] {
   margin-block-start: 0;
 }
+.markdown-rendered section[aria-details="Character Senses"],
+.markdown-rendered section[aria-details="Character Skills"] {
+  margin-block-start: 0;
+}
+.markdown-rendered .el-pre:has(> .block-language-rpg > section[aria-details="Character Senses"]):has(+ .el-pre > .block-language-rpg > section[aria-details="Character Skills"]) > .block-language-rpg > section[aria-details="Character Senses"] {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  border-bottom: none;
+}
+.markdown-rendered .el-pre:has(> .block-language-rpg > section[aria-details="Character Senses"]) + .el-pre > .block-language-rpg > section[aria-details="Character Skills"] {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+  margin-block-start: -2px;
+}
 .markdown-source-view.mod-cm6 section[aria-details="Character Features"],
 .markdown-source-view.mod-cm6 section[aria-details="Character Spells"] {
   margin-block-start: 0.5em;
@@ -24172,6 +24741,9 @@ section[aria-details="Character Proficiencies"] a.internal-link:hover,
 section[aria-details="Character Proficiencies"] a.internal-link:focus-visible {
   color: light-dark(#4b2f9a, #cdbfff);
   text-decoration-line: underline;
+}
+section[aria-details="Character Senses"]:has(> dl > dd[aria-details="No Senses"]) {
+  grid-template-columns: repeat(3, 1fr);
 }
 section[aria-details="Character Senses"] > dl:has(> dd[aria-details="No Senses"]) {
   display: none;

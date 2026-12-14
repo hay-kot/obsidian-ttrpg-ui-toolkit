@@ -106,6 +106,19 @@ export function FormulaView({
   );
 }
 
+/** Split a long multi-sentence table outcome into its opening hook (`Title:` / first
+ *  clause) and the prose body after it, so only the lead hook carries semibold weight. */
+export function splitResultLead(text: string): { lead: string; rest: string } | null {
+  if (text.length <= 65 || text.startsWith("↳")) return null;
+  const colon = text.match(/^([^.!?\n]{2,65}:)(\s+[\s\S]+)$/);
+  if (colon) return { lead: colon[1], rest: colon[2] };
+  const dash = text.match(/^(.{2,65}?\s[—–])(\s+[\s\S]+)$/);
+  if (dash) return { lead: dash[1], rest: dash[2] };
+  const sentence = text.match(/^([^.!?\n]{2,80}[.!?])(\s+[\s\S]+)$/);
+  if (sentence) return { lead: sentence[1], rest: sentence[2] };
+  return null;
+}
+
 /**
  * The text after `→`. When it carries a choice token (`[a/b/c - sel]`) the
  * leading text plus a dropdown of the options render; otherwise it's an
@@ -122,6 +135,7 @@ function ResultView({
   edit?: DieEditContext;
   onChoice?: (selected: string) => void;
 }) {
+  const [editingLong, setEditingLong] = React.useState(false);
   // The pending edit (if any) is the source of truth for the current selection.
   const text = edit?.resultValue ?? result;
   const { before, choice } = splitResultChoice(text);
@@ -160,11 +174,96 @@ function ResultView({
     );
   }
 
-  if (edit?.resultReadOnly) return <span className="lonelog-formula-result">{edit.resultValue ?? result}</span>;
+  const renderLinkedText = (text: string): React.ReactNode => {
+    if (!text.includes("[[")) return text;
+    const re = /\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]/g;
+    const nodes: React.ReactNode[] = [];
+    let last = 0;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(text)) !== null) {
+      if (m.index > last) nodes.push(text.slice(last, m.index));
+      const page = m[1].trim();
+      const label = (m[2] ?? m[1]).trim();
+      const key = `${m.index}:${page}`;
+      const getApp = () =>
+        (
+          globalThis as unknown as {
+            app?: {
+              workspace?: {
+                openLinkText?: (link: string, src: string, mod: boolean) => Promise<void>;
+                trigger?: (name: string, payload: unknown) => void;
+              };
+            };
+          }
+        ).app;
+      nodes.push(
+        <a
+          key={key}
+          className="internal-link"
+          href={page}
+          data-href={page}
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            void getApp()?.workspace?.openLinkText?.(page, "", e.metaKey || e.ctrlKey);
+          }}
+          onMouseOver={(e) => {
+            getApp()?.workspace?.trigger?.("hover-link", {
+              event: e.nativeEvent,
+              source: "preview",
+              hoverParent: { hoverPopover: null },
+              targetEl: e.currentTarget,
+              linktext: page,
+              sourcePath: "",
+            });
+          }}
+        >
+          {label}
+        </a>
+      );
+      last = m.index + m[0].length;
+    }
+    if (last < text.length) nodes.push(text.slice(last));
+    return nodes;
+  };
+
+  const renderStaticResult = (val: string, editable = false) => {
+    const lead = splitResultLead(val);
+    if (!lead && val.length <= 65) return <span className="lonelog-formula-result">{renderLinkedText(val)}</span>;
+    return (
+      <span
+        className={`lonelog-formula-result is-long${editable ? " is-editable" : ""}`}
+        {...(editable
+          ? {
+              title: "Click to edit result",
+              onClick: (e: React.MouseEvent) => {
+                stopEvent(e);
+                setEditingLong(true);
+              },
+            }
+          : {})}
+      >
+        {lead ? (
+          <>
+            <strong className="lonelog-formula-result-lead">{renderLinkedText(lead.lead)}</strong>
+            {renderLinkedText(lead.rest)}
+          </>
+        ) : (
+          renderLinkedText(val)
+        )}
+      </span>
+    );
+  };
+
+  if (edit?.resultReadOnly) return renderStaticResult(edit.resultValue ?? result);
 
   if (edit?.onResultChange) {
     const val = edit.resultValue ?? result;
-    // A long result (a whole table row) wraps instead of being cut off.
+    // Long multi-sentence table rows rest as readable lead-bolded prose and swap to a
+    // textarea only while actively edited, avoiding 5-line all-bold walls in Reading View.
+    if (val.length > 65 && !editingLong) {
+      return renderStaticResult(val, true);
+    }
     if (val.length > 28) {
       return (
         <textarea
@@ -172,10 +271,15 @@ function ResultView({
           aria-label="Result"
           rows={1}
           value={val}
+          autoFocus={editingLong}
           spellCheck={false}
           onClick={stopEvent}
+          onBlur={() => setEditingLong(false)}
           onKeyDown={(e) => {
-            if (e.key === "Enter") e.preventDefault();
+            if (e.key === "Enter" || e.key === "Escape") {
+              e.preventDefault();
+              setEditingLong(false);
+            }
             stopEvent(e);
           }}
           onChange={(e) => edit.onResultChange!(e.target.value.replace(/\n/g, " "))}
@@ -196,7 +300,7 @@ function ResultView({
       />
     );
   }
-  return <span className="lonelog-formula-result">{result}</span>;
+  return renderStaticResult(result);
 }
 
 /**
@@ -897,7 +1001,9 @@ function Die({
   /** The line is named elsewhere: keep `[[Name]]` modifiers off the label. */
   quiet?: boolean;
 }) {
-  const spec = `${term.spec}${term.selector}${term.modifier}`;
+  const mult = term.multiplier ?? 1;
+  const exprMod = `${mult > 1 ? `×${mult}` : ""}${term.modifier}`;
+  const spec = `${term.spec}${term.selector}${exprMod}`;
   // A named modifier says what the roll IS (`d20+[[Insight]]` is an Insight
   // check), and the collapsed chip shows only the number — so the name becomes
   // the chip's label, the one part that is always visible. An authored label
@@ -917,10 +1023,11 @@ function Die({
   // Read through the TERM, so its `<special>` decides which dice count. Summing the
   // text on its own made `2d20kh1=[19,4]` read 23 instead of 19.
   const { value, values, extra } = readDiceValue(term, recorded);
-  // The roll's RESULT — its dice and its modifier — is what the collapsed chip
+  // The roll's RESULT — its dice, multiplier and modifier — is what the collapsed chip
   // shows; a named modifier keeps its arithmetic in view (`7 +4 = 11`).
   const shift = modifierTotal(term.modifier, term.mods);
-  const result = value == null ? null : shift != null ? value + shift : value;
+  const scaled = value == null ? null : value * mult;
+  const result = scaled == null ? null : shift != null ? scaled + shift : scaled;
   const showsArithmetic = (term.mods ?? []).some((m) => m.name != null && m.value != null);
   const specials = describeSelector(term);
   const how = specials.length ? ` (${specials.map((sp) => sp.description).join("; ")})` : "";
@@ -945,13 +1052,13 @@ function Die({
         label={shownLabel}
         sides={term.sides}
         sidesLabel={sidesLabelOf(term)}
-        value={value == null ? "" : String(showsArithmetic ? value : result)}
-        {...(showsArithmetic && result != null && result !== value ? { result: String(result) } : {})}
+        value={value == null ? "" : String(showsArithmetic ? scaled : result)}
+        {...(showsArithmetic && result != null && result !== scaled ? { result: String(result) } : {})}
         recorded={recorded}
         count={term.count}
         specials={specials}
         generates={generatesDice(term.selector)}
-        modifier={term.modifier}
+        modifier={exprMod}
         mods={mods}
         title={title}
         edit={slotEdit}

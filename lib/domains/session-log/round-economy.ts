@@ -26,7 +26,7 @@
 import { findActionCalls, leadingActionCall } from "./action-call";
 import { matchActor } from "./actors";
 import { combatantKey } from "./initiative";
-import type { SidebarItem } from "./prose-model";
+import { mergeItemIds, type SidebarItem, type SidebarRow } from "./prose-model";
 import type { ProseSegment } from "./prose-grouper";
 import type { MultiattackSpec } from "./multiattack";
 
@@ -121,6 +121,7 @@ export function roundEconomies(
     // What the entry is, to say what spent a slot: its call, else its first words.
     const what = name ?? text.split(/\s*(?:→|->|,|\.|\bwith\b)\s*/)[0].trim();
     const attacks = (seg.rolls ?? []).filter((r) => /\battack\b/i.test(r.label ?? "")).length;
+    if (!lead && attacks === 0 && /^surprised\b/i.test(text.trim())) continue;
     // Explicit `.bonus(…)` / `.reaction(…)` calls declare their slot directly;
     // `.action(…)` lets the actor's card decide (so `.action("Nature's Gift")`
     // still counts as a bonus action), falling back to `"action"` when the call
@@ -197,37 +198,225 @@ export function roundEconomies(
  * entry it is — its line folded into its first attack's header strip
  * (`MULTIATTACK 2 attacks · MOVE → H6`), its attacks run on below.
  */
+/** Whether a turn + its child items represent a pure `Surprised` no-op turn. */
+function surprisedActorOf(tally: RoundEconomy | undefined, children: SidebarItem[]): string | null {
+  if (!tally) return null;
+  if (tally.action > 0 || tally.bonus > 0 || tally.reaction > 0 || tally.attacks > 0 || tally.reacted.length > 0) {
+    return null;
+  }
+  const active = children.filter((c) => c.kind !== "meta" && c.kind !== "rule");
+  if (active.length !== 1 || active[0].kind !== "action" || active[0].rows.length !== 1) return null;
+  const r0 = active[0].rows[0];
+  if (r0.pills.length > 0 || !/^surprised\b/i.test(r0.content.trim())) return null;
+  return r0.actorPill?.label ?? actorDisplay(tally.owner);
+}
+
+/**
+ * Join each combatant's `R(…)` round header (`» Name's round` + economy slots)
+ * and all actions/rolls/reactions/outcomes in that round into ONE turn card, and
+ * collapse consecutive `Surprised` no-op turns into a single compact line.
+ */
 export function withRoundEconomy(items: SidebarItem[], economies: Map<number, RoundEconomy>): SidebarItem[] {
-  const group = new Map<number, "part" | "last">();
   const heads = new Map<number, number>();
   const firsts = new Map<number, { n: number; name: string }>();
-  const inRoundIds = new Set<number>();
-  for (const e of economies.values()) {
-    for (const entryId of e.entries) inRoundIds.add(entryId);
+  const roundChildren = new Map<number, Set<number>>();
+  for (const [turnId, e] of economies.entries()) {
+    roundChildren.set(turnId, new Set(e.entries));
     for (const g of e.groups) {
       if (g.strikes.length === 0) continue;
       heads.set(g.opener, g.strikes.length);
       firsts.set(g.strikes[0], { n: g.strikes.length, name: g.name });
-      g.strikes.forEach((id, i, all) => group.set(id, i === all.length - 1 ? "last" : "part"));
     }
   }
-  return items.flatMap((item) => {
-    if (heads.has(item.id)) return [];
-    const g = group.get(item.id);
-    const inRound = item.kind !== "turn" && item.kind !== "round" && inRoundIds.has(item.id);
-    let grouped = g || inRound ? { ...item, ...(g ? { group: g } : {}), ...(inRound ? { inRound: true } : {}) } : item;
+
+  // First pass: decorate Multiattack / Opportunity Attack strike headers and strip
+  // their standalone opener lines (`heads`), while preserving mid-fight `oracle`/`initiative`
+  // interruptions (e.g. reinforcements arriving) outside the actor's turn card.
+  const prepared: SidebarItem[] = [];
+  for (const item of items) {
+    if (heads.has(item.id)) continue;
     const first = firsts.get(item.id);
-    if (first && grouped.rows[0]) {
+    if (first && item.rows[0]) {
       const pill = { name: first.name, value: `${first.n} attack${first.n > 1 ? "s" : ""}`, kind: "multiattack" };
-      grouped = {
-        ...grouped,
-        rows: [{ ...grouped.rows[0], pills: [pill, ...grouped.rows[0].pills] }, ...grouped.rows.slice(1)],
-      };
+      prepared.push({
+        ...item,
+        rows: [{ ...item.rows[0], pills: [pill, ...item.rows[0].pills] }, ...item.rows.slice(1)],
+      });
+    } else {
+      prepared.push(item);
     }
-    const tally = item.kind === "turn" ? economies.get(item.id) : undefined;
-    if (!tally || !grouped.rows[0]) return [grouped];
-    return [{ ...grouped, rows: [{ ...grouped.rows[0], economy: tally }, ...grouped.rows.slice(1)] }];
-  });
+  }
+
+  // Second pass: group each `turn` item with its round's child items, and collapse
+  // consecutive `Surprised` no-op turns into one compact row.
+  type TurnBundle = {
+    turn: SidebarItem;
+    tally?: RoundEconomy;
+    children: SidebarItem[];
+    trailingStandalone: SidebarItem[];
+    surprisedWho: string | null;
+  };
+  const step: Array<SidebarItem | TurnBundle> = [];
+  for (let i = 0; i < prepared.length; i++) {
+    const cur = prepared[i];
+    if (cur.kind !== "turn") {
+      step.push(cur);
+      continue;
+    }
+    const tally = economies.get(cur.id);
+    const ownedIds = roundChildren.get(cur.id);
+    const children: SidebarItem[] = [];
+    const trailingStandalone: SidebarItem[] = [];
+    let brokeForArrival = false;
+    while (i + 1 < prepared.length) {
+      const next = prepared[i + 1];
+      const belongs =
+        next.kind !== "turn" &&
+        next.kind !== "round" &&
+        !!ownedIds &&
+        (ownedIds.has(next.id) || (next.sourceIds ?? []).some((sid) => ownedIds.has(sid)));
+      if (!belongs) break;
+      i++;
+      if (next.kind === "oracle" || next.kind === "initiative") {
+        brokeForArrival = true;
+      }
+      if (brokeForArrival) trailingStandalone.push(next);
+      else children.push(next);
+    }
+    step.push({
+      turn: cur,
+      tally,
+      children,
+      trailingStandalone,
+      surprisedWho: trailingStandalone.length === 0 ? surprisedActorOf(tally, children) : null,
+    });
+  }
+
+  const out: SidebarItem[] = [];
+  for (let i = 0; i < step.length; i++) {
+    const entry = step[i];
+    if (!("turn" in entry)) {
+      out.push(entry);
+      continue;
+    }
+    // Collapse 1+ consecutive `Surprised` no-op turns into one compact card.
+    if (entry.surprisedWho) {
+      const run: TurnBundle[] = [entry];
+      while (i + 1 < step.length && "turn" in step[i + 1] && (step[i + 1] as TurnBundle).surprisedWho) {
+        i++;
+        run.push(step[i] as TurnBundle);
+      }
+      const names = run.map((b) => b.surprisedWho!);
+      const allItems = run.flatMap((b) => [b.turn, ...b.children]);
+      const metaAndRuleRows = run.flatMap((b) =>
+        b.children.filter((c) => c.kind === "meta" || c.kind === "rule").flatMap((c) => c.rows)
+      );
+      const summary =
+        names.length > 1
+          ? `Surprised — ${names.join(", ")} (skip first turn)`
+          : `${names[0]} — Surprised (skips first turn)`;
+      out.push({
+        ...mergeItemIds(allItems[0], ...allItems.slice(1)),
+        kind: "turn",
+        inRound: true,
+        rows: [{ icon: { lucide: "ChevronsRight" }, content: summary, pills: [] }, ...metaAndRuleRows],
+      });
+      continue;
+    }
+
+    const headRow: SidebarRow = entry.turn.rows[0]
+      ? { ...entry.turn.rows[0], ...(entry.tally ? { economy: entry.tally } : {}) }
+      : { icon: { lucide: "ChevronsRight" }, content: "", pills: [], ...(entry.tally ? { economy: entry.tally } : {}) };
+
+    const bodyRows: SidebarRow[] = [];
+    let seenAction = false;
+    for (const child of entry.children) {
+      child.rows.forEach((r, ri) => {
+        const startsNewBeat = ri === 0 && (child.kind === "action" || child.kind === "roll") && seenAction;
+        bodyRows.push(startsNewBeat ? { ...r, dividerBefore: true } : r);
+      });
+      if (child.kind === "action" || child.kind === "roll") seenAction = true;
+    }
+
+    // Reconcile turn-end self `-prone` onto an earlier `Stands up` step in the same turn card.
+    const standIdx = bodyRows.findIndex(
+      (r) =>
+        !r.detail &&
+        !r.rollable &&
+        r.actor &&
+        entry.tally &&
+        sameActor(r.actor, entry.tally.owner) &&
+        /^(?:stands?\s+up|gets?\s+up|rises?)\b/i.test(r.content.trim())
+    );
+    if (standIdx >= 0 && entry.tally) {
+      const liftedProne: NonNullable<SidebarRow["inflicts"]> = [];
+      for (let ri = 0; ri < bodyRows.length; ri++) {
+        if (ri === standIdx || !bodyRows[ri].inflicts?.length) continue;
+        const kept: NonNullable<SidebarRow["inflicts"]> = [];
+        for (const inf of bodyRows[ri].inflicts!) {
+          const isSelfProneLift =
+            !inf.add && inf.condition.toLowerCase() === "prone" && (!inf.who || sameActor(inf.who, entry.tally.owner));
+          if (isSelfProneLift)
+            liftedProne.push({ add: false, condition: inf.condition, ...(inf.from ? { from: inf.from } : {}) });
+          else kept.push(inf);
+        }
+        if (kept.length !== bodyRows[ri].inflicts!.length) {
+          bodyRows[ri] = { ...bodyRows[ri], inflicts: kept.length > 0 ? kept : undefined };
+        }
+      }
+      if (liftedProne.length > 0) {
+        const existing = bodyRows[standIdx].inflicts ?? [];
+        const mergedInflicts = [...existing];
+        for (const lp of liftedProne) {
+          if (!mergedInflicts.some((x) => !x.add && x.condition.toLowerCase() === "prone")) {
+            mergedInflicts.push(lp);
+          }
+        }
+        bodyRows[standIdx] = { ...bodyRows[standIdx], inflicts: mergedInflicts };
+      }
+    }
+
+    // Reconcile turn-end target `+condition` onto an earlier failed save in the same turn card
+    // when the later strike itself had no save (e.g. `Trip` STR save followed by `Glaive` + `[F:...|+prone]`).
+    for (let ri = 0; ri < bodyRows.length; ri++) {
+      const row = bodyRows[ri];
+      if (!row.inflicts?.length || /\bsave\b/i.test(row.content.split("|")[0] ?? "")) continue;
+      const kept: NonNullable<SidebarRow["inflicts"]> = [];
+      for (const inf of row.inflicts) {
+        if (!inf.add) {
+          kept.push(inf);
+          continue;
+        }
+        const saveIdx = bodyRows.findIndex(
+          (sr, si) =>
+            si < ri && !!sr.rollable && /\bsave\b/i.test(sr.content.split("|")[0] ?? "") && /\bfail/i.test(sr.content)
+        );
+        if (saveIdx >= 0) {
+          const prev = bodyRows[saveIdx].inflicts ?? [];
+          if (
+            !prev.some((x) => x.add && x.condition.toLowerCase() === inf.condition.toLowerCase() && x.who === inf.who)
+          ) {
+            bodyRows[saveIdx] = { ...bodyRows[saveIdx], inflicts: [...prev, inf] };
+          }
+        } else {
+          kept.push(inf);
+        }
+      }
+      if (kept.length !== row.inflicts.length) {
+        bodyRows[ri] = { ...bodyRows[ri], inflicts: kept.length > 0 ? kept : undefined };
+      }
+    }
+
+    out.push({
+      ...mergeItemIds(entry.turn, ...entry.children),
+      kind: "turn",
+      inRound: true,
+      rows: [headRow, ...bodyRows],
+    });
+    for (const st of entry.trailingStandalone) out.push(st);
+  }
+
+  return out;
 }
 
 /**

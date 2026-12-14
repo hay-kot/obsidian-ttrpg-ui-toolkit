@@ -1,28 +1,24 @@
 # State Storage
 
-The DnD UI Toolkit uses a persistent state storage system to remember the current state of your character's resources, health, and other trackable values between Obsidian sessions.
+`obsidian-rpg-ui` stores state in two places, choosing the right home depending on whether the data is **authoritative game content** or **ephemeral UI / device state**:
 
-## How State Storage Works
+1. **Directly in your Markdown notes** — Character HP, conditions, choices, spent feature charges, spell lists, loadouts, hex and battle map edits, encounter catalogs, and session logs live inside the note's YAML/Lonelog fences. They sync across devices with your vault and diff cleanly in Git.
+2. **In the JSON state file (`.dnd-ui-toolkit-state.json`)** — Ephemeral UI state and session baselines live in a key-value JSON file at the root of your vault (configurable in **Settings › General › State File Path**).
 
-State storage is handled through **state keys** - unique identifiers that components use to save and retrieve their data. When you interact with a component (like spending a spell slot or taking damage), the plugin automatically saves that state to the configured state file in your settings.
+## What Lives in the JSON State File
 
-## State Keys
+| Feature | State Key Shape | What Is Remembered |
+| --- | --- | --- |
+| **Session Log UI & toggles** | `<note>#log1:log-sidebar-open`, `<log>:toggles` | Whether the Log sidebar/drawer is open, and which `toggle: true` character features (such as *Rage*) are currently switched on in that log. |
+| **Session Log bookkeeping baseline** | `<note>#log1:sheet-baseline` | Snapshot of party sheets so **Update sheet** computes exact HP, slot, charge, XP, and inventory deltas. (`rpg session pack` / `fork` preserves these entries alongside session notes.) |
+| **Hex map fog of war** | Scoped per map note | Explored hexes remembered across sessions so **Fog** starts from what the party has already seen. |
+| **Rollable tables** | `<filePath>#<tableName>` | Last rolled result on `rpg table.*` blocks (content-hashed for unnamed tables nested inside tabs). |
+| **Standalone `rpg initiative`** | Custom `state_key` | Current round, turn index, combatant HP pools, and per-round consumable checkboxes. |
 
-### What is a State Key?
+## Custom `state_key` Uniqueness
 
-A `state_key` is a unique identifier string that tells the plugin where to store a component's data. Think of it like a variable name that persists between sessions.
+Blocks that accept an explicit `state_key` (such as standalone `rpg initiative`, or `rpg log` when overriding its default per-note key) share a global namespace in `.dnd-ui-toolkit-state.json`. Prefix custom keys with the note or encounter name so two blocks don't overwrite each other—unless you intentionally want two views to mirror the same state:
 
 ```yaml
-state_key: "my_character_hp" # This is a state key
+state_key: "combe_ambush_initiative"
 ```
-
-### State Key Requirements
-
-::: warning Uniqueness Requirement
-Each `state_key` must be **globally unique** across your entire Obsidian vault. If two components use the same state key, they will overwrite each other's data.
-:::
-
-- ❌ `level_1_spells`
-- ✅ `din_level_1_spells`
-
-_If you want to track the same state across multiple files or components you can use the same state key in multiple places_
