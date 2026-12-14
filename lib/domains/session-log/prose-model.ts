@@ -420,6 +420,8 @@ export interface SidebarRow {
   label?: string;
   /** True for a `(rule: …)` row (standalone or merged into the card it explains). */
   rule?: boolean;
+  /** Kind of non-effect meta annotation (`note`, `post`, `hook`), standalone or attached to a beat. */
+  metaKind?: "note" | "post" | "hook";
   /** Semantic polarity for a derived mechanical verdict row (Encounter outcome, Journey's End tally). */
   verdict?: "good" | "bad" | "neutral";
   /** Structured standing effect (`(effect: …)` / `(effect-end: …)`), rendered as a compact badge. */
@@ -1642,14 +1644,24 @@ export function buildSidebarItems(
         } else if (noteKind === "effect-end" && noteMatch) {
           effectData = { active: false, name: noteMatch[2].trim() };
         }
+        const metaKind: SidebarRow["metaKind"] =
+          noteKind === "note" || noteKind === "post" || noteKind === "hook" ? noteKind : undefined;
+        const metaIcon: RowIcon = effectData
+          ? { glyph: effectData.active ? "+" : "−" }
+          : metaKind === "post"
+            ? { lucide: "Bookmark" }
+            : metaKind === "hook"
+              ? { lucide: "Compass" }
+              : { glyph: "※" };
         items.push({
           id,
           kind: "meta",
           rows: [
             {
-              icon: effectData ? { glyph: effectData.active ? "+" : "−" } : { glyph: "※" },
+              icon: metaIcon,
               ...(noteMatch ? { label: noteLabel, content: noteMatch[2] } : { content: seg.entry.text }),
               ...(effectData ? { effect: effectData } : {}),
+              ...(metaKind ? { metaKind } : {}),
               pills: [],
             },
             ...continuationRows(extras),
@@ -1926,13 +1938,19 @@ export function buildSidebarItems(
   // `mergeSidebarItems` never merges across a fight/journey/scene boundary — and which
   // items fall inside `[COMBAT]`…`[/COMBAT]`.
   const boundaryIds = new Set<number>();
+  const proseBoundaryIds = new Set<number>();
   const inCombatIds = new Set<number>();
   {
     let crossedBoundary = false;
+    let crossedProse = false;
     let inCombat = false;
     const itemById = new Set(nonEmptyItems.map((it) => it.id));
     for (const seg of segments) {
       if (seg.type === "combat-start" || seg.type === "round") inCombat = true;
+      if (seg.type === "dialogue" || seg.type === "narrative") {
+        crossedProse = true;
+        continue;
+      }
       if (
         seg.type === "combat-start" ||
         seg.type === "combat-end" ||
@@ -1941,18 +1959,21 @@ export function buildSidebarItems(
         seg.type === "scene"
       ) {
         crossedBoundary = true;
+        crossedProse = true;
         if (seg.type === "combat-end") inCombat = false;
         continue;
       }
       if (itemById.has(seg.sourceIndex)) {
         if (crossedBoundary) boundaryIds.add(seg.sourceIndex);
+        if (crossedProse) proseBoundaryIds.add(seg.sourceIndex);
         if (inCombat) inCombatIds.add(seg.sourceIndex);
         crossedBoundary = false;
+        crossedProse = false;
       }
     }
   }
 
-  return mergeSidebarItems(nonEmptyItems, segments.length > 1, boundaryIds, inCombatIds);
+  return mergeSidebarItems(nonEmptyItems, segments.length > 1, boundaryIds, inCombatIds, proseBoundaryIds);
 }
 
 /** Parse a relative time advance (`+1h`, `+4h`, `+0.25h`, `+30min`, `+1d 2h`) into minutes. */
@@ -2230,11 +2251,14 @@ function isAttachedRuleOrEffect(prev: SidebarItem | undefined, item: SidebarItem
   if (prev.kind === "action" && /^Travels to\b/i.test(head)) {
     return /^(?:Group Travel Check|Preparations)\b/i.test(rule);
   }
-  if (prev.kind === "action" && /^Short rest\b/i.test(head)) {
+  if (prev.kind === "action" && /^Preparations\b/i.test(head)) {
+    return /^Preparations\b/i.test(rule);
+  }
+  if (prev.kind === "action" && (/^Short rest\b/i.test(head) || /\bspends?\s+a?\s*hit\s+di(?:e|ce)\b/i.test(head))) {
     return /^Short rest on the road\b/i.test(rule);
   }
   if (prev.kind === "action" && /^Encounter\s*·/i.test(head)) {
-    return /^Encounter\s*·/i.test(rule);
+    return /^(?:Encounter\s*·|(?:Leader|Outrider|Quartermaster|Sentry)\s+(?:failed|succeeded)\b)/i.test(rule);
   }
   if (
     (prev.kind === "action" || prev.kind === "oracle" || prev.kind === "roll") &&
@@ -2338,6 +2362,7 @@ function isZeroMechanicAction(item: SidebarItem): boolean {
       r.rollable ||
       r.detail ||
       r.rule ||
+      r.metaKind ||
       r.verdict ||
       r.effect ||
       r.scene ||
@@ -2389,10 +2414,12 @@ function mergeSidebarItems(
   items: SidebarItem[],
   dropPureProse = false,
   rawBoundaryIds: Set<number> = new Set(),
-  inCombatIds: Set<number> = new Set()
+  inCombatIds: Set<number> = new Set(),
+  proseBoundaryIds: Set<number> = new Set()
 ): SidebarItem[] {
   const boundaryIds = new Set(rawBoundaryIds);
   const hasBoundary = (it: SidebarItem) => boundaryIds.has(it.id);
+  const hasProseBoundary = (it: SidebarItem) => proseBoundaryIds.has(it.id);
   const grouped: SidebarItem[] = [];
 
   /** Find the latest non-`pureProse` item in `grouped` when no boundary sits after it. */
@@ -2524,7 +2551,16 @@ function mergeSidebarItems(
       let card: SidebarItem = { ...mergeItemIds(cur, ...merged.slice(1)), kind: "roll", rows: compactRows };
       while (j < items.length && !hasBoundary(items[j])) {
         const next = items[j];
-        if (isAttachedRuleOrEffect(card, next)) {
+        const nextIsMidRule =
+          next.kind === "rule" &&
+          !hasProseBoundary(next) &&
+          j + 1 < items.length &&
+          !hasBoundary(items[j + 1]) &&
+          (items[j + 1].kind === "consequence" || items[j + 1].kind === "roll") &&
+          !items[j + 1].rows.some((r) => !!r.scene) &&
+          !isBookkeepingItem(items[j + 1]);
+        const nextIsMidNote = next.kind === "meta" && next.rows[0]?.metaKind === "note" && !hasProseBoundary(next);
+        if (isAttachedRuleOrEffect(card, next) || nextIsMidRule || nextIsMidNote) {
           card = { ...card, ...mergeItemIds(card, next), rows: [...card.rows, ...next.rows] };
           j++;
           continue;
@@ -2652,17 +2688,38 @@ function mergeSidebarItems(
       continue;
     }
 
-    // 5. Fold attached `(rule:)` / `(effect:)` summaries into the preceding card, AND if an `action`
-    //    was split from its `=>` consequence by that rule or by spoken dialogue (`@(Kowyn) Mourns...`
-    //    -> `N(Egil): ...` -> `=> Kowyn slipped out... [Luck+1]`), reunite the consequence with the action!
+    // 5. Fold attached `(rule:)` / `(effect:)` / mid-beat `(note:)` annotations into the preceding card,
+    //    AND if an `action` was split from its `=>` consequence by that rule/note or by spoken dialogue
+    //    (`@(Kowyn) Mourns...` -> `N(Egil): ...` -> `=> Kowyn slipped out... [Luck+1]`), reunite the
+    //    consequence with the action!
     const prevIdx = findPrevSubstantiveIdx(cur);
     const prev = prevIdx >= 0 ? grouped[prevIdx] : undefined;
-    if (isAttachedRuleOrEffect(prev, cur) && prevIdx >= 0) {
+    const prevHasConsequence =
+      !!prev && prev.rows.some((r) => !!r.icon && "lucide" in r.icon && r.icon.lucide === "CornerDownRight");
+    const isMidBeatRule =
+      cur.kind === "rule" &&
+      !hasProseBoundary(cur) &&
+      !!prev &&
+      (prev.kind === "action" || prev.kind === "roll") &&
+      !prevHasConsequence &&
+      i + 1 < items.length &&
+      !hasBoundary(items[i + 1]) &&
+      (items[i + 1].kind === "consequence" || items[i + 1].kind === "roll") &&
+      !items[i + 1].rows.some((r) => !!r.scene) &&
+      !isBookkeepingItem(items[i + 1]);
+    const isMidBeatNote =
+      cur.kind === "meta" &&
+      cur.rows[0]?.metaKind === "note" &&
+      !hasProseBoundary(cur) &&
+      !!prev &&
+      (prev.kind === "action" || prev.kind === "roll") &&
+      !prevHasConsequence;
+    if ((isAttachedRuleOrEffect(prev, cur) || isMidBeatRule || isMidBeatNote) && prevIdx >= 0) {
       let updated: SidebarItem = { ...prev!, ...mergeItemIds(prev!, cur), rows: [...prev!.rows, ...cur.rows] };
       if (
         i + 1 < items.length &&
         !hasBoundary(items[i + 1]) &&
-        prev!.kind === "action" &&
+        (prev!.kind === "action" || prev!.kind === "roll") &&
         items[i + 1].kind === "consequence" &&
         !items[i + 1].rows.some((r) => !!r.scene) &&
         !isBookkeepingItem(items[i + 1])
@@ -2678,8 +2735,6 @@ function mergeSidebarItems(
       grouped[prevIdx] = updated;
       continue;
     }
-    const prevHasConsequence =
-      !!prev && prev.rows.some((r) => !!r.icon && "lucide" in r.icon && r.icon.lucide === "CornerDownRight");
     if (
       prev?.kind === "action" &&
       prevIdx >= 0 &&
@@ -2854,7 +2909,7 @@ const isJdPill = (p: SidebarPill) => p.dialKey?.toUpperCase() === "JD" || /^jour
  * older logs into the same compact pill qualifiers, effect badges, and semantic verdict rows.
  * Idempotent: safe to run both after `mergeSidebarItems` and again after `withCheckResults`.
  */
-function enrichJourneyCards(items: SidebarItem[]): SidebarItem[] {
+export function enrichJourneyCards(items: SidebarItem[]): SidebarItem[] {
   return items.map(enrichJourneyCard);
 }
 
@@ -2862,8 +2917,13 @@ function enrichJourneyCard(item: SidebarItem): SidebarItem {
   if (item.rows.length === 0) return item;
   const head = item.rows[0]?.content ?? "";
 
-  // 1. Travel stage: Preparations → JD pill delta + effect chips; Group Travel Check → JE pill breakdown.
-  if (item.kind === "action" && /^Travels to\b/i.test(head)) {
+  // 1. Travel stage & Preparations: Preparations → JD pill delta + effect chips; Group Travel Check → JE pill breakdown.
+  if (
+    item.kind === "action" &&
+    (/^Travels to\b/i.test(head) ||
+      /^Preparations\b/i.test(head) ||
+      item.rows.some((r) => isRollRow(r) && /^Prepare\s*·/i.test(rollLabelOf(r))))
+  ) {
     const legacyPreps: string[] = [];
     const legacyGtc: string[] = [];
     const rows: SidebarRow[] = [];
@@ -2986,7 +3046,7 @@ function enrichJourneyCard(item: SidebarItem): SidebarItem {
         length
       );
       const base = BASE_ENCOUNTERS[length];
-      const step = g.change === 0 ? `base ${base}` : `${base} ${g.change > 0 ? "+" : "−"}${Math.abs(g.change)}`;
+      const step = g.change === 0 ? `base ${base}` : `base ${base} ${g.change > 0 ? "+" : "−"} ${Math.abs(g.change)}`;
       const detail = `${g.succeeded}/${g.checks} passed · ${step}`;
       const many = g.encounters === 1 ? "encounter" : "encounters";
       const sum =
@@ -3046,7 +3106,10 @@ function enrichJourneyCard(item: SidebarItem): SidebarItem {
     const legacy: string[] = [];
     const rows: SidebarRow[] = [];
     for (const r of item.rows) {
-      if (r.rule && /^Encounter\s*·/i.test(r.content)) {
+      if (
+        r.rule &&
+        /^(?:Encounter\s*·|(?:Leader|Outrider|Quartermaster|Sentry)\s+(?:failed|succeeded)\b)/i.test(r.content)
+      ) {
         legacy.push(r.content);
         continue;
       }
@@ -3184,13 +3247,15 @@ function enrichJourneyCard(item: SidebarItem): SidebarItem {
   }
 
   // 4. Journey's End: enrich Arrival roll tier + compact non-redundant save tally.
-  const allText = item.rows.map((r) => r.content).join(" ");
-  if (
+  //    Never match `(effect: … until journey's end)` rows — only the header, roll labels, or Journey's End rule.
+  const isJourneysEndCard =
     (item.kind === "action" || item.kind === "oracle" || item.kind === "roll") &&
-    /\b(?:Arrives at the journey's end|Abandons the journey|The journey fails catastrophically|journey's end|journey's toll)\b/i.test(
-      allText
-    )
-  ) {
+    (/\b(?:Arrives at the journey's end|Abandons the journey|The journey fails catastrophically|journey's end)\b/i.test(
+      head
+    ) ||
+      item.rows.some((r) => isRollRow(r) && /\bjourney's toll\b/i.test(r.content)) ||
+      item.rows.some((r) => r.rule && /^Journey's End\b/i.test(r.content)));
+  if (isJourneysEndCard) {
     const legacy: string[] = [];
     const rows: SidebarRow[] = [];
     for (const r of item.rows) {
@@ -3212,7 +3277,7 @@ function enrichJourneyCard(item: SidebarItem): SidebarItem {
       }
       return { ...item, rows };
     }
-    const arrive = !/\bAbandons\b/i.test(allText);
+    const arrive = !/\bAbandons\b/i.test(head) && !legacy.some((s) => /\babandon\b/i.test(s));
     for (let i = 0; i < rows.length; i++) {
       if (isRollRow(rows[i]) && /\bArrival\b/i.test(rollLabelOf(rows[i])) && !/(?:->|→)/.test(rows[i].content)) {
         const v = rows[i].content.match(/=\s*(\d+)\s*$/)?.[1];
@@ -3246,9 +3311,12 @@ function enrichJourneyCard(item: SidebarItem): SidebarItem {
     return { ...item, rows };
   }
 
-  // 5. Short rest on the road: absorb legacy rule row and qualify the JE+1 pill.
-  if (item.kind === "action" && /^Short rest\b/i.test(head)) {
-    let roadRest = /^Short rest on the road\b/i.test(head);
+  // 5. Short rest on the road: absorb legacy rule row and qualify the JE+1 pill
+  //    (works both on standalone `@(Party) Short rest…` and unified `withPartyGroups` cards).
+  const partyRestPill = item.rows[0]?.pills.find((p) => p.kind === "multiattack" && /^Short rest\b/i.test(p.name));
+  if (item.kind === "action" && (/^Short rest\b/i.test(head) || !!partyRestPill)) {
+    let roadRest =
+      /^Short rest on the road\b/i.test(head) || /^Short rest on the road\b/i.test(partyRestPill?.name ?? "");
     const rows: SidebarRow[] = [];
     for (const r of item.rows) {
       if (r.rule && /^Short rest on the road\b/i.test(r.content)) {

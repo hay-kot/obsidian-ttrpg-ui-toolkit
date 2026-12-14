@@ -925,7 +925,7 @@ describe("mergeSidebarItems", () => {
     expect(items[0].rows.some((r) => r.rule)).toBe(false);
     const pills = items[0].rows.flatMap((r) => r.pills);
     expect(pills.find((p) => p.dialKey === "JD")).toMatchObject({ value: "18 → 13", detail: "Chart Course −5" });
-    expect(pills.find((p) => p.dialKey === "JE")).toMatchObject({ value: "2", detail: "2/4 passed · 1 +1" });
+    expect(pills.find((p) => p.dialKey === "JE")).toMatchObject({ value: "2", detail: "2/4 passed · base 1 + 1" });
   });
 
   it("derives Group Travel Check pill breakdown natively even when no (rule:) line is written", () => {
@@ -945,7 +945,51 @@ describe("mergeSidebarItems", () => {
     const items = buildSidebarItems(groupIntoProse(entries), resolveDialOps(entries, decls));
     expect(items).toHaveLength(1);
     const je = items[0].rows.flatMap((r) => r.pills).find((p) => p.dialKey === "JE");
-    expect(je).toMatchObject({ value: "2", detail: "2/4 passed · 1 +1" });
+    expect(je).toMatchObject({ value: "2", detail: "2/4 passed · base 1 + 1" });
+  });
+
+  it("does not misclassify Preparations with an 'until journey's end' effect as Journey's End", () => {
+    const body = [
+      "@(Party) Preparations before the road",
+      "d(Talon): Prepare · Study the Maps | d20+[[Survival]]=20 vs DC 18 -> Success",
+      "d(Lilith): Prepare · Make Camp | d20+[[Athletics]]=21 vs DC 18 -> Success",
+      "(effect: Party · Make Camp · short rests on the road do not raise Encounters · until journey's end)",
+      "=> We studied the passes and packed tight. [JD=16]",
+    ].join("\n");
+    const entries = parseLonelog(body);
+    const decls = { JD: { key: "JD", name: "Journey Difficulty", default: 18, min: 10, max: 40 } };
+    const items = buildSidebarItems(groupIntoProse(entries), resolveDialOps(entries, decls));
+    expect(items).toHaveLength(1);
+    expect(items[0].rows.some((r) => r.verdict)).toBe(false);
+    expect(items[0].rows.some((r) => r.effect?.name === "Make Camp")).toBe(true);
+  });
+
+  it("folds mid-beat manual (rule:) and (note:) into the action card and preserves trailing => consequences", () => {
+    const body = [
+      "@(Talon) Fires through the arrow slit",
+      "d: Attack | d20+6=17 vs AC 15 -> Success",
+      "(rule: Half cover: +2 AC from the stone embrasure.)",
+      "=> The arrow threads the slit cleanly.",
+      "",
+      "@ Roll initiative",
+      "d: d20+4=15",
+      "(note: Remember to add DEX modifier)",
+      "",
+      'N(Stranger): "Meet me at the old mill."',
+      "(note: Actually Lord Vane in disguise.)",
+    ].join("\n");
+    const items = buildSidebarItems(groupIntoProse(parseLonelog(body)));
+    expect(items).toHaveLength(3);
+    // 1. Mid-beat rule folded into Talon's beat + trailing => reunited
+    expect(items[0].kind).toBe("action");
+    expect(items[0].rows.some((r) => r.rule && r.content.includes("Half cover"))).toBe(true);
+    expect(items[0].rows.some((r) => r.content === "The arrow threads the slit cleanly.")).toBe(true);
+    // 2. Unresolved roll beat absorbs trailing note
+    expect(items[1].kind).toBe("action");
+    expect(items[1].rows.some((r) => r.metaKind === "note" && r.content === "Remember to add DEX modifier")).toBe(true);
+    // 3. Post-dialogue note stays standalone
+    expect(items[2].kind).toBe("meta");
+    expect(items[2].rows[0]).toMatchObject({ metaKind: "note", content: "Actually Lord Vane in disguise." });
   });
 
   it("renders an Encounter lead check's outcome as a semantic verdict row (with or without a legacy rule line)", () => {

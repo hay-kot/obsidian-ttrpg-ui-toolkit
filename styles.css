@@ -3980,14 +3980,21 @@ button.lonelog-bookkeeping-write.is-quiet {
   font-style: normal;
 }
 .lonelog-sidebar-table tr.is-rule .lonelog-row-icon,
-.lonelog-sidebar-table tr.is-rule .lonelog-row-lucide {
+.lonelog-sidebar-table tr.is-rule .lonelog-row-lucide,
+.lonelog-sidebar-table tr.is-note .lonelog-row-icon,
+.lonelog-sidebar-table tr.is-note .lonelog-row-glyph {
   color: var(--text-faint);
   opacity: 0.78;
 }
-.lonelog-rule-footnote {
+.lonelog-rule-footnote,
+.lonelog-note-footnote {
   font-size: 0.88em;
   color: var(--text-muted);
   line-height: 1.4;
+}
+.lonelog-note-inline {
+  font-size: 0.9em;
+  color: var(--text-muted);
 }
 .lonelog-rule-title {
   font-weight: 600;
@@ -3996,6 +4003,14 @@ button.lonelog-bookkeeping-write.is-quiet {
 details.lonelog-rule-disclosure {
   font-size: 0.88em;
   color: var(--text-muted);
+}
+details.lonelog-rule-disclosure.is-inline-note {
+  display: inline-block;
+  vertical-align: top;
+  font-size: 0.92em;
+}
+details.lonelog-rule-disclosure.is-standalone {
+  font-size: 1em;
 }
 details.lonelog-rule-disclosure > summary.lonelog-rule-summary {
   cursor: pointer;
@@ -4007,6 +4022,18 @@ details.lonelog-rule-disclosure > summary.lonelog-rule-summary {
   font-weight: 600;
   color: var(--text-muted);
   user-select: none;
+}
+details.lonelog-rule-disclosure.is-inline-note > summary.lonelog-rule-summary {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+details.lonelog-rule-disclosure.is-standalone > summary.lonelog-rule-summary {
+  font-size: 1em;
+  font-weight: 500;
+  color: var(--text-normal);
+}
+details.lonelog-rule-disclosure.is-standalone .lonelog-rule-lead {
+  font-weight: 500;
 }
 details.lonelog-rule-disclosure > summary.lonelog-rule-summary::-webkit-details-marker {
   display: none;
@@ -4084,9 +4111,44 @@ details.lonelog-rule-disclosure > .lonelog-rule-body {
   text-decoration: line-through;
   color: var(--text-muted);
 }
+.lonelog-sidebar-item.kind-meta.meta-note,
+.lonelog-sidebar .lonelog-sidebar-item.kind-meta.meta-note,
+.lonelog-sidebar-item.kind-meta.meta-post,
+.lonelog-sidebar .lonelog-sidebar-item.kind-meta.meta-post,
+.lonelog-sidebar-item.kind-meta.meta-hook,
+.lonelog-sidebar .lonelog-sidebar-item.kind-meta.meta-hook {
+  margin-block: 0.22rem;
+  padding: 0.26rem 0.5rem 0.26rem 0.15rem;
+  border: none;
+  border-radius: 0 var(--radius-s, 4px) var(--radius-s, 4px) 0;
+}
+.lonelog-sidebar-item.kind-meta.meta-note,
+.lonelog-sidebar .lonelog-sidebar-item.kind-meta.meta-note {
+  border-left: 2px solid color-mix(in srgb, var(--text-muted) 42%, transparent);
+  background: color-mix(in srgb, var(--text-muted) 4%, transparent);
+}
+.lonelog-sidebar-item.kind-meta.meta-post,
+.lonelog-sidebar .lonelog-sidebar-item.kind-meta.meta-post {
+  border-left: 2px solid color-mix(in srgb, #2e7d7b 52%, transparent);
+  background: color-mix(in srgb, #2e7d7b 4%, transparent);
+}
+.lonelog-sidebar-item.kind-meta.meta-post .lonelog-row-lucide,
+.lonelog-sidebar-item.kind-meta.meta-post .lonelog-row-label {
+  color: light-dark(color-mix(in srgb, #2e7d7b 85%, var(--text-muted)), #64c4be);
+}
+.lonelog-sidebar-item.kind-meta.meta-hook,
+.lonelog-sidebar .lonelog-sidebar-item.kind-meta.meta-hook {
+  border-left: 2px solid color-mix(in srgb, #b57c1c 56%, transparent);
+  background: color-mix(in srgb, #b57c1c 5%, transparent);
+}
+.lonelog-sidebar-item.kind-meta.meta-hook .lonelog-row-lucide,
+.lonelog-sidebar-item.kind-meta.meta-hook .lonelog-row-label {
+  color: light-dark(color-mix(in srgb, #b57c1c 88%, var(--text-muted)), #e0b050);
+}
 .lonelog-sidebar-item.kind-meta .lonelog-row-content {
   color: var(--text-muted);
-  font-style: italic;
+  font-size: 0.92em;
+  font-style: normal;
 }
 .lonelog-sidebar-item.kind-meta .lonelog-row-label {
   font-style: normal;
