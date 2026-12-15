@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blockProse, editBlock, findBlock, holdsDice, logBlocksOf, parseBlockId } from "./log-blocks";
+import { blockProse, editBlock, findBlock, holdsDice, logBlocksOf, moveBlock, parseBlockId } from "./log-blocks";
 
 const BODY = [
   "? [CF-1] Does the scene happen as expected?",
@@ -118,5 +118,25 @@ describe("editBlock", () => {
     expect(holdsDice("d: Talon · Stealth | d20+5=12")).toBe(true);
     expect(holdsDice("  Alterations: d10=7 vs CF -> Expected Scene")).toBe(true);
     expect(holdsDice("=> He rolled the d20 across the table.")).toBe(false);
+  });
+});
+
+describe("moveBlock", () => {
+  it("moves a block after or before another, dice and all, and says where it went", () => {
+    const after = moveBlock(BODY, "b5", "b6", "after");
+    expect(after.body.split("\n").slice(5, 7)).toEqual([
+      "N(Harold): Mind the third step. It's worn hollow.",
+      "[Time: +5m]",
+    ]);
+    expect(after.inserted).toEqual({ at: 6, count: 1 });
+    const before = moveBlock(BODY, "b7", "b4", "before");
+    expect(before.body.split("\n")[4]).toBe("@(Jacqui) Persuades the [[Sergeant|sergeant]]");
+    expect(before.body.split("\n").sort()).toEqual(BODY.split("\n").sort());
+  });
+
+  it("moves one line, and refuses a block into itself", () => {
+    const r = moveBlock(BODY, "b7.3", "b4", "after");
+    expect(r.body.split("\n")[5]).toBe("=> He heard her out. [Time: +5m] [Jacqui/Guidance-1]");
+    expect(() => moveBlock(BODY, "b7", "b7.2", "after")).toThrow(/itself/);
   });
 });

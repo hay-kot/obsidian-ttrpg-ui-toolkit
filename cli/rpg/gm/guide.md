@@ -198,7 +198,18 @@ rpg block <s> b217 --words "…"         # a passage's words; its `=>`, speaker 
 rpg block <s> b215 --replace "…" --with "…"
 rpg block <s> b215.1 --tag "Time: +10m"     # a tag set (one of the same key replaced); --untag Time
 rpg block <s> b218 --after "=> …"      # lines put after it (--before; --delete; --text for the whole line)
+rpg block <s> b211 --move-after b216   # a block (or a line, b211.1) moved, nothing in it changed
+rpg blocks <s> --grep "Doon"           # every block that names Doon: check a fact before you write it
+rpg block <s> b184 --explain           # its rolls read back: faces, kept dice, natural d20, open effects
+rpg time <s>                           # the clock scene by scene, and scenes with no [Time:] tag
+rpg undo <s>                           # the note as it was before the last write (again: redo)
 ```
+
+Before you state a fact about a person, place or thing, `--grep` the log for
+it. When a scene's story told time passing (a walk, a wait, a bell), check
+`rpg time` and tag the block where it passed. `rpg undo` puts back the whole
+note as it was before the CLI's last write (`--list`, `--to N`); for the
+notebook, give its path (`rpg undo "<folder>/.gm/<session>.md"`).
 
 A roll that was made but never written (the player rolled at the table and
 told you, or you told an outcome and forgot the roll) is put back with its
