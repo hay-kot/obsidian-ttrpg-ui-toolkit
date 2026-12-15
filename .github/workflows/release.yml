@@ -4,14 +4,25 @@ on:
   push:
     tags:
       - "*"
+  # Builds a tag again and attaches its files to its release, for a release
+  # whose files are missing (for example one made on GitHub before this ran).
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to build and attach files to (for example 0.20.0)"
+        required: true
 
 jobs:
   build:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
 
       - uses: pnpm/action-setup@v4
         with:
@@ -23,27 +34,31 @@ jobs:
           node-version: "22.x"
           cache: pnpm
 
+      - name: Check the tag matches manifest.json
+        run: |
+          version="$(node -p 'require("./manifest.json").version')"
+          if [ "$version" != "$TAG" ]; then
+            echo "::error::Tag $TAG does not match manifest.json version $version"
+            exit 1
+          fi
+
       - name: Build plugin
         run: |
           pnpm install --frozen-lockfile
           pnpm run build
 
-      - name: Create release
+      # A release made on GitHub for this tag (Draft a new release) already
+      # exists by the time this runs: attach the files to it and keep its notes.
+      - name: Create release or attach files
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          tag="${GITHUB_REF#refs/tags/}"
-
-          gh release create "$tag" \
-            --title="$tag" \
-            --draft=false \
-            --notes-from-tag \
-            main.js manifest.json styles.css
-
-  deploy-docs:
-    needs: build
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
-    uses: ./.github/workflows/deploy-docs.yml
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" main.js manifest.json styles.css --clobber
+          else
+            gh release create "$TAG" \
+              --title="$TAG" \
+              --draft=false \
+              --notes-from-tag \
+              main.js manifest.json styles.css
+          fi
