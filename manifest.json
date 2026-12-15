@@ -1,11 +1,10 @@
 {
   "id": "dnd-ui-toolkit",
   "name": "Dnd UI Toolkit",
-  "version": "0.19.0",
+  "version": "0.20.0",
   "minAppVersion": "0.15.0",
-  "description": "Modern UI elements for running and palying Dungeons and Dragons",
-  "author": "hay-kot",
-  "authorUrl": "https://hay-kot.dev/",
-  "fundingUrl": "https://github.com/sponsors/hay-kot",
+  "description": "Character sheets, session logs, compendium rules, battle and hex maps, and an encounter simulator for tabletop RPGs.",
+  "author": "Dênnis Dantas",
+  "authorUrl": "https://github.com/ddspog",
   "isDesktopOnly": false
 }
