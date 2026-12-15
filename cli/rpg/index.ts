@@ -27,7 +27,7 @@ import { renderUndo, undoNote } from "./commands/undo";
 import { logState, renderLog } from "./commands/log";
 import { lookupNote, renderLookup, searchNotes } from "./commands/lookup";
 import { mapState, renderMap } from "./commands/map";
-import { parseMark, parseRoute, writeMapRender } from "./commands/map-render";
+import { parseMark, parseRoute, renderRoute, routeReport, writeMapRender } from "./commands/map-render";
 import {
   gmBrief,
   gmCards,
@@ -62,6 +62,10 @@ Usage:
                                        packs: one HTML page (tiles and fonts embedded, ready to
                                        publish), an SVG, or a PNG (needs Playwright); --trail draws
                                        a session's [Mv: (q,r)] moves and marks the last one
+  rpg map <note> --route "q,r q,r …" | --trail <session> [--level N]
+                                       the route hex by hex, along the roads where they join two
+                                       moves: terrain, height, road, what stands there, places
+                                       near, and its six neighbours, to tell the journey truly
   rpg lookup <note> [--full]           a note's blocks and text, as the compendium has it
   rpg search <words>                   notes whose names match
   rpg blocks <note> [--prose [--story]] [--scene S18] [--kind dialogue] [--last N] [--from b200] [--log N]
@@ -485,6 +489,17 @@ async function main(): Promise<number> {
             ...drawn.problems.map((p) => `- ${p}`),
           ].join("\n")
         );
+        return 0;
+      }
+      if (values.route || values.trail) {
+        const rep = await routeReport(ctx, need(target, "a note with a map"), {
+          level: values.level !== undefined ? Number(values.level) : undefined,
+          route: values.route ? parseRoute(values.route) : undefined,
+          trail: values.trail,
+          trailLog: values.log !== undefined ? Number(values.log) : undefined,
+          packs: values.packs,
+        });
+        out(rep, () => renderRoute(rep));
         return 0;
       }
       const state = await mapState(ctx, need(target, "a note with a map"), {

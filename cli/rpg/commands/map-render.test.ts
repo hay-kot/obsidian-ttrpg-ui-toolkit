@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { imageSize, movesOf, parseMark, parseRoute } from "./map-render";
+import { expandRoute, hexLine, imageSize, movesOf, parseMark, parseRoute, roadPath } from "./map-render";
 
 describe("parseMark", () => {
   it("reads a hex, its text and a named colour", () => {
@@ -71,5 +71,53 @@ describe("imageSize", () => {
   it("reads an SVG's size or its viewBox", () => {
     expect(imageSize(Buffer.from('<svg width="64" height="32"></svg>'), ".svg")).toEqual({ w: 64, h: 32 });
     expect(imageSize(Buffer.from('<svg viewBox="0 0 90 78"></svg>'), ".svg")).toEqual({ w: 90, h: 78 });
+  });
+});
+
+describe("routes", () => {
+  it("draws a straight line hex by hex", () => {
+    expect(hexLine([0, 0], [3, 0])).toEqual([
+      [0, 0],
+      [1, 0],
+      [2, 0],
+      [3, 0],
+    ]);
+    expect(hexLine([0, 0], [0, -2])).toEqual([
+      [0, 0],
+      [0, -1],
+      [0, -2],
+    ]);
+  });
+
+  it("follows a road that bends, where a straight line would leave it", () => {
+    const roads = new Set(["0,0", "1,0", "2,-1", "2,-2", "2,-3"]);
+    expect(roadPath([0, 0], [2, -3], roads)).toEqual([
+      [0, 0],
+      [1, 0],
+      [2, -1],
+      [2, -2],
+      [2, -3],
+    ]);
+  });
+
+  it("fills a route's legs along the roads, and straight where none joins them", () => {
+    const roads = new Set(["0,0", "1,0", "2,-1", "2,-2"]);
+    expect(
+      expandRoute(
+        [
+          [0, 0],
+          [2, -2],
+          [2, -4],
+        ],
+        roads
+      )
+    ).toEqual([
+      [0, 0],
+      [1, 0],
+      [2, -1],
+      [2, -2],
+      [2, -3],
+      [2, -4],
+    ]);
   });
 });

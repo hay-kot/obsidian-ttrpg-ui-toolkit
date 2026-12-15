@@ -26,11 +26,12 @@ import {
   resolveHexMap,
   roughEm,
 } from "lib/domains/hexmap/layout";
-import { importsAtLevel, levelView } from "lib/domains/hexmap/levels";
+import { importsAtLevel, levelScale, levelView } from "lib/domains/hexmap/levels";
 import { mergeImports } from "lib/domains/hexmap/imports";
 import { buildPack, fontFaceOf, type HexPack, parsePackConfig } from "lib/domains/hexmap/packs";
-import { isHexMapSource, parseHexMap } from "lib/domains/hexmap/parse-hex-map";
+import { isHexMapSource, parseHexMap, type ParsedHexMap } from "lib/domains/hexmap/parse-hex-map";
 import type { Ctx } from "../app";
+import type { TFile } from "../obsidian-node";
 import { fencesOf } from "../fences";
 import { logBody } from "./blocks";
 
@@ -348,8 +349,17 @@ function embedImages(markup: string): { svg: string; defs: string; count: number
     (whole, before: string, href: string, after: string) => {
       const id = idOf(unesc(href));
       if (!id) return whole;
-      const attrs = `${before}${after}`.replace(/\spreserveAspectRatio="[^"]*"/, "");
-      return `<use href="#${id}"${attrs}/>`;
+      // A clip or filter goes on a group around the <use>: on the <use> itself Chromium does not apply it
+      // as it does on the image (a raised hex's slab, clipped to below its face, vanished).
+      const wrap: string[] = [];
+      const attrs = `${before}${after}`
+        .replace(/\spreserveAspectRatio="[^"]*"/, "")
+        .replace(/\s(clip-path|filter)="([^"]*)"/g, (_m, k: string, v: string) => {
+          wrap.push(`${k}="${v}"`);
+          return "";
+        });
+      const use = `<use href="#${id}"${attrs}/>`;
+      return wrap.length ? `<g ${wrap.join(" ")}>${use}</g>` : use;
     }
   );
   return { svg, defs: symbols.join(""), count: ids.size };
@@ -380,7 +390,20 @@ function fontFaces(fonts: PackFiles["fonts"], used: string): string {
     .join("\n");
 }
 
-export async function renderMapPage(ctx: Ctx, ref: string, opts: RenderOptions = {}): Promise<RenderedMap> {
+interface DrawnMap {
+  file: TFile;
+  level: number;
+  parsed: ParsedHexMap;
+  layout: HexLayout;
+  /** One hex's size at this level (`1 mi`). */
+  scale?: string;
+  roads: Set<string>;
+  fonts: PackFiles["fonts"];
+  problems: string[];
+}
+
+/** A note's hex map at a level, with its imports, laid out from the vault's packs as the plugin lays it out. */
+async function drawMap(ctx: Ctx, ref: string, opts: { level?: number; packs?: string }): Promise<DrawnMap> {
   const file = ctx.note(ref);
   const body = fencesOf(ctx.vault.readSync(file), "map").find(isHexMapSource);
   if (!body) throw new Error(`${file.path} has no hex map (an rpg map block with grid: hex).`);
@@ -411,16 +434,234 @@ export async function renderMapPage(ctx: Ctx, ref: string, opts: RenderOptions =
     ...resolved.errors.filter((e) => e.line > 0).map((e) => `line ${e.line}: ${e.message}`),
   ];
   if (!folder) allProblems.push("No hex packs folder found: tiles are not drawn. Name one with --packs.");
+  return {
+    file,
+    level,
+    parsed,
+    layout,
+    scale: levelScale(top.scale, level),
+    roads: resolved.grid.roads,
+    fonts,
+    problems: allProblems,
+  };
+}
+
+const AXIAL_DIRS: Array<[number, number, string]> = [
+  [0, -1, "N"],
+  [1, -1, "NE"],
+  [1, 0, "SE"],
+  [0, 1, "S"],
+  [-1, 1, "SW"],
+  [-1, 0, "NW"],
+];
+
+const distance = (a: [number, number], b: [number, number]) =>
+  (Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[0] + a[1] - b[0] - b[1])) / 2;
+
+/** The hexes on a straight line between two hexes, both ends included. */
+export function hexLine(a: [number, number], b: [number, number]): Array<[number, number]> {
+  const n = distance(a, b);
+  const out: Array<[number, number]> = [];
+  for (let i = 0; i <= n; i++) {
+    const t = n === 0 ? 0 : i / n;
+    // Cube rounding of the point a share of the way along (nudged off ties).
+    const x = a[0] + (b[0] - a[0]) * t + 1e-6;
+    const z = a[1] + (b[1] - a[1]) * t + 1e-6;
+    const y = -x - z;
+    let rx = Math.round(x);
+    let rz = Math.round(z);
+    const ry = Math.round(y);
+    const dx = Math.abs(rx - x);
+    const dy = Math.abs(ry - y);
+    const dz = Math.abs(rz - z);
+    if (dx > dy && dx > dz) rx = -ry - rz;
+    else if (dz > dy) rz = -rx - ry;
+    const last = out[out.length - 1];
+    if (!last || last[0] !== rx || last[1] !== rz) out.push([rx, rz]);
+  }
+  return out;
+}
+
+/** The shortest way between two hexes along road hexes (the ends may be just off the road), or null. */
+export function roadPath(a: [number, number], b: [number, number], roads: Set<string>): Array<[number, number]> | null {
+  const key = (h: [number, number]) => `${h[0]},${h[1]}`;
+  const goal = key(b);
+  const passable = (h: [number, number]) => roads.has(key(h)) || key(h) === goal;
+  const from = new Map<string, string | null>([[key(a), null]]);
+  const queue: Array<[number, number]> = [a];
+  const limit = distance(a, b) * 4 + 12;
+  while (queue.length) {
+    const h = queue.shift()!;
+    if (key(h) === goal) {
+      const path: Array<[number, number]> = [];
+      for (let k: string | null = goal; k; k = from.get(k) ?? null) {
+        const [q, r] = k.split(",").map(Number);
+        path.unshift([q, r]);
+      }
+      return path;
+    }
+    if (distance(h, a) > limit) continue;
+    for (const [dq, dr] of AXIAL_DIRS) {
+      const n: [number, number] = [h[0] + dq, h[1] + dr];
+      if (from.has(key(n)) || !passable(n)) continue;
+      from.set(key(n), key(h));
+      queue.push(n);
+    }
+  }
+  return null;
+}
+
+/** Each step of a route filled in hex by hex: along the roads where one joins the two hexes, else straight. */
+export function expandRoute(points: Array<[number, number]>, roads: Set<string>): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  for (let i = 0; i < points.length; i++) {
+    if (i === 0) {
+      out.push(points[0]);
+      continue;
+    }
+    const a = points[i - 1];
+    const b = points[i];
+    const leg = distance(a, b) <= 1 ? [a, b] : (roadPath(a, b, roads) ?? hexLine(a, b));
+    out.push(...leg.slice(1));
+  }
+  return out;
+}
+
+export interface RouteStep {
+  /** Hexes from the route's start. */
+  step: number;
+  q: number;
+  r: number;
+  /** The move this hex is, when the route was given as moves (a log's [Mv:] tags, or --route's hexes). */
+  move?: number;
+  terrain?: string;
+  height?: number;
+  road: boolean;
+  river: boolean;
+  /** What stands on it (buildings, markers), and its name if it has one. */
+  features: string[];
+  /** The places and labels on it or next to it. */
+  near: string[];
+  /** Its six neighbours, by side: terrain and height. */
+  around: Array<{ side: string; terrain?: string; height?: number; features?: string[] }>;
+}
+
+export interface RouteReport {
+  note: string;
+  level: number;
+  scale?: string;
+  steps: RouteStep[];
+  problems: string[];
+}
+
+/** The terrain spec of a drawn hex (`forest[lush][conifer-0]`), its stacks, and its name. */
+function hexFacts(layout: HexLayout, q: number, r: number) {
+  const info = layout.hexes.get(hexKey(q, r));
+  if (!info) return null;
+  const terrain = info.specs.find((s) => s.layer === "terrain")?.spec;
+  const features = info.specs
+    .filter((s) => s.layer === "stack" && s.spec)
+    .map((s) => s.spec!.replace(/^buildings\[Buildings - (.*)\].*$/, "$1"));
+  if (info.label) features.push(`named ${info.label}`);
+  if (info.link) features.push(`[[${info.link}]]`);
+  return { info, terrain, features };
+}
+
+/** A route over a hex map, hex by hex: what each step stands on and what lies around it, to tell it truly. */
+export async function routeReport(
+  ctx: Ctx,
+  ref: string,
+  opts: { level?: number; route?: Array<[number, number]>; trail?: string; trailLog?: number; packs?: string }
+): Promise<RouteReport> {
+  const map = await drawMap(ctx, ref, opts);
+  const problems = [...map.problems];
+  const points = opts.route ?? (opts.trail ? movesOf(logBody(ctx, opts.trail, opts.trailLog).body) : []);
+  if (points.length === 0)
+    throw new Error('A route needs --route "q,r q,r …" or --trail <session> with [Mv: (q,r)] moves.');
+  const hexes = expandRoute(points, map.roads);
+  const moveAt = new Map<string, number>();
+  points.forEach(([q, r], i) => moveAt.set(`${q},${r}`, moveAt.get(`${q},${r}`) ?? i + 1));
+  const places = [
+    ...map.parsed.markers.map((m) => ({ q: m.q, r: m.r, text: m.text ?? m.link ?? m.spec ?? "" })),
+    ...map.parsed.labels.map((l) => ({ q: l.q, r: l.r, text: l.text ?? l.link ?? "" })),
+  ].filter((p) => p.text);
+  const steps = hexes.map(([q, r], step): RouteStep => {
+    const facts = hexFacts(map.layout, q, r);
+    if (!facts) problems.push(`(${q},${r}) is not on the map at level ${map.level}.`);
+    const near = places
+      .filter((p) => distance([Math.round(p.q), Math.round(p.r)], [q, r]) <= 1)
+      .map((p) => {
+        const d = distance([Math.round(p.q), Math.round(p.r)], [q, r]);
+        return d === 0 ? p.text : `${p.text} (next hex)`;
+      });
+    const around = AXIAL_DIRS.map(([dq, dr, side]) => {
+      const f = hexFacts(map.layout, q + dq, r + dr);
+      return {
+        side,
+        terrain: f?.terrain,
+        height: f?.info.height,
+        features: f?.features.length ? f.features : undefined,
+      };
+    });
+    return {
+      step,
+      q,
+      r,
+      move: moveAt.get(`${q},${r}`),
+      terrain: facts?.terrain,
+      height: facts?.info.height,
+      road: !!facts?.info.road,
+      river: !!facts?.info.river,
+      features: facts?.features ?? [],
+      near,
+      around,
+    };
+  });
+  return { note: map.file.path, level: map.level, scale: map.scale, steps, problems };
+}
+
+/** A route report as text: a line a hex, then its neighbours. */
+export function renderRoute(rep: RouteReport): string {
+  const lines = [
+    `# Route on ${rep.note}${rep.level ? ` (level ${rep.level})` : ""}${rep.scale ? ` · 1 hex = ${rep.scale}` : ""}`,
+    "",
+  ];
+  for (const s of rep.steps) {
+    const what = [
+      s.terrain ?? "off the map",
+      s.height !== undefined ? `${s.height} m up` : "",
+      s.road ? "road" : "",
+      s.river ? "river" : "",
+      ...s.features,
+    ].filter(Boolean);
+    lines.push(
+      `${String(s.step).padStart(3)}  (${s.q},${s.r})${s.move ? ` · move ${s.move}` : ""} · ${what.join(" · ")}`
+    );
+    if (s.near.length) lines.push(`       near: ${s.near.join("; ")}`);
+    const sides = s.around
+      .filter((a) => a.terrain)
+      .map(
+        (a) =>
+          `${a.side} ${a.terrain!.replace(/\[.*$/, "")} ${a.height ?? "?"} m${a.features ? ` (${a.features.join(", ")})` : ""}`
+      );
+    if (sides.length) lines.push(`       around: ${sides.join(", ")}`);
+  }
+  if (rep.problems.length) lines.push("", ...rep.problems.map((p) => `- ${p}`));
+  return lines.join("\n");
+}
+
+export async function renderMapPage(ctx: Ctx, ref: string, opts: RenderOptions = {}): Promise<RenderedMap> {
+  const { file, level, layout, roads, fonts, problems: allProblems } = await drawMap(ctx, ref, opts);
 
   // The trail and its last move; marks and routes as written.
   const marks = [...(opts.marks ?? [])];
   const routes: Array<{ hexes: Array<[number, number]>; colour: string; dash?: boolean }> = [];
-  if (opts.route) routes.push({ hexes: opts.route, colour: "#f4d27a" });
+  if (opts.route) routes.push({ hexes: expandRoute(opts.route, roads), colour: "#f4d27a" });
   if (opts.trail) {
     const moves = movesOf(logBody(ctx, opts.trail, opts.trailLog).body);
     if (moves.length === 0) allProblems.push(`No [Mv: (q,r)] moves in the log of ${opts.trail}.`);
     else {
-      if (moves.length > 1) routes.push({ hexes: moves, colour: "#d9482b", dash: true });
+      if (moves.length > 1) routes.push({ hexes: expandRoute(moves, roads), colour: "#d9482b", dash: true });
       const [q, r] = moves[moves.length - 1];
       if (!marks.some((m) => m.q === q && m.r === r)) marks.push({ q, r, text: "The party", colour: COLOURS.red });
     }
