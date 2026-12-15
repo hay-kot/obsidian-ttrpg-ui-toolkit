@@ -27,6 +27,7 @@ import { renderUndo, undoNote } from "./commands/undo";
 import { logState, renderLog } from "./commands/log";
 import { lookupNote, renderLookup, searchNotes } from "./commands/lookup";
 import { mapState, renderMap } from "./commands/map";
+import { parseMark, parseRoute, writeMapRender } from "./commands/map-render";
 import {
   gmBrief,
   gmCards,
@@ -54,6 +55,13 @@ Usage:
   rpg log <note> [--log N]             a session log's state (N: which log in the note, from 1)
   rpg map <note> [--level N] [--around q,r] [--radius N]
                                        a hex map's hexes, or a battle map's squares
+  rpg map <note> --render map.html|map.svg|map.png [--level N] [--around q,r --radius N]
+              [--mark "q,r=Text@red"]… [--route "q,r q,r …"] [--trail <session> [--log N]]
+              [--title "…"] [--width 1600] [--packs <folder>]
+                                       the map drawn as the plugin draws it, from the vault's hex
+                                       packs: one HTML page (tiles and fonts embedded, ready to
+                                       publish), an SVG, or a PNG (needs Playwright); --trail draws
+                                       a session's [Mv: (q,r)] moves and marks the last one
   rpg lookup <note> [--full]           a note's blocks and text, as the compendium has it
   rpg search <words>                   notes whose names match
   rpg blocks <note> [--prose [--story]] [--scene S18] [--kind dialogue] [--last N] [--from b200] [--log N]
@@ -215,6 +223,13 @@ async function main(): Promise<number> {
       why: { type: "string" },
       grep: { type: "string" },
       explain: { type: "boolean", default: false },
+      render: { type: "string" },
+      mark: { type: "string", multiple: true },
+      route: { type: "string" },
+      trail: { type: "string" },
+      title: { type: "string" },
+      packs: { type: "string" },
+      width: { type: "string" },
       "move-after": { type: "string" },
       "move-before": { type: "string" },
       list: { type: "boolean", default: false },
@@ -442,6 +457,36 @@ async function main(): Promise<number> {
     }
     case "map": {
       const around = values.around?.split(",").map((n) => parseInt(n, 10)) as [number, number] | undefined;
+      if (values.render) {
+        const drawn = await writeMapRender(ctx, need(target, "a note with a map"), values.render, {
+          level: values.level !== undefined ? Number(values.level) : undefined,
+          around: around && around.length === 2 && around.every(Number.isFinite) ? around : undefined,
+          radius: values.radius !== undefined ? Number(values.radius) : undefined,
+          marks: (values.mark ?? []).map(parseMark),
+          route: values.route ? parseRoute(values.route) : undefined,
+          trail: values.trail,
+          trailLog: values.log !== undefined ? Number(values.log) : undefined,
+          title: values.title,
+          packs: values.packs,
+          width: values.width !== undefined ? Number(values.width) : undefined,
+        });
+        const summary = {
+          file: drawn.file,
+          note: drawn.note,
+          level: drawn.level,
+          hexes: drawn.hexes,
+          tiles: drawn.tiles,
+          problems: drawn.problems,
+        };
+        out(summary, () =>
+          [
+            `Drew ${drawn.note}${drawn.level ? ` (level ${drawn.level})` : ""}: ${drawn.hexes} hexes, ${drawn.tiles} tiles embedded.`,
+            `Written to ${drawn.file}`,
+            ...drawn.problems.map((p) => `- ${p}`),
+          ].join("\n")
+        );
+        return 0;
+      }
       const state = await mapState(ctx, need(target, "a note with a map"), {
         level: values.level !== undefined ? Number(values.level) : undefined,
         around: around && around.length === 2 && around.every(Number.isFinite) ? around : undefined,
