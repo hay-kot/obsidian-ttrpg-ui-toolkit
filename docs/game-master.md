@@ -28,7 +28,10 @@ rpg gm brief "<session>"      # where play stands
 - **The model never holds a die.** `play` and `roll` roll and write at once;
   both need `--into` (the log, or a prep draft), so no roll goes unrecorded and
   none can be looked at and thrown away. `say` refuses a line with a roll in it
-  (`--dice` lets through dice the player rolled and reported).
+  (`--dice` lets through dice the player rolled and reported). A roll made but
+  never written goes in with `rpg gm roll --result N` (faces chosen to reach
+  it) or `--faces`, marked "(by hand)" in its label, its required `--why` kept
+  in the notebook, and `--after <block>` puts it where it belonged.
 - **A card's conclusion comes after its rolls.** A card that ends in what the
   dice come to (`! {{event}}`, `=> … is named {{result?}}`) is written without
   that line; the command prints it for the model to write once it has read the

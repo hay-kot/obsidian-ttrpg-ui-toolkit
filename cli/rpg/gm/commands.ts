@@ -10,6 +10,7 @@ import { dirname, join } from "node:path";
 import { parseSessionLogBlock } from "lib/domains/session-log";
 import { effectLine, effectWarnings, openEffects } from "lib/domains/session-log/effects";
 import type { Ctx } from "../app";
+import { blockCommand } from "../commands/blocks";
 import { logState, renderLog } from "../commands/log";
 import { prefsForGm, readPrefs } from "lib/domains/gm-link/prefs";
 import { fencesOf } from "../fences";
@@ -25,7 +26,7 @@ import {
   upsertPrep,
   writeNotebook,
 } from "./notebook";
-import { findCard, playCard, rollDice, slotsOf } from "./play";
+import { findCard, playCard, rollDice, slotsOf, type SetRoll } from "./play";
 import { loadScreen, type Screen } from "./screen";
 import { finishLines, gmState } from "./state";
 
@@ -50,6 +51,13 @@ export interface GmOptions {
   file?: string;
   dice: boolean;
   all: boolean;
+  /** A roll not rolled here: the total it came to (`--result`) or its faces (`--faces 12,3`). */
+  result?: string;
+  faces?: string;
+  /** Why a roll is set by hand: kept in the notebook. */
+  why?: string;
+  /** Put the line after this log block (`b215`) instead of at the end. */
+  after?: string;
 }
 
 interface Session {
@@ -320,14 +328,53 @@ export async function gmRoll(
   o: GmOptions
 ): Promise<{ value: unknown; text: string }> {
   const s = await open(ctx, ref, o.nth);
+  // A line put after a block goes to the log.
+  if (o.after && !o.into) o = { ...o, into: "log" };
   destination(o.into);
-  const line = takenAs(rollDice(expr, o.label), o.resist);
-  const where = write(ctx, s, s.nth, o.into, [line]);
+  const set = setRollOf(o);
+  const line = takenAs(rollDice(expr, o.label, Math.random, set), o.resist);
+  let where: string;
+  if (o.after) {
+    if (!("log" in destination(o.into))) throw new Error("--after puts a line in the log: leave --into as log.");
+    const placed = blockCommand(ctx, s.file.path, o.after, { nth: s.nth, after: line, dice: true });
+    where = `Written to the log of ${s.file.path}, after ${placed.id}${placed.added[0] ? ` (now ${placed.added[0].id}; ids after it have moved)` : ""}.`;
+  } else where = write(ctx, s, s.nth, o.into, [line]);
+  if (set) {
+    // A roll that was not rolled here leaves its reason where the GM's reasons go.
+    const nb = readNotebook(ctx, s.file, s.mode);
+    nb.standing = [nb.standing, `- Roll set by hand (${stamp(ctx, s)}): \`${line}\`. Why: ${o.why!.trim()}`]
+      .filter(Boolean)
+      .join("\n");
+    writeNotebook(ctx, s.file, nb);
+    where += ` The reason is kept in ${nb.path}.`;
+  }
   const standing = openEffects(s.body);
   return {
     value: { line, written: where },
     text: [`\`${line}\``, where, ...effectsText(standing, [line])].join("\n"),
   };
+}
+
+/** A roll set by hand, read off the options; none when the dice are to be rolled here. */
+function setRollOf(o: GmOptions): SetRoll | undefined {
+  if (o.result === undefined && o.faces === undefined) return undefined;
+  if (o.result !== undefined && o.faces !== undefined) throw new Error("Give --result or --faces, not both.");
+  if (!o.why?.trim())
+    throw new Error(
+      'A roll set by hand needs its reason: --why "the player rolled it at the table" (or "I forgot to record it; the outcome was told as …"). It is kept in the notebook.'
+    );
+  if (o.faces !== undefined) {
+    const faces = o.faces
+      .split(/[,\s]+/)
+      .filter(Boolean)
+      .map(Number);
+    if (!faces.length || faces.some((f) => !Number.isInteger(f)))
+      throw new Error(`--faces takes whole numbers: ${o.faces}`);
+    return { faces };
+  }
+  const total = Number(o.result);
+  if (!Number.isInteger(total)) throw new Error(`--result takes the roll's total: ${o.result}`);
+  return { total };
 }
 
 /** What the standing effects add to a roll's answer: the open ones, and a warning for a d20 in a critical range. */

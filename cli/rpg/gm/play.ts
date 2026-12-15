@@ -204,7 +204,32 @@ export function playCard(
 }
 
 /** Dice rolled here: `2d6+3`, `d20+5 vs 14`, `2d20kh1+6`, `2d10*100` (a multiplier on the whole roll). A `d:` line the log reads. */
-export function rollDice(expr: string, label: string | undefined, rng: () => number = Math.random): string {
+/**
+ * Faces for a roll that was not rolled here: the dice the player read off
+ * (`faces`, every die in the formula's order, dropped ones too), or a total to
+ * reach (`total`: the faces are chosen to come to it, dropped dice no better
+ * than the kept ones). The line is marked "(by hand)" in its label.
+ */
+export interface SetRoll {
+  total?: number;
+  faces?: number[];
+}
+
+interface Pool {
+  sign: number;
+  n: number;
+  sides: number;
+  keep?: { high: boolean; count: number };
+  /** The term as written (`2d20kh1`). */
+  term: string;
+}
+
+export function rollDice(
+  expr: string,
+  label: string | undefined,
+  rng: () => number = Math.random,
+  set?: SetRoll
+): string {
   const m = expr
     .replace(/\s+/g, " ")
     .trim()
@@ -215,36 +240,110 @@ export function rollDice(expr: string, label: string | undefined, rng: () => num
   const formula = (mult ? mult[1] : m[1]).replace(/\s+/g, "");
   const factor = mult ? parseInt(mult[2], 10) : 1;
   if (!/^[\dd+\-khl]+$/i.test(formula) || !/\d*d\d+/i.test(formula)) throw new Error(`Not a roll: ${expr}`);
-  let total = 0;
-  const shown: string[] = [];
-  let pools = 0;
+  let constant = 0;
+  const pools: Pool[] = [];
   for (const term of formula.match(/[+-]?[^+-]+/g) ?? []) {
     const sign = term.startsWith("-") ? -1 : 1;
     const t = term.replace(/^[+-]/, "");
     const d = t.match(/^(\d*)d(\d+)(?:k([hl])(\d+))?$/i);
     if (!d) {
       if (!/^\d+$/.test(t)) throw new Error(`Not a roll: ${expr}`);
-      total += sign * parseInt(t, 10);
+      constant += sign * parseInt(t, 10);
       continue;
     }
-    pools++;
     const n = Math.max(1, parseInt(d[1] || "1", 10));
-    const faces = Array.from({ length: n }, () => 1 + Math.floor(rng() * parseInt(d[2], 10)));
-    let kept = faces;
-    if (d[3]) {
-      const sorted = [...faces].sort((a, b) => (d[3].toLowerCase() === "h" ? b - a : a - b));
-      kept = sorted.slice(0, parseInt(d[4], 10));
-    }
-    total += sign * kept.reduce((a, b) => a + b, 0);
-    if (n > 1) shown.push(`${t}: ${faces.join(",")}`);
+    pools.push({
+      sign,
+      n,
+      sides: parseInt(d[2], 10),
+      ...(d[3] ? { keep: { high: d[3].toLowerCase() === "h", count: Math.min(n, parseInt(d[4], 10)) } } : {}),
+      term: t,
+    });
   }
+
+  const rolled = set ? setFaces(pools, constant, factor, set, rng, expr) : pools.map((p) => randomFaces(p, rng));
+  let total = constant;
+  const shown: string[] = [];
+  pools.forEach((p, i) => {
+    const faces = rolled[i];
+    total += p.sign * keptOf(p, faces).reduce((a, b) => a + b, 0);
+    if (p.n > 1) shown.push(`${p.term}: ${faces.join(",")}`);
+  });
   total *= factor;
   const versus = m[2]
     ? ` vs ${m[2]} -> ${total >= parseInt(m[2].replace(/\D+/g, ""), 10) ? "Success" : "Failure"}`
     : "";
   // One pool of dice: its faces in the formula's own list (`2d4+2=[4,4]=10`),
   // as the log reads them; several pools: a note after the line.
-  const one = pools === 1 && shown.length === 1 ? shown[0].split(": ")[1] : undefined;
+  const one = pools.length === 1 && shown.length === 1 ? shown[0].split(": ")[1] : undefined;
   const dice = shown.length && !one ? ` (${shown.join("; ")})` : "";
-  return `d: ${label ? `${label} | ` : ""}${formula}${mult ? `*${factor}` : ""}=${one ? `[${one}]=` : ""}${total}${versus}${dice}`;
+  const named = set ? `${label ? `${label} ` : ""}(by hand)` : label;
+  return `d: ${named ? `${named} | ` : ""}${formula}${mult ? `*${factor}` : ""}=${one ? `[${one}]=` : ""}${total}${versus}${dice}`;
+}
+
+const randomFaces = (p: Pool, rng: () => number) => Array.from({ length: p.n }, () => 1 + Math.floor(rng() * p.sides));
+
+function keptOf(p: Pool, faces: number[]): number[] {
+  if (!p.keep) return faces;
+  const sorted = [...faces].sort((a, b) => (p.keep!.high ? b - a : a - b));
+  return sorted.slice(0, p.keep.count);
+}
+
+function setFaces(
+  pools: Pool[],
+  constant: number,
+  factor: number,
+  set: SetRoll,
+  rng: () => number,
+  expr: string
+): number[][] {
+  if (set.faces) {
+    const want = pools.reduce((a, p) => a + p.n, 0);
+    if (set.faces.length !== want)
+      throw new Error(`${expr} rolls ${want} ${want === 1 ? "die" : "dice"}; --faces gave ${set.faces.length}.`);
+    let at = 0;
+    return pools.map((p) => {
+      const faces = set.faces!.slice(at, (at += p.n));
+      for (const f of faces)
+        if (!Number.isInteger(f) || f < 1 || f > p.sides) throw new Error(`${f} is not a face of a d${p.sides}.`);
+      return faces;
+    });
+  }
+  const goal = set.total!;
+  if (!Number.isInteger(goal) || goal % factor !== 0)
+    throw new Error(`${expr} cannot come to ${goal}: the roll is multiplied by ${factor}.`);
+  // What the kept dice must add up to, each pool counted with its sign.
+  let need = goal / factor - constant;
+  const kept = pools.map((p) => p.keep?.count ?? p.n);
+  const lo = pools.reduce((a, p, i) => a + (p.sign > 0 ? kept[i] : -kept[i] * p.sides), 0);
+  const hi = pools.reduce((a, p, i) => a + (p.sign > 0 ? kept[i] * p.sides : -kept[i]), 0);
+  if (need < lo || need > hi)
+    throw new Error(
+      `${expr} cannot come to ${goal}: it rolls ${lo * factor + constant * factor} to ${hi * factor + constant * factor}.`
+    );
+  // Every kept die at its least, then raised one at a time at random until the total is reached.
+  const values = pools.map((p, i) => Array.from({ length: kept[i] }, () => (p.sign > 0 ? 1 : p.sides)));
+  need -= lo;
+  while (need > 0) {
+    const open: Array<[number, number]> = [];
+    values.forEach((vs, i) =>
+      vs.forEach((v, k) => {
+        if (pools[i].sign > 0 ? v < pools[i].sides : v > 1) open.push([i, k]);
+      })
+    );
+    const [i, k] = open[Math.floor(rng() * open.length)];
+    values[i][k] += pools[i].sign;
+    need--;
+  }
+  // Dropped dice: no better than the kept ones (a 1 under keep-highest, the top face under keep-lowest).
+  return pools.map((p, i) => {
+    const faces = [...values[i]];
+    for (let d = faces.length; d < p.n; d++) faces.push(p.keep!.high ? 1 : p.sides);
+    // Shuffled, so the kept dice are not always the first ones written.
+    for (let j = faces.length - 1; j > 0; j--) {
+      const r = Math.floor(rng() * (j + 1));
+      [faces[j], faces[r]] = [faces[r], faces[j]];
+    }
+    return faces;
+  });
 }

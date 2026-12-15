@@ -74,6 +74,10 @@ Game Master (the session's log and GM notebook are written; rpg gm guide explain
   rpg gm roll <session> <dice> [--label text] [--resist half|double] --into log|"<prep title>"
                                        2d6+3, d20+5 vs 14, 2d20kh1+6, 2d10*100; --resist: damage the target
                                        takes halved (resistance) or doubled (vulnerability)
+              [--result N | --faces 12,3] --why "…" [--after b215]
+                                       a roll not rolled here (the player's, or one forgotten): its
+                                       faces chosen to come to N, or the faces given; marked "(by hand)",
+                                       the reason kept in the notebook; --after puts it after that block
   rpg gm say <session> <line> | --file <path>
                                        lines for the log (no dice in them)
   rpg gm consult <words> [--in folder]… [--limit N]
@@ -195,6 +199,9 @@ async function main(): Promise<number> {
       delete: { type: "boolean", default: false },
       after: { type: "string" },
       before: { type: "string" },
+      result: { type: "string" },
+      faces: { type: "string" },
+      why: { type: "string" },
       help: { type: "boolean", short: "h", default: false },
     },
   });
@@ -238,6 +245,10 @@ async function main(): Promise<number> {
       file: values.file,
       dice: values.dice,
       all: values.all,
+      result: values.result,
+      faces: values.faces,
+      why: values.why,
+      after: values.after,
     };
     const session = () => need(a, "the session's note");
     let r: { value: unknown; text: string };

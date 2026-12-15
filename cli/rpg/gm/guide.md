@@ -200,6 +200,20 @@ rpg block <s> b215.1 --tag "Time: +10m"     # a tag set (one of the same key rep
 rpg block <s> b218 --after "=> …"      # lines put after it (--before; --delete; --text for the whole line)
 ```
 
+A roll that was made but never written (the player rolled at the table and
+told you, or you told an outcome and forgot the roll) is put back with its
+result, never rolled again to a new one:
+
+```sh
+rpg gm roll <s> "d20+4 vs DC 12" --label "Jacqui · Medicine" --result 15 --why "the player rolled it at the table" --after b215
+rpg gm roll <s> "2d6+3" --label "Lilith · Glaive damage" --faces 6,2 --why "…" --into log
+```
+
+`--result` chooses faces that come to the total; `--faces` takes the dice as
+they were read. The line is marked "(by hand)" and `--why` (required) is kept
+in your notebook. Never use it to change a roll the CLI made, or to pick a
+result you would rather have: that is not a forgotten roll.
+
 Fix only what the player withdrew or what you wrote wrong this turn, and say
 so in your reply. A line with dice is never changed or deleted (`--dice` only
 for dice the player rolled and told you). Ids after an inserted or deleted

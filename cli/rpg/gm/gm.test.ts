@@ -91,6 +91,27 @@ describe("dice", () => {
     expect(takenAs("d: Fire damage | 2d6=[4,4]=8", "double")).toBe("d: Fire damage | 2d6=[4,4]=8 -> 16 (doubled)");
     expect(() => takenAs("d: Attack | d20+4=18 vs 13 -> Success", "half")).toThrow();
   });
+
+  it("sets a roll by hand: the faces given, or faces chosen to reach a total, marked in the label", () => {
+    expect(rollDice("d20+5 vs DC 14", "Talon · Stealth", fixed(0.5), { total: 17 })).toBe(
+      "d: Talon · Stealth (by hand) | d20+5=17 vs DC 14 -> Success"
+    );
+    expect(rollDice("2d6+3", undefined, fixed(0.5), { faces: [6, 2] })).toBe("d: (by hand) | 2d6+3=[6,2]=11");
+    // Kept dice reach the total; a dropped die is no better than them.
+    for (let seed = 0; seed < 20; seed++) {
+      const rng = fixed(seed / 20);
+      const line = rollDice("2d20kh1+6 vs 13", "Attack", rng, { total: 9 });
+      expect(line).toMatch(/=\[(3,1|1,3)\]=9 vs 13 -> Failure$/);
+      const many = rollDice("3d6+1d4-1", "Damage", rng, { total: 12 });
+      expect(many).toMatch(/=12 \(3d6: \d,\d,\d\)$/);
+    }
+    expect(rollDice("2d20kl1", undefined, fixed(0.2), { total: 4 })).toMatch(/\[(4,20|20,4)\]=4/);
+    expect(rollDice("2d10*100", "Copper", fixed(0.5), { total: 1500 })).toMatch(/=1500$/);
+    expect(() => rollDice("d20+5", undefined, fixed(0.5), { total: 26 })).toThrow(/rolls 6 to 25/);
+    expect(() => rollDice("2d10*100", undefined, fixed(0.5), { total: 150 })).toThrow(/multiplied by 100/);
+    expect(() => rollDice("2d6", undefined, fixed(0.5), { faces: [7, 1] })).toThrow(/not a face of a d6/);
+    expect(() => rollDice("2d6", undefined, fixed(0.5), { faces: [3] })).toThrow(/rolls 2 dice/);
+  });
 });
 
 describe("a card played", () => {
