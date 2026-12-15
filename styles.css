@@ -25684,7 +25684,10 @@ section[aria-details="Character Rolls"] > header > span {
   }
   [data-rpg-rule] .rpg-subtab-dock {
     height: auto;
-    margin: 12px 0;
+    margin: 10px 0 12px;
+  }
+  [data-rpg-rule] .rpg-rule-tab-group__panel:has(> .rpg-subtab-group:first-child) {
+    padding-top: 0;
   }
   [data-rpg-rule] .rpg-subtab-dock > .rpg-tab-compact {
     position: static;
