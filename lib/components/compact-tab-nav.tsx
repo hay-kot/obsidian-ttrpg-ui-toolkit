@@ -31,8 +31,13 @@ export function CompactTabNav({
   listNames?: string[];
 }) {
   const n = names.length;
+  // A row of one-character names (an alphabet index): the letter is the whole title, so it is set large.
+  const letters = n > 1 && names.every((name) => name.trim().length <= 2);
   return (
-    <nav className={`rpg-tab-compact${part ? " rpg-tab-compact--part" : ""}`} aria-label={label}>
+    <nav
+      className={`rpg-tab-compact${part ? " rpg-tab-compact--part" : ""}${letters ? " rpg-tab-compact--letters" : ""}`}
+      aria-label={label}
+    >
       <button
         type="button"
         className="rpg-tab-compact__arrow"

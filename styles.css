@@ -23129,6 +23129,40 @@ section[data-rpg-rule=tab] {
 .rpg-rule-tab-group__tabs-scroll::-webkit-scrollbar {
   display: none;
 }
+.rpg-rule-tab-group__panel .rpg-call--pending,
+.rpg-subtab-group__panel .rpg-call--pending {
+  display: block;
+  min-height: 4.5rem;
+  margin: var(--size-4-2, 0.5rem) 0;
+  border-radius: var(--radius-s, 4px);
+  color: transparent;
+  font-size: 0;
+  background: var(--background-secondary, #2a2a2a);
+  animation: rpg-call-skeleton 1.4s ease-in-out infinite alternate, rpg-call-skeleton-reveal 0.01s 20s forwards;
+}
+@keyframes rpg-call-skeleton {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes rpg-call-skeleton-reveal {
+  to {
+    min-height: 0;
+    color: var(--text-faint, #888);
+    font-size: inherit;
+    background: none;
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rpg-rule-tab-group__panel .rpg-call--pending,
+  .rpg-subtab-group__panel .rpg-call--pending {
+    animation: rpg-call-skeleton-reveal 0.01s 20s forwards;
+  }
+}
 .rpg-rule-tab-group__tabs::before {
   content: "";
   position: absolute;
@@ -23422,8 +23456,8 @@ section[data-rpg-rule=tab] {
 }
 .markdown-rendered .rpg-tab-compact--part button.rpg-tab-compact__arrow,
 .rpg-tab-compact--part button.rpg-tab-compact__arrow {
-  flex-basis: 40px;
-  min-height: 40px;
+  flex-basis: 44px;
+  min-height: 44px;
   font-size: 1.25em;
   color: var(--text-muted);
 }
@@ -23468,6 +23502,11 @@ button.rpg-tab-compact__arrow:disabled {
   line-height: 1.25;
   text-wrap: balance;
   color: var(--text-title, var(--text-normal));
+}
+.rpg-tab-compact--letters .rpg-tab-compact__name {
+  font-size: 1.5em;
+  line-height: 1.1;
+  letter-spacing: 0.02em;
 }
 .rpg-tab-compact__count {
   flex: none;
@@ -25645,7 +25684,10 @@ section[aria-details="Character Rolls"] > header > span {
   }
   [data-rpg-rule] .rpg-subtab-dock {
     height: auto;
-    margin: 12px 0;
+    margin: 10px 0 12px;
+  }
+  [data-rpg-rule] .rpg-rule-tab-group__panel:has(> .rpg-subtab-group:first-child) {
+    padding-top: 0;
   }
   [data-rpg-rule] .rpg-subtab-dock > .rpg-tab-compact {
     position: static;
