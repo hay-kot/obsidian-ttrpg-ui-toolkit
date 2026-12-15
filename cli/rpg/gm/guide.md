@@ -184,6 +184,28 @@ N(Name): What an NPC says.
 Read the last lines of the log (the brief shows them) and write as they are
 written: the same voice, tense and person as the journal so far.
 
+### Fixing a line already written
+
+The log is cut into blocks, each with an id, the way the prose view groups
+it (an action with its rolls and outcomes, an oracle question with its
+answer, a line of dialogue):
+
+```sh
+rpg blocks <s> --last 10               # the last blocks, their lines numbered
+rpg blocks <s> --scene S18 --prose     # a scene as the prose view tells it, each paragraph with its id
+rpg block <s> b217                     # one block: b217.1, b217.2… are its lines
+rpg block <s> b217 --words "…"         # a passage's words; its `=>`, speaker and tags stay
+rpg block <s> b215 --replace "…" --with "…"
+rpg block <s> b215.1 --tag "Time: +10m"     # a tag set (one of the same key replaced); --untag Time
+rpg block <s> b218 --after "=> …"      # lines put after it (--before; --delete; --text for the whole line)
+```
+
+Fix only what the player withdrew or what you wrote wrong this turn, and say
+so in your reply. A line with dice is never changed or deleted (`--dice` only
+for dice the player rolled and told you). Ids after an inserted or deleted
+block move: list again before the next change. `--dry` shows a change without
+writing it.
+
 ## Prep: staying ahead of the party
 
 Prep is what you make before it is needed, so the story moves toward the

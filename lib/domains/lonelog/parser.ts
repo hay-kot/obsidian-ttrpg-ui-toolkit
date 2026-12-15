@@ -19,14 +19,29 @@ export function parseSceneMarker(text: string): { number: string; context: strin
 }
 
 export function parseLonelog(body: string): LonelogEntry[] {
+  return parseLonelogLines(body).entries;
+}
+
+/**
+ * The entries of a log body, with the line of the body (0-based) each one was
+ * read from (`lineOf[k]` for `entries[k]`): a soft-wrapped paragraph is the
+ * line it starts on, and an action's lifted state tags share the action's line.
+ */
+export function parseLonelogLines(body: string): { entries: LonelogEntry[]; lineOf: number[] } {
   const lines = body.split("\n");
   const entries: LonelogEntry[] = [];
+  const lineOf: number[] = [];
+  const at = (n: number) => {
+    while (lineOf.length < entries.length) lineOf.push(n);
+  };
   // A blank line ends a paragraph: consecutive prose lines are a SOFT WRAP and
   // join into one narrative entry (markdown semantics), so hard-wrapped prose in
   // a feature body renders as flowing paragraphs, not one stub per source line.
   let openParagraph = false;
 
-  for (const line of lines) {
+  for (let n = 0; n < lines.length; n++) {
+    at(n - 1);
+    const line = lines[n];
     const trimmed = line.trim();
     if (!trimmed) {
       openParagraph = false;
@@ -65,8 +80,9 @@ export function parseLonelog(body: string): LonelogEntry[] {
     }
     entries.push(entry);
   }
+  at(lines.length - 1);
 
-  return entries;
+  return { entries, lineOf };
 }
 
 /** `[TRAVEL: [[Map]] level 2]` (or the older `(1,0) (0,0)`) and `[/TRAVEL]` / `[/TRAVEL: arrive … | stats … | outcome …]`. */

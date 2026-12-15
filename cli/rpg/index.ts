@@ -20,6 +20,7 @@
 
 import { parseArgs } from "node:util";
 import { boot, type Ctx, findVault } from "./app";
+import { blockCommand, listBlocks, renderBlock, renderBlocks } from "./commands/blocks";
 import { characterSheet, renderCharacter } from "./commands/character";
 import { logState, renderLog } from "./commands/log";
 import { lookupNote, renderLookup, searchNotes } from "./commands/lookup";
@@ -53,6 +54,16 @@ Usage:
                                        a hex map's hexes, or a battle map's squares
   rpg lookup <note> [--full]           a note's blocks and text, as the compendium has it
   rpg search <words>                   notes whose names match
+  rpg blocks <note> [--prose [--story]] [--scene S18] [--kind dialogue] [--last N] [--from b200] [--log N]
+                                       a session log cut into blocks, each with an id (b12; a line: b12.3);
+                                       --prose tells them as the prose view does (--story: prose only)
+  rpg block <note> <id>                one block, its lines numbered, and its prose
+  rpg block <note> <id> [--words "…"] [--text "…"] [--replace "…" --with "…"] [--tag "Time: +10m"]…
+              [--untag Time]… [--delete] [--after "…"] [--before "…"] [--file <path>] [--dry] [--dice]
+                                       change it in the note: --words keeps the line's lead and tags,
+                                       --text replaces the line (or block), --tag sets a tag of that key;
+                                       lines with dice are kept unless --dice (the log is the last one
+                                       unless --log N)
 
 Game Master (the session's log and GM notebook are written; rpg gm guide explains):
   rpg gm guide                         how to run a session with these commands
@@ -169,6 +180,21 @@ async function main(): Promise<number> {
       out: { type: "string" },
       force: { type: "boolean", default: false },
       pr: { type: "string" },
+      prose: { type: "boolean", default: false },
+      story: { type: "boolean", default: false },
+      scene: { type: "string" },
+      kind: { type: "string" },
+      last: { type: "string" },
+      from: { type: "string" },
+      text: { type: "string" },
+      words: { type: "string" },
+      replace: { type: "string" },
+      with: { type: "string" },
+      tag: { type: "string", multiple: true },
+      untag: { type: "string", multiple: true },
+      delete: { type: "boolean", default: false },
+      after: { type: "string" },
+      before: { type: "string" },
       help: { type: "boolean", short: "h", default: false },
     },
   });
@@ -330,6 +356,41 @@ async function main(): Promise<number> {
     case "session": {
       const state = await logState(ctx, need(target, "a note with an rpg log"), Number(values.log ?? 1));
       out(state, () => renderLog(state));
+      return 0;
+    }
+    case "blocks": {
+      const o = {
+        nth: values.log !== undefined ? Number(values.log) : undefined,
+        prose: values.prose,
+        story: values.story,
+        scene: values.scene,
+        kind: values.kind,
+        last: values.last !== undefined ? Number(values.last) : undefined,
+        from: values.from,
+      };
+      const v = listBlocks(ctx, need(target, "a note with an rpg log"), o);
+      out(v, () => renderBlocks(v, o));
+      return 0;
+    }
+    case "block": {
+      const [note = "", id = ""] = rest;
+      const o = {
+        nth: values.log !== undefined ? Number(values.log) : undefined,
+        text: values.text,
+        words: values.words,
+        replace: values.replace,
+        with: values.with,
+        tag: values.tag,
+        untag: values.untag,
+        delete: values.delete,
+        after: values.after,
+        before: values.before,
+        file: values.file,
+        dry: values.dry,
+        dice: values.dice,
+      };
+      const v = blockCommand(ctx, need(note, "a note with an rpg log"), id, o);
+      out(v, () => renderBlock(v, o));
       return 0;
     }
     case "map": {
