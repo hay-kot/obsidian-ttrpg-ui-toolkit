@@ -102,6 +102,57 @@ section[data-rpg-rule="tab"] {
   display: none;
 }
 
+/* ── Loading placeholder ───────────────────────────────────────────────
+   A call in a tab panel (an entry such as a statblock) shows its raw
+   `@[[…]]` source until it resolves. Show a skeleton card instead; if it
+   is still pending after 20 s the source is shown again, so a call that
+   never resolves stays diagnosable. */
+.rpg-rule-tab-group__panel .rpg-call--pending,
+.rpg-subtab-group__panel .rpg-call--pending {
+  display: block;
+  min-height: 4.5rem;
+  margin: var(--size-4-2, 0.5rem) 0;
+  border-radius: var(--radius-s, 4px);
+  color: transparent;
+  font-size: 0;
+  background: linear-gradient(
+    90deg,
+    var(--background-secondary, #2a2a2a) 25%,
+    var(--background-modifier-hover, #333) 50%,
+    var(--background-secondary, #2a2a2a) 75%
+  );
+  background-size: 200% 100%;
+  animation:
+    rpg-call-skeleton 1.4s ease-in-out infinite,
+    rpg-call-skeleton-reveal 0.01s 20s forwards;
+}
+
+@keyframes rpg-call-skeleton {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes rpg-call-skeleton-reveal {
+  to {
+    min-height: 0;
+    color: var(--text-faint, #888);
+    font-size: inherit;
+    background: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rpg-rule-tab-group__panel .rpg-call--pending,
+  .rpg-subtab-group__panel .rpg-call--pending {
+    animation: rpg-call-skeleton-reveal 0.01s 20s forwards;
+    background: var(--background-secondary, #2a2a2a);
+  }
+}
+
 /* Middle line — vertically centered, behind tabs */
 .rpg-rule-tab-group__tabs::before {
   content: "";

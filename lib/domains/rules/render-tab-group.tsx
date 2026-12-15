@@ -386,7 +386,7 @@ function HorizontalTabGroupView({
       const atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 2;
       const left = atStart ? "black" : "transparent";
       const right = atEnd ? "black" : "transparent";
-      const mask = `linear-gradient(to right, ${left} 0px, black 1.5rem, black calc(100% - 1.5rem), ${right} 100%)`;
+      const mask = `linear-gradient(to right, ${left} 0px, black 3rem, black calc(100% - 3rem), ${right} 100%)`;
       el.style.maskImage = mask;
       el.style.webkitMaskImage = mask;
     }
