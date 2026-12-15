@@ -292,3 +292,34 @@ export function editBlock(body: string, id: string, edit: BlockEdit, opts: { dic
       : {}),
   };
 }
+
+/** The lines (start, end exclusive, in the body) a block or one of its lines takes. */
+function rangeOf(blocks: LogBlock[], id: string): { lo: number; hi: number; where: string } {
+  const { block, line } = findBlock(blocks, id);
+  return line !== undefined
+    ? { lo: block.start + line - 1, hi: block.start + line, where: `${block.id}.${line}` }
+    : { lo: block.start, hi: block.start + block.lines.length, where: block.id };
+}
+
+/**
+ * The body with a block (or one line of it) moved after or before another.
+ * Nothing in the lines changes, dice included: only where they stand.
+ */
+export function moveBlock(body: string, id: string, to: string, where: "after" | "before"): EditResult {
+  const all = body.split("\n");
+  const blocks = logBlocksOf(body);
+  const from = rangeOf(blocks, id);
+  const dest = rangeOf(blocks, to);
+  if (dest.lo < from.hi && dest.hi > from.lo) throw new Error(`${dest.where} is ${from.where} itself, or inside it.`);
+  const moved = all.slice(from.lo, from.hi);
+  let at = where === "after" ? dest.hi : dest.lo;
+  all.splice(from.lo, moved.length);
+  if (at > from.lo) at -= moved.length;
+  all.splice(at, 0, ...moved);
+  return {
+    body: all.join("\n"),
+    lines: moved,
+    said: `${from.where} moved ${where} ${dest.where}`,
+    inserted: { at, count: moved.length },
+  };
+}

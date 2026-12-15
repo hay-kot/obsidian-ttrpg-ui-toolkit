@@ -17,15 +17,19 @@ import {
   blockProse,
   editBlock,
   findBlock,
+  holdsDice,
   logBlocksOf,
+  moveBlock,
   type BlockEdit,
   type LogBlock,
 } from "lib/domains/session-log/log-blocks";
+import { effectLine, effectWarnings, openEffects } from "lib/domains/session-log/effects";
+import { explainRoll, type RollExplained } from "lib/domains/session-log/roll-explain";
 import type { Ctx } from "../app";
 import { writeNote } from "../write";
 
 /** Where the nth `rpg log` block's body sits among the note's lines. */
-interface LogBody {
+export interface LogBody {
   path: string;
   text: string;
   /** Which log (from 1) and how many there are. */
@@ -36,7 +40,7 @@ interface LogBody {
   body: string;
 }
 
-function logBody(ctx: Ctx, ref: string, nth?: number): LogBody {
+export function logBody(ctx: Ctx, ref: string, nth?: number): LogBody {
   const file = ctx.note(ref);
   const text = ctx.vault.readSync(file);
   const all = text.split("\n");
@@ -74,6 +78,8 @@ export interface BlocksOptions {
   kind?: string;
   last?: number;
   from?: string;
+  /** Only blocks whose lines hold this (words, case ignored; or /a regex/). */
+  grep?: string;
 }
 
 export interface BlocksView {
@@ -108,6 +114,10 @@ export function listBlocks(ctx: Ctx, ref: string, o: BlocksOptions = {}): Blocks
     const at = blocks.findIndex((b) => b.id === findBlock(logBlocksOf(lb.body), o.from!).block.id);
     if (at >= 0) blocks = blocks.slice(at);
   }
+  if (o.grep) {
+    const re = grepOf(o.grep);
+    blocks = blocks.filter((b) => b.lines.some((l) => re.test(l)));
+  }
   if (o.last && o.last > 0) blocks = blocks.slice(-o.last);
   return {
     note: lb.path,
@@ -127,6 +137,13 @@ const view = (b: LogBlock, from: number) => ({
   prose: blockProse(b),
 });
 
+/** `/regex/` as written, else the words as they are, case ignored. */
+function grepOf(text: string): RegExp {
+  const re = text.match(/^\/(.+)\/([a-z]*)$/);
+  if (re) return new RegExp(re[1], re[2].includes("i") ? re[2] : `${re[2]}i`);
+  return new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+}
+
 export function renderBlocks(v: BlocksView, o: BlocksOptions = {}): string {
   const out: string[] = [
     `# ${v.note} — log ${v.log} of ${v.logs} · ${v.blocks.length === v.total ? v.total : `${v.blocks.length} of ${v.total}`} blocks`,
@@ -137,7 +154,7 @@ export function renderBlocks(v: BlocksView, o: BlocksOptions = {}): string {
     if (b.scene !== scene) {
       scene = b.scene;
       if (o.prose && !b.prose.some((p) => p.startsWith("## ")))
-        out.push(`## ${scene ?? "(before the first scene)"}`, "");
+        out.push(...(out[out.length - 1] === "" ? [] : [""]), `## ${scene ?? "(before the first scene)"}`, "");
     }
     if (o.prose) {
       if (b.prose.length === 0) {
@@ -178,6 +195,11 @@ export interface BlockOptions {
   file?: string;
   dry?: boolean;
   dice?: boolean;
+  /** Move the block (or line) after or before another. */
+  moveAfter?: string;
+  moveBefore?: string;
+  /** Read its rolls back: faces, kept dice, modifiers, natural d20, outcome, open effects. */
+  explain?: boolean;
 }
 
 export interface BlockView {
@@ -189,6 +211,8 @@ export interface BlockView {
   changes: string[];
   /** Blocks the lines put in (--after, --before) became, with their ids. */
   added: Array<BlocksView["blocks"][number]>;
+  /** Its rolls read back (--explain). */
+  rolls?: Array<{ id: string; line: string; explained: RollExplained | null; effects: string[]; warnings: string[] }>;
   written: boolean;
 }
 
@@ -230,11 +254,20 @@ export function blockCommand(ctx: Ctx, ref: string, id: string, o: BlockOptions 
     changes.push(r.said);
     if (r.inserted) inserted.push(r.inserted);
   }
+  const moving = o.moveAfter ?? o.moveBefore;
+  if (moving) {
+    if (edits.length) throw new Error("Move a block on its own, not with another change.");
+    if (o.moveAfter && o.moveBefore) throw new Error("Give --move-after or --move-before, not both.");
+    const r = moveBlock(body, id, moving, o.moveAfter ? "after" : "before");
+    body = r.body;
+    changes.push(r.said);
+    inserted.push(r.inserted!);
+  }
   const blockId = id.trim().toLowerCase().split(".")[0];
-  const now = logBlocksOf(body).find((b) => b.id === blockId) ?? null;
+  const now = moving ? null : (logBlocksOf(body).find((b) => b.id === blockId) ?? null);
   if (!now && edits.length === 0) findBlock(logBlocksOf(body), id);
   let written = false;
-  if (edits.length && !o.dry && body !== lb.body) {
+  if ((edits.length || moving) && !o.dry && body !== lb.body) {
     const all = lb.text.split("\n");
     const count = lb.body.split("\n").length;
     all.splice(lb.from, count, ...body.split("\n"));
@@ -248,10 +281,58 @@ export function blockCommand(ctx: Ctx, ref: string, id: string, o: BlockOptions 
     block: now ? view(now, lb.from) : null,
     changes,
     added: logBlocksOf(body)
-      .filter((b) => b.id !== blockId && inserted.some((r) => b.start >= r.at && b.start < r.at + r.count))
+      .filter((b) => (moving || b.id !== blockId) && inserted.some((r) => b.start >= r.at && b.start < r.at + r.count))
       .map((b) => view(b, lb.from)),
     written,
+    ...(o.explain && now ? { rolls: rollsOf(body, now) } : {}),
   };
+}
+
+/** A block's roll lines read back, with the standing effects open where each stands. */
+function rollsOf(body: string, block: LogBlock): NonNullable<BlockView["rolls"]> {
+  const all = body.split("\n");
+  const out: NonNullable<BlockView["rolls"]> = [];
+  block.lines.forEach((line, k) => {
+    if (!holdsDice(line)) return;
+    const effects = openEffects(all.slice(0, block.start + k).join("\n"));
+    out.push({
+      id: `${block.id}.${k + 1}`,
+      line: line.trim(),
+      explained: explainRoll(line),
+      effects: effects.map(effectLine),
+      warnings: effectWarnings(effects, [line.trim()]),
+    });
+  });
+  return out;
+}
+
+function renderRoll(r: NonNullable<BlockView["rolls"]>[number]): string[] {
+  const out = [`${r.id}  ${r.line}`];
+  const e = r.explained;
+  if (!e) {
+    out.push("    (an oracle, table or generator line: its dice are read as they are written)");
+    return out;
+  }
+  for (const p of e.pools) {
+    const faces = p.faces ? p.faces.join(", ") : "not shown";
+    const kept = p.kept && p.faces && p.kept.length !== p.faces.length ? `, kept ${p.kept.join(", ")}` : "";
+    out.push(`    ${p.term}: ${faces}${kept}`);
+  }
+  if (e.modifier) out.push(`    modifier ${e.modifier > 0 ? "+" : ""}${e.modifier}`);
+  if (e.multiplier !== 1) out.push(`    times ${e.multiplier}`);
+  if (e.natural === undefined && e.naturalRange)
+    out.push(`    natural d20: ${e.naturalRange[0]} to ${e.naturalRange[1]} (the other dice are not shown)`);
+  if (e.natural !== undefined)
+    out.push(`    natural d20: ${e.natural}${e.natural === 20 ? " (a 20)" : e.natural === 1 ? " (a 1)" : ""}`);
+  if (e.versus)
+    out.push(
+      `    ${e.total} vs ${e.versus.threshold}: ${e.versus.expected}${e.versus.outcome ? ` (written: ${e.versus.outcome})` : ""}`
+    );
+  if (/\(by hand\)/.test(r.line)) out.push("    set by hand, not rolled by the CLI");
+  for (const p of e.problems) out.push(`    ! ${p}`);
+  if (r.effects.length) out.push(`    open effects: ${r.effects.join("; ")}`);
+  for (const w of r.warnings) out.push(`    ! ${w}`);
+  return out;
 }
 
 export function renderBlock(v: BlockView, o: BlockOptions = {}): string {
@@ -263,7 +344,14 @@ export function renderBlock(v: BlockView, o: BlockOptions = {}): string {
       ""
     );
   if (!v.block) {
-    out.push(`${v.id} is gone.`);
+    if (v.added.length && v.changes.some((c) => / moved /.test(c))) {
+      out.push("Where it stands now (ids around it have moved: list again):", "");
+      for (const b of v.added)
+        out.push(
+          `[${b.id}] ${b.kind}${b.scene ? ` · ${b.scene}` : ""} · line ${b.line}`,
+          ...b.lines.map((l, k) => `  ${b.id}.${k + 1}  ${l}`)
+        );
+    } else out.push(`${v.id} is gone.`);
     return out.join("\n");
   }
   const show = (b: BlocksView["blocks"][number]) => {
@@ -272,6 +360,10 @@ export function renderBlock(v: BlockView, o: BlockOptions = {}): string {
     if (b.prose.length) out.push("", "Prose:", ...b.prose.map((p) => `  ${p}`));
   };
   show(v.block);
+  if (v.rolls) {
+    out.push("", v.rolls.length ? "Rolls:" : "No rolls in this block.");
+    for (const r of v.rolls) out.push(...renderRoll(r));
+  }
   if (v.added.length) {
     out.push("", `New block${v.added.length === 1 ? "" : "s"} (ids after ${v.id} have moved: list again):`);
     for (const b of v.added) {
