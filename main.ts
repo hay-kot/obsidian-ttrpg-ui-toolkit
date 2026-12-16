@@ -40,6 +40,8 @@ import { initEsbuild, setBundleCacheContext } from "lib/systems/ts-loader";
 import { fenceNameFromSection, hashSource } from "lib/utils/section-fence-name";
 import { parseTableBlock } from "lib/domains/tables/parse-table-block";
 import { renderTableBlock } from "lib/domains/tables/render-table-block";
+import { resolveTableCalls } from "lib/domains/tables/resolve-table-calls";
+import { appListSource } from "lib/domains/lists/app-source";
 import { parseListBlock } from "lib/domains/lists/parse-list-block";
 import { ListRenderChild, installListUnfoldObserver } from "lib/domains/lists/render-list-group";
 import { parseFigureBlock } from "lib/domains/figures/parse-figure-block";
@@ -47,7 +49,11 @@ import { FigureRenderChild } from "lib/domains/figures/render-figure-block";
 import { HexFlowerRenderChild } from "lib/domains/hexflower/render-hex-flower";
 import { applyTerrainOverrides } from "lib/domains/hexmap/terrain";
 import { MapRenderChild } from "lib/domains/battlemap/render-map-block";
-import { setOfficialSourcesResolver, homebrewBySetting } from "lib/domains/lists/official-sources";
+import {
+  officialSourcesForPath,
+  setOfficialSourcesResolver,
+  homebrewBySetting,
+} from "lib/domains/lists/official-sources";
 import {
   parseRuleContent,
   parseRuleNotes,
@@ -387,25 +393,41 @@ export default class DndUIToolkitPlugin extends Plugin {
         if (meta === "table" || meta.startsWith("table.")) {
           let blockName = meta.startsWith("table.") ? meta.slice("table.".length) : "";
           const tableSection = ctx.getSectionInfo(el);
-          const nameFromMeta = !!blockName;
           if (!blockName) blockName = fenceNameFromSection(tableSection, "table");
           if (!blockName) blockName = "unnamed";
           try {
             const def = parseTableBlock(blockName, source);
-            const disposers = renderTableBlock(el, def, {
+            const filePath = `${ctx.sourcePath}#${hashSource(source)}`;
+            let disposers = renderTableBlock(el, def, {
               reviews,
               // Roll results are keyed per file + table name. A table nested in a tab or
               // card gets no fence name of its own (the section is the outer block), so
               // key it by its own content to keep tables from sharing results.
-              filePath: nameFromMeta ? ctx.sourcePath : `${ctx.sourcePath}#${hashSource(source)}`,
+              filePath,
             });
-            if (disposers.length > 0) {
+            let unloaded = false;
+            if (def.calls?.length || disposers.length > 0) {
               const child = new (class extends MarkdownRenderChild {
                 onunload(): void {
+                  unloaded = true;
                   for (const d of disposers) d();
+                  disposers = [];
                 }
               })(el);
               ctx.addChild(child);
+            }
+            if (def.calls?.length) {
+              void resolveTableCalls(
+                def,
+                ctx.sourcePath,
+                appListSource(this.app),
+                officialSourcesForPath(ctx.sourcePath)
+              ).then((resolved) => {
+                if (unloaded) return;
+                for (const d of disposers) d();
+                el.empty();
+                disposers = renderTableBlock(el, resolved, { reviews, filePath });
+              });
             }
           } catch (err) {
             console.error("rpg table.* render failed", err);

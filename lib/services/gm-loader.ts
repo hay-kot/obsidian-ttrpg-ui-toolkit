@@ -22,12 +22,16 @@ import {
 } from "lib/domains/gm/steps";
 import { collectResources } from "lib/domains/lonelog/dial-ops";
 import { collectLists, type ListDecl } from "lib/domains/lonelog/list-ops";
+import type { ListSource } from "lib/domains/lists/resolve-entries";
+import { resolveTableCalls } from "lib/domains/tables/resolve-table-calls";
 import type { TableDef } from "lib/domains/tables/types";
 
 /** A note as the loader sees it: found by link, read whole, its frontmatter. */
 export interface NoteRef {
   /** Its name, without extension (what `parseSourceDoc` calls `$name`). */
   name: string;
+  /** Optional vault-relative path (used when resolving `@call` table directives). */
+  path?: string;
 }
 
 export interface NoteReader<N extends NoteRef = NoteRef> {
@@ -35,6 +39,8 @@ export interface NoteReader<N extends NoteRef = NoteRef> {
   resolve(ref: string): N | null;
   read(note: N): Promise<string>;
   frontmatter(note: N): Record<string, unknown> | undefined;
+  /** Optional folder/file list source for dynamic `@call` directives on `rpg table.*`. */
+  listSource?: ListSource;
 }
 
 export class GMLoader<N extends NoteRef = NoteRef> {
@@ -159,73 +165,14 @@ export class GMLoader<N extends NoteRef = NoteRef> {
               for (const s of flattenSteps(expanded.steps ?? [])) {
                 const refs = [...(s.table ? [s.table] : []), ...(s.tables ?? [])];
                 for (const rawRef of refs) {
-                  if (tables[rawRef]) continue;
-                  const tref = parseBranchRef(rawRef);
-                  const tf = this.reader.resolve(tref?.target ?? rawRef);
-                  if (!tf) continue;
-                  const tdoc = parseSourceDocShared({ $name: tf.name, $contents: await this.reader.read(tf) }, "class");
-                  const table = (tref?.block && tdoc.tables.find((t) => t.name === tref.block)) || tdoc.tables[0];
-                  if (table) tables[rawRef] = table;
+                  await this.loadTable(rawRef, tables);
                 }
                 // A step that `calls:` a sub-procedure → resolve its generator's
                 // steps into the child lines laid out as `+ ` children (expanding
                 // any cross-file `emits:` sub-generators), and load any TABLE
                 // those steps roll (so children auto-fill).
                 if (s.calls && !calls[s.calls.trim()]) {
-                  const cref = parseBranchRef(s.calls);
-                  const cfile = this.reader.resolve(cref?.target ?? s.calls);
-                  if (cfile) {
-                    const cdoc = parseSourceDocShared(
-                      { $name: cfile.name, $contents: await this.reader.read(cfile) },
-                      "class"
-                    );
-                    const gen = selectGenerator(cdoc.gmFeatures ?? [], cref?.block);
-                    if (gen) {
-                      // Lists the called file (and sub-generator files) `reads:`
-                      // travel with the call; step blocks a `choices` step needs
-                      // feed the pick map.
-                      await this.loadReadsLists(cdoc.gmFeatures ?? [], lists);
-                      const expanded = await expandCalledGenerator(gen, (t) => this.readGMFeatures(t));
-                      await this.loadReadsLists(expanded.readsFeatures, lists);
-                      for (const sb of expanded.stepBlocks) {
-                        if (sb.name && !steps[sb.name]) steps[sb.name] = sb;
-                        // A `choices` pick's word-pair tables (Actions/Descriptions).
-                        for (const bs of flattenSteps(sb.steps ?? [])) {
-                          for (const rawRef of [...(bs.table ? [bs.table] : []), ...(bs.tables ?? [])]) {
-                            if (tables[rawRef]) continue;
-                            const btref = parseBranchRef(rawRef);
-                            const btf = this.reader.resolve(btref?.target ?? rawRef);
-                            if (!btf) continue;
-                            const btdoc = parseSourceDocShared(
-                              { $name: btf.name, $contents: await this.reader.read(btf) },
-                              "class"
-                            );
-                            const bt =
-                              (btref?.block && btdoc.tables.find((t) => t.name === btref.block)) || btdoc.tables[0];
-                            if (bt) tables[rawRef] = bt;
-                          }
-                        }
-                      }
-                      const gsteps = expanded.steps;
-                      calls[s.calls.trim()] = gsteps.map((gs) => genStepLine(gs)).filter((l): l is string => !!l);
-                      for (const gs of gsteps) {
-                        if (gs.work && gs.interpret) stepFollows[gs.work] = gs.interpret;
-                        if (!gs.table || !gs.work) continue;
-                        stepTables[gs.work] = gs.table;
-                        if (tables[gs.table]) continue;
-                        const gtref = parseBranchRef(gs.table);
-                        const gtf = this.reader.resolve(gtref?.target ?? gs.table);
-                        if (!gtf) continue;
-                        const gtdoc = parseSourceDocShared(
-                          { $name: gtf.name, $contents: await this.reader.read(gtf) },
-                          "class"
-                        );
-                        const gtable =
-                          (gtref?.block && gtdoc.tables.find((t) => t.name === gtref.block)) || gtdoc.tables[0];
-                        if (gtable) tables[gs.table] = gtable;
-                      }
-                    }
-                  }
+                  await this.loadCall(s.calls, { steps, tables, calls, stepTables, stepFollows, lists });
                 }
               }
             } catch {
@@ -243,17 +190,7 @@ export class GMLoader<N extends NoteRef = NoteRef> {
     for (const feature of features) {
       for (const s of flattenSteps(feature.steps ?? [])) {
         for (const rawRef of [...(s.table ? [s.table] : []), ...(s.tables ?? [])]) {
-          if (tables[rawRef]) continue;
-          const oref = parseBranchRef(rawRef);
-          const of = this.reader.resolve(oref?.target ?? rawRef);
-          if (!of) continue;
-          try {
-            const odoc = parseSourceDocShared({ $name: of.name, $contents: await this.reader.read(of) }, "class");
-            const ot = (oref?.block && odoc.tables.find((t) => t.name === oref.block)) || odoc.tables[0];
-            if (ot) tables[rawRef] = ot;
-          } catch {
-            /* skip an unreadable table — that pick just won't auto-fill */
-          }
+          await this.loadTable(rawRef, tables);
         }
         // A pick that `calls:` a generator (Random Event's "Roll" → Event Focus) lays out its lines.
         if (s.calls) await this.loadCall(s.calls, { steps, tables, calls, stepTables, stepFollows, lists });
@@ -273,13 +210,7 @@ export class GMLoader<N extends NoteRef = NoteRef> {
           if (gs.work && gs.interpret) stepFollows[gs.work] = gs.interpret;
           if (!gs.table || !gs.work) continue;
           stepTables[gs.work] = gs.table;
-          if (tables[gs.table]) continue;
-          const gtref = parseBranchRef(gs.table);
-          const gtf = this.reader.resolve(gtref?.target ?? gs.table);
-          if (!gtf) continue;
-          const gtdoc = parseSourceDocShared({ $name: gtf.name, $contents: await this.reader.read(gtf) }, "class");
-          const gtable = (gtref?.block && gtdoc.tables.find((t) => t.name === gtref.block)) || gtdoc.tables[0];
-          if (gtable) tables[gs.table] = gtable;
+          await this.loadTable(gs.table, tables);
         }
         genLines[gen.name] = expanded.steps.map((gs) => genStepLine(gs)).filter((l): l is string => !!l);
       }
@@ -308,7 +239,11 @@ export class GMLoader<N extends NoteRef = NoteRef> {
     try {
       const doc = parseSourceDocShared({ $name: file.name, $contents: await this.reader.read(file) }, "class");
       const table = (ref?.block && doc.tables.find((t) => t.name === ref.block)) || doc.tables[0];
-      if (table) tables[rawRef] = table;
+      if (!table) return;
+      tables[rawRef] =
+        table.calls?.length && this.reader.listSource
+          ? await resolveTableCalls(table, file.path ?? file.name, this.reader.listSource)
+          : table;
     } catch {
       /* an unreadable table: that roll just won't auto-fill */
     }

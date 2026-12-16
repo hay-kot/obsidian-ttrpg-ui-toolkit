@@ -3,9 +3,11 @@
  * step context their generators roll against, and its cards.
  */
 
+import type { App } from "obsidian";
 import { buildGMStacksFromFeatures } from "lib/domains/session-log/gm-cards";
 import type { GMFeature } from "lib/domains/features/types";
 import type { GMStepContext } from "lib/domains/gm/example";
+import { appListSource } from "lib/domains/lists/app-source";
 import { GMLoader } from "lib/services/gm-loader";
 import type { Ctx } from "../app";
 import type { TFile } from "../obsidian-node";
@@ -28,6 +30,7 @@ export interface Screen {
 
 interface Note {
   name: string;
+  path: string;
   file: TFile;
 }
 
@@ -48,10 +51,11 @@ export async function loadScreen(ctx: Ctx, session: TFile): Promise<Screen | nul
   const loader = new GMLoader<Note>({
     resolve: (r) => {
       const file = resolve(r);
-      return file ? { name: file.basename, file } : null;
+      return file ? { name: file.basename, path: file.path, file } : null;
     },
     read: async (n) => ctx.vault.readSync(n.file),
     frontmatter: (n) => ctx.metadataCache.frontmatterOf(n.file) ?? undefined,
+    listSource: appListSource(ctx.app as unknown as App),
   });
   const file = resolve(ref);
   if (!file) return null;

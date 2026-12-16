@@ -1178,14 +1178,29 @@ export declare function itemKindFromType(type: string | undefined): "weapon" | "
 
 // ─── Magic templates ─────────────────────────────────────────────────────────
 
+export type MagicItemTheme = "arcana" | "armaments" | "implements" | "relics";
+
 export interface ItemMagicAppliesTo {
-  kinds?: Array<"shield" | "armor" | "weapon" | "ammunition" | "wondrous" | "potion" | "staff">;
+  kinds?: Array<"shield" | "armor" | "weapon" | "ammunition" | "wondrous" | "potion" | "staff" | "scroll">;
   families?: string[];
 }
 
-export interface ItemMagicVariant {
-  rarity?: string;
+export interface ItemMagicRarityEntry {
+  variant?: string;
+  rarity: string;
+  tier?: number | string;
   cost?: string;
+  price?: string;
+  themes?: MagicItemTheme[];
+}
+
+export interface ItemMagicVariant {
+  variant?: string;
+  rarity?: string;
+  tier?: number | string;
+  themes?: MagicItemTheme[];
+  cost?: string;
+  price?: string;
   bonus?: string;
   damage_bonus?: number;
   extra_damage?: DamageSpec[];
@@ -1195,8 +1210,13 @@ export interface ItemMagicVariant {
 
 export interface ItemMagicData {
   name?: string;
+  type?: string;
   rarity?: string;
-  attunement?: boolean;
+  tier?: number | string;
+  themes?: MagicItemTheme[];
+  rarities?: ItemMagicRarityEntry[];
+  attunement?: boolean | string;
+  transfers_to?: string;
   cost?: string;
   image?: string;
   text?: string;
@@ -1205,7 +1225,10 @@ export interface ItemMagicData {
   bonus?: string;
   damage_bonus?: number;
   extra_damage?: DamageSpec[];
-  variants?: Record<string, ItemMagicVariant>;
+  variants?:
+    | Record<string, ItemMagicVariant>
+    | ItemMagicVariant[]
+    | { title?: string; columns?: string[]; rows: ItemMagicVariant[] };
 }
 
 export declare function parseItemMagic(yaml: string): ItemMagicData | null;

@@ -117,9 +117,18 @@ export type FooterRowItem =
  * elements after the `<table>`, matching the Ribbons theme's dice-roller
  * convention so rolled values pick up the theme styling automatically.
  */
+export interface TableCallSpec {
+  /** `@[[folder/]].filter(...).block(...)` call expression. */
+  call: string;
+  /** Cell format templates (excluding auto-numbered weight column when omitted). */
+  cells: string[];
+}
+
 export interface TableDef {
   /** The block's review lines (`@review fix roll: …`), when it is parsed with them. */
   reviews?: BlockReview[];
+  /** Dynamic `@call` row sources resolved against the vault at render/load time. */
+  calls?: TableCallSpec[];
   /** Local name inside the source doc (e.g. `progression`). */
   name: string;
   /** Parent compendium-doc name, set during aggregation (e.g. `Cleric`). */

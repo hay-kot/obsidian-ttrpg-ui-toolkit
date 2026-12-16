@@ -42,7 +42,7 @@ section[data-rpg-rule="tab"] {
 
 .rpg-rule-tab-group__sticky-bar--stuck {
   padding-top: 0;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  border-bottom: 1px solid var(--background-modifier-border, #444);
 }
 
 .rpg-rule-tab-group__sticky-bar--stuck::before {
@@ -193,11 +193,13 @@ section[data-rpg-rule="tab"] {
 
 /* ── Tab buttons ───────────────────────────────────────────────────── */
 
+button.rpg-rule-tab-group__tab,
 .rpg-rule-tab-group__tab {
   flex: 1 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  min-height: 34px;
   gap: var(--size-4-1, 0.25rem);
   padding: var(--size-4-2, 0.5rem) var(--size-4-3, 0.75rem);
   border: none;

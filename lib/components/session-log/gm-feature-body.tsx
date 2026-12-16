@@ -29,7 +29,7 @@ import { resolveDialOps, resourceDefaults, type DialDecl } from "lib/domains/lon
 import { resolveListOps } from "lib/domains/lonelog/list-ops";
 import { groupIntoProse } from "lib/domains/session-log/prose-grouper";
 import { assembleProse, buildSidebarItems } from "lib/domains/session-log/prose-model";
-import { applyChoicePick } from "lib/domains/session-log/choice";
+import { applyChoicePick, splitResultChoice } from "lib/domains/session-log/choice";
 import { ProseLogLayout } from "./prose-log-layout";
 
 export function GMFeatureBody({
@@ -55,6 +55,10 @@ export function GMFeatureBody({
     () => resolveGmBody(expandStepBlockGens(feature.body ?? "", [feature], stepCtx), [feature], stepCtx),
     [feature, stepCtx]
   );
+  const hasOpenPrompt = initial.split("\n").some((line) => {
+    const c = splitResultChoice(line).choice;
+    return c != null && (!c.selected || c.selected.startsWith("{{"));
+  });
   const [log, setLog] = React.useState(initial);
   React.useEffect(() => setLog(initial), [initial]);
 
@@ -73,15 +77,17 @@ export function GMFeatureBody({
 
   return (
     <ProseLogLayout
+      key={hasOpenPrompt ? "prompt" : "prose"}
       scenes={scenes}
       sidebarItems={items}
       sourcePath={sp}
+      initialSidebarOpen={hasOpenPrompt}
       dieEdits={{}}
       onDieChange={(source, raw, _slot, value) =>
         setLog((l) => resolveGmBody(applyDieEdit(l, source, raw, value, feature, stepCtx), [feature], stepCtx))
       }
-      onChoice={(selected) =>
-        setLog((l) => resolveGmBody(applyChoicePick(l, selected, followLines), [feature], stepCtx))
+      onChoice={(selected, at) =>
+        setLog((l) => resolveGmBody(applyChoicePick(l, selected, followLines, at), [feature], stepCtx))
       }
       onTokenChange={(source, from, to, nth) =>
         setLog((l) => {

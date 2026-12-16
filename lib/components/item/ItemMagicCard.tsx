@@ -12,6 +12,9 @@ export function ItemMagicCard({ data, showDescription = true, renderMarkdown }: 
   const { rows: variantRows, columns: variantColumns, title: variantTitle } = normalizeVariants(data.variants);
   const hasVariants = variantRows.length > 0;
   const subtitle = buildSubtitle(data);
+  const displayCost = resolveDisplayCost(data);
+  const metaLabel = formatMagicMeta(data);
+  const bodyText = data.text ? stripRedundantRuneLead(variantTextUnfilled(data.text)) : "";
 
   return (
     <article className="rpg-item-magic-card">
@@ -25,14 +28,20 @@ export function ItemMagicCard({ data, showDescription = true, renderMarkdown }: 
         {subtitle && (
           <p className="rpg-item-magic-card__subtitle">
             <span className="rpg-item-magic-card__subtitle-type">{subtitle.type}</span>
-            {data.cost && <span className="rpg-item-magic-card__subtitle-cost">{data.cost}</span>}
+            {displayCost && (
+              <>
+                {" "}
+                <span className="rpg-item-magic-card__subtitle-cost">{displayCost}</span>
+              </>
+            )}
           </p>
         )}
+        {metaLabel && <p className="rpg-item-magic-card__meta">{metaLabel}</p>}
 
-        {showDescription && data.text && (
+        {showDescription && bodyText && (
           <div className="rpg-item-magic-card__text">
             {/* Its `{{column}}`s, with no strength picked, name their column. */}
-            {renderMarkdown ? renderMarkdown(variantTextUnfilled(data.text)) : <p>{variantTextUnfilled(data.text)}</p>}
+            {renderMarkdown ? renderMarkdown(bodyText) : <p>{bodyText}</p>}
           </div>
         )}
 
@@ -132,29 +141,98 @@ function getVariantCell(variant: ItemMagicVariant, col: string): string {
   return val != null ? String(val) : "—";
 }
 
+const RARITY_ORDER = ["Common", "Uncommon", "Rare", "Very Rare", "Legendary", "Fabled", "Artifact"];
+
+function summarizeRaritySpan(data: ItemMagicData): string | undefined {
+  if (!data.rarity) return undefined;
+  if (
+    !/^(?:rarity\s+)?varies$/i.test(data.rarity.trim()) ||
+    !Array.isArray(data.rarities) ||
+    data.rarities.length === 0
+  ) {
+    return data.rarity;
+  }
+  const unique = [...new Set(data.rarities.map((r) => r.rarity?.trim()).filter((r): r is string => !!r))];
+  if (unique.length === 0) return data.rarity;
+  unique.sort((a, b) => {
+    const ia = RARITY_ORDER.findIndex((x) => x.toLowerCase() === a.toLowerCase());
+    const ib = RARITY_ORDER.findIndex((x) => x.toLowerCase() === b.toLowerCase());
+    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+  });
+  return unique.length === 1 ? unique[0] : `${unique[0]}–${unique[unique.length - 1]}`;
+}
+
+function resolveDisplayCost(data: ItemMagicData): string | undefined {
+  const raw = data.cost?.trim();
+  if (raw && !/^(?:(?:price|cost)\s+)?varies$/i.test(raw)) return raw;
+  if (Array.isArray(data.rarities) && data.rarities.length > 0) {
+    const nums = data.rarities
+      .map((r) => {
+        const m = r.cost?.match(/([\d,]+)\s*gp/i);
+        return m ? Number(m[1].replace(/,/g, "")) : NaN;
+      })
+      .filter((n) => Number.isFinite(n));
+    if (nums.length > 0) {
+      const min = Math.min(...nums);
+      const max = Math.max(...nums);
+      return min === max
+        ? `${min.toLocaleString("en-US")} gp`
+        : `${min.toLocaleString("en-US")}–${max.toLocaleString("en-US")} gp`;
+    }
+  }
+  return raw;
+}
+
+function stripRedundantRuneLead(text: string): string {
+  return text.replace(/^\s*\*Rune\s*\([^*\n]+\*\s*\n+/, "");
+}
+
 function buildSubtitle(data: ItemMagicData): { type: string } | null {
-  const parts: string[] = [];
+  const baseParts: string[] = [];
 
-  const appliesTo = formatAppliesTo(data.applies_to);
+  const appliesTo = (typeof data.type === "string" && data.type.trim()) || formatAppliesTo(data.applies_to);
   if (appliesTo) {
-    parts.push(appliesTo);
+    baseParts.push(appliesTo);
   } else {
-    parts.push("Wondrous Item");
+    baseParts.push("Wondrous Item");
   }
 
-  if (data.rarity) {
-    parts.push(data.rarity);
+  const rarityLabel = summarizeRaritySpan(data);
+  if (rarityLabel) {
+    baseParts.push(rarityLabel);
   }
 
+  const qualifiers: string[] = [];
+  if (typeof data.transfers_to === "string" && data.transfers_to.trim() && !/transfers\s+to/i.test(appliesTo || "")) {
+    qualifiers.push(`(transfers to ${data.transfers_to.trim()})`);
+  }
   if (data.attunement) {
     if (typeof data.attunement === "string") {
-      parts.push(`(${data.attunement})`);
+      qualifiers.push(`(${data.attunement})`);
     } else {
-      parts.push("(Requires Attunement)");
+      qualifiers.push("(Requires Attunement)");
     }
   }
 
-  return parts.length > 0 ? { type: parts.join(", ") } : null;
+  const lead = baseParts.join(", ");
+  const full = [lead, ...qualifiers].filter(Boolean).join(" ");
+  return full ? { type: full } : null;
+}
+
+function formatMagicMeta(data: ItemMagicData): string | null {
+  const bits: string[] = [];
+  if (data.tier != null && String(data.tier).trim() !== "") {
+    const rawTier = String(data.tier).trim();
+    bits.push(/^tier\b/i.test(rawTier) ? rawTier : `Tier ${rawTier}`);
+  }
+  if (Array.isArray(data.themes) && data.themes.length > 0) {
+    const labels = data.themes
+      .map((t) => String(t).trim())
+      .filter(Boolean)
+      .map((t) => t.charAt(0).toUpperCase() + t.slice(1).toLowerCase());
+    if (labels.length > 0) bits.push(labels.join(", "));
+  }
+  return bits.length > 0 ? bits.join(" · ") : null;
 }
 
 function formatAppliesTo(raw: ItemMagicData["applies_to"]): string | null {

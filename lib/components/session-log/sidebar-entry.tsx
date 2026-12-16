@@ -196,6 +196,7 @@ function TagStrip({ tags, edit, inline }: { tags: SidebarPill[]; edit?: SidebarE
               // that sizes to the selection, not a boxed <select>.
               <ChoiceSelect
                 choice={{ options: tag.options!, selected: tag.value ?? "", raw: tag.token! }}
+                label={tag.name}
                 onPick={(picked) =>
                   edit!.onTokenChange!(tag.source!, tag.token!, `[${tag.name}${opSigil} ${picked}]`, tag.sourceNth ?? 0)
                 }
@@ -467,6 +468,7 @@ function RowContent({
         ) : hasChoice ? (
           <ChoiceOnlyView
             text={row.content}
+            label={row.label}
             onChoice={pick}
             onResultChange={source && edit ? (value) => edit.onResultChange(source, value, nth) : undefined}
           />

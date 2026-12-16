@@ -39,7 +39,7 @@ var __system_module = (() => {
     ruleViews: () => ruleViews,
     system: () => system
   });
-  var import_rpg_ui_toolkit25 = __require("rpg-ui-toolkit");
+  var import_rpg_ui_toolkit27 = __require("rpg-ui-toolkit");
 
   // vault:tales-of-the-valiant/config/attributes.ts
   var attributes = [
@@ -402,6 +402,201 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
     });
   }
 
+  // vault:tales-of-the-valiant/config/entities/tactic-actions.ts
+  var ABILITY = "(STR|DEX|CON|INT|WIS|CHA)";
+  var stem = (n) => String(n != null ? n : "").replace(/^\[\[/, "").replace(/\]\]$/, "").split("|")[0].split("/").pop().replace(/\.md$/, "").trim().toLowerCase();
+  function frontmatter(doc, key) {
+    const v = doc[key];
+    return v == null || v === "" ? void 0 : String(v);
+  }
+  function ruleText(contents) {
+    var _a, _b;
+    const body = (_b = (_a = contents.match(/```rpg feature\.details\n[\s\S]*?\n---\n([\s\S]*?)\n```/)) == null ? void 0 : _a[1]) != null ? _b : "";
+    return body.replace(/^\*\*Cost:\*\*.*\n*/m, "").replace(/\[\[(?:[^\]|]*\|)?([^\]]+)\]\]/g, "$1").trim();
+  }
+  function bucketOf(activation) {
+    if (/bonus action/i.test(activation)) return "bonus";
+    if (/reaction/i.test(activation)) return "reaction";
+    return "action";
+  }
+  function firstSentence(text) {
+    var _a, _b;
+    const flat = text.replace(/\s+/g, " ").trim();
+    const s = (_b = (_a = flat.match(/^.+?[.!?](?=\s|$)/)) == null ? void 0 : _a[0]) != null ? _b : flat;
+    return s.length > 180 ? `${s.slice(0, 177)}\u2026` : s;
+  }
+  function tacticActions(known, docs, dc) {
+    var _a, _b, _c, _d, _e;
+    const byName = /* @__PURE__ */ new Map();
+    for (const d of docs != null ? docs : []) if (d.$name) byName.set(stem(d.$name), d);
+    const out = [];
+    const seen = /* @__PURE__ */ new Set();
+    for (const raw of known) {
+      const doc = byName.get(stem(raw));
+      if (!(doc == null ? void 0 : doc.$name) || seen.has(doc.$name)) continue;
+      seen.add(doc.$name);
+      const contents = (_a = doc.$contents) != null ? _a : "";
+      const cost = Number((_b = frontmatter(doc, "tactic-cost")) != null ? _b : 1) || 1;
+      const activation = (_c = frontmatter(doc, "tactic-activation")) != null ? _c : "1 action";
+      const range = frontmatter(doc, "tactic-range");
+      const duration = frontmatter(doc, "tactic-duration");
+      const text = ruleText(contents);
+      const save = (_e = (_d = text.match(new RegExp(`(?:make|makes|succeed on) an? ${ABILITY} sav`, "i"))) == null ? void 0 : _d[1]) == null ? void 0 : _e.toUpperCase();
+      const facts = [`${cost} tactical point${cost === 1 ? "" : "s"}`, activation, range, duration].filter(Boolean).join(" \xB7 ");
+      out.push({
+        name: doc.$name,
+        link: doc.$name,
+        origin: "feature",
+        bucket: bucketOf(activation),
+        icon: "\u{1F396}\uFE0F",
+        summary: `${firstSentence(text)} (Battle tactic: ${facts}.)`,
+        spends: { resource: "Battle Tactician", amount: cost },
+        ...save ? { save: `${save} ${dc}` } : { target: true }
+      });
+    }
+    return out;
+  }
+
+  // vault:tales-of-the-valiant/config/entities/tool-actions.ts
+  var ABILITIES = ["STR", "DEX", "CON", "INT", "WIS", "CHA"];
+  var stem2 = (n) => String(n != null ? n : "").replace(/^\[\[/, "").replace(/\]\]$/, "").split("|")[0].split("/").pop().replace(/\.md$/, "").trim();
+  function toolKey(name) {
+    return stem2(name).toLowerCase().replace(/,\s*expanded$/, "").replace(/[’']s?\b/g, "").replace(/\b(tools?|kit|supplies)\b/g, "").replace(/\bnavigation\b/, "navigator").replace(/\bconstruction\b/, "constructor").replace(/\balchemical\b/, "alchemist").replace(/\s+/g, " ").trim();
+  }
+  function tasks(contents) {
+    const out = [];
+    for (const m of contents.matchAll(/```rpg table[^\n]*\n\|\s*task\s*\|\s*dc\s*\|\n([\s\S]*?)```/gi)) {
+      for (const line of m[1].split("\n")) {
+        const c = line.match(/^\|([^|]+)\|\s*(\d+)\s*\|/);
+        if (c) out.push(`${c[1].trim()} (DC ${c[2]})`);
+      }
+    }
+    return out;
+  }
+  function crafts(contents) {
+    return [...contents.matchAll(/```rpg table[^\n]*\n[\s\S]*?\n\[([^\]]+)\]\n```/g)].map((m) => m[1].trim()).filter((c) => !/example tasks/i.test(c));
+  }
+  function abilitiesOf(contents) {
+    var _a, _b;
+    const line = (_b = (_a = contents.match(/Associated Abilities[^A-Z]*([A-Z, and]+)/)) == null ? void 0 : _a[1]) != null ? _b : "";
+    const found = ABILITIES.filter((a) => new RegExp(`\\b${a}\\b`).test(line));
+    return found.length ? found : ABILITIES;
+  }
+  function namesIn(o, out = []) {
+    if (Array.isArray(o)) o.forEach((v) => namesIn(v, out));
+    else if (o && typeof o === "object") {
+      for (const [k, v] of Object.entries(o)) {
+        if (k === "name" && typeof v === "string") out.push(stem2(v));
+        else namesIn(v, out);
+      }
+    }
+    return out;
+  }
+  function toolActions(proficient, inventory2, items, toolDocs, expandedDocs) {
+    var _a, _b, _c, _d, _e, _f;
+    const notes = /* @__PURE__ */ new Map();
+    for (const d of toolDocs != null ? toolDocs : []) if (d.$name) notes.set(toolKey(d.$name), d);
+    const expanded = /* @__PURE__ */ new Map();
+    for (const d of expandedDocs != null ? expandedDocs : []) if (d.$name && /,\s*expanded$/i.test(d.$name)) expanded.set(toolKey(d.$name), d);
+    const carried = namesIn(inventory2).filter((n) => {
+      var _a2, _b2;
+      return /tools?\b/i.test(String((_b2 = (_a2 = items == null ? void 0 : items[n]) == null ? void 0 : _a2.type) != null ? _b2 : ""));
+    });
+    const seen = /* @__PURE__ */ new Set();
+    const out = [];
+    for (const raw of [...proficient, ...carried]) {
+      const name = stem2(raw);
+      const key = toolKey(name);
+      if (!key || seen.has(key)) continue;
+      const note = notes.get(key);
+      const more = expanded.get(key);
+      if (!note && !more) continue;
+      seen.add(key);
+      const label = name;
+      const contents = `${(_a = note == null ? void 0 : note.$contents) != null ? _a : ""}
+${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
+      const t = tasks(contents);
+      const c = more ? crafts((_c = more.$contents) != null ? _c : "") : [];
+      const abilities = abilitiesOf((_d = note == null ? void 0 : note.$contents) != null ? _d : "");
+      out.push({
+        name: label,
+        link: (_f = (_e = note == null ? void 0 : note.$name) != null ? _e : more == null ? void 0 : more.$name) != null ? _f : label,
+        bucket: "action",
+        icon: "\u{1F9F0}",
+        skills: abilities.map((a) => `${a} (${label})`),
+        summary: `A check with your ${label.toLowerCase()}: pick the ability the task needs.` + (t.length ? ` Example tasks: ${t.join("; ")}.` : "") + (c.length ? ` Crafts: ${c.join(", ")}.` : "")
+      });
+    }
+    return out;
+  }
+
+  // vault:tales-of-the-valiant/config/entities/weapon-options.ts
+  var ABILITY2 = "(STR|DEX|CON|INT|WIS|CHA)";
+  var stem3 = (n) => String(n != null ? n : "").replace(/^\[\[/, "").replace(/\]\]$/, "").split("|")[0].split("/").pop().replace(/\.md$/, "").trim();
+  var plain = (s) => s.replace(/[ᴬ-ᵪºª]/g, "").trim().toLowerCase();
+  function ruleText2(contents) {
+    var _a, _b;
+    const body = (_b = (_a = contents.match(/```rpg rule\.content\n[\s\S]*?\n---\n([\s\S]*?)\n```/)) == null ? void 0 : _a[1]) != null ? _b : "";
+    return body.replace(/\[\[(?:[^\]|]*\|)?([^\]]+)\]\]/g, "$1").trim();
+  }
+  function frontmatter2(doc, key) {
+    const v = doc[key];
+    return v == null || v === "" ? void 0 : String(v);
+  }
+  function activationOf(doc, text) {
+    const declared = frontmatter2(doc, "option-activation");
+    if (declared === "action" || declared === "bonus" || declared === "reaction" || declared === "attack") return declared;
+    if (/use your reaction|as a reaction|your reaction to/i.test(text)) return "reaction";
+    if (/as a bonus action/i.test(text)) return "bonus";
+    if (/^as an action|\bas an action,/i.test(text)) return "action";
+    return "attack";
+  }
+  function forcedSave(text) {
+    var _a, _b;
+    const m = (_a = text.match(new RegExp(`(?:must succeed on|must make|to make|force it to make|forces? \\w+ to make) an? ${ABILITY2}(?: or ${ABILITY2})? sav`, "i"))) != null ? _a : text.match(new RegExp(`succeed on an? ${ABILITY2}(?: or ${ABILITY2})? sav`, "i"));
+    return (_b = m == null ? void 0 : m[1]) == null ? void 0 : _b.toUpperCase();
+  }
+  function firstSentence2(text) {
+    var _a, _b;
+    const flat = text.replace(/\*Prerequisite:[^*]*\*/g, "").replace(/\s+/g, " ").trim();
+    const s = (_b = (_a = flat.match(/^.+?[.!?](?=\s|$)/)) == null ? void 0 : _a[0]) != null ? _b : flat;
+    return s.length > 180 ? `${s.slice(0, 177)}\u2026` : s;
+  }
+  function weaponOptionActions(rows, items, docs, dc) {
+    var _a, _b, _c;
+    const byName = /* @__PURE__ */ new Map();
+    for (const d of docs != null ? docs : []) if (d.$name) byName.set(plain(d.$name), d);
+    const seen = /* @__PURE__ */ new Set();
+    const out = [];
+    for (const row of rows) {
+      const weaponName = stem3(row.sourceNote);
+      const element2 = items == null ? void 0 : items[weaponName];
+      for (const raw of (_b = (_a = element2 == null ? void 0 : element2.weapon) == null ? void 0 : _a.options) != null ? _b : []) {
+        const doc = byName.get(plain(stem3(raw)));
+        if (!(doc == null ? void 0 : doc.$name) || seen.has(doc.$name)) continue;
+        seen.add(doc.$name);
+        const contents = (_c = doc.$contents) != null ? _c : "";
+        const text = ruleText2(contents);
+        const activation = activationOf(doc, text);
+        const rollsAttack = /\b(?:make|makes) an? (?:(?:melee|ranged) )?(?:weapon )?attack roll|\bmake a ranged weapon attack|make an attack roll/i.test(text);
+        const save = forcedSave(text);
+        const how = activation === "attack" ? `in place of one attack, with your ${weaponName}` : activation === "reaction" ? `a reaction, with your ${weaponName}` : activation === "bonus" ? `a bonus action, with your ${weaponName}` : `an action, with your ${weaponName}`;
+        out.push({
+          name: doc.$name.replace(/\s*[ᴬ-ᵪºª]+$/, ""),
+          link: doc.$name,
+          origin: "weapon",
+          bucket: activation === "attack" ? "attack" : activation,
+          summary: `${firstSentence2(text)} (Weapon option: ${how}.)`,
+          ...rollsAttack && row.hit ? { hit: row.hit } : {},
+          ...rollsAttack && row.attackForm ? { attackForm: row.attackForm } : {},
+          ...save ? { save: `${save} ${dc}` } : {},
+          ...!rollsAttack && !save ? { target: true } : {}
+        });
+      }
+    }
+    return out;
+  }
+
   // vault:tales-of-the-valiant/config/entities/character.skills.ts
   var SKILLS = [
     { name: "Acrobatics", attr: "DEX" },
@@ -649,6 +844,17 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
     }));
     return { rows, stats: stats2, characterLevel };
   }
+  function rangeOf(roll) {
+    var _a;
+    const bands = ((_a = roll.swapOn) == null ? void 0 : _a.field) === "range" ? roll.swapOn.options.map((o) => o.value) : [];
+    if (bands.length < 2) return roll.range;
+    const feet = Math.max(...bands.flatMap((b) => {
+      var _a2;
+      return ((_a2 = b.match(/\d+/g)) != null ? _a2 : []).map(Number);
+    }));
+    const list2 = bands.map((b) => b.replace(/\s*ft\.?$/, "")).join(" / ");
+    return `up to ${feet} ft. (damage by distance: ${list2} ft.)`;
+  }
   function rollRowAction(row, conditions) {
     var _a, _b, _c, _d, _e, _f, _g;
     const roll = row.roll;
@@ -697,7 +903,7 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
       ...damage && !heals ? { damage } : {},
       ...damage && heals ? { heal: damage.replace(/\s*healing$/i, "") } : {},
       ...spends ? { spends } : {},
-      ...roll.range ? { range: roll.range } : {},
+      ...rangeOf(roll) ? { range: rangeOf(roll) } : {},
       // The note the roll comes from (the weapon, the spell) — the card links there;
       // a feature, to itself among its source's (`Druid#Nature's Gift`).
       ...row.sourceNote ? { link: row.kind === "feature" && name !== row.sourceNote ? `${row.sourceNote}#${name}` : row.sourceNote } : {},
@@ -876,7 +1082,7 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
       });
     } else if (roll.save) {
       pills.push({
-        glyph: "\u21BA",
+        glyph: /* @__PURE__ */ React.createElement(import_rpg_ui_toolkit.Lucide.Undo2, { size: 14, strokeWidth: 2, "aria-hidden": "true" }),
         label: `On save: ${(_d = roll.save.on_success) != null ? _d : "negates effect"}`,
         cls: "rpg-rolls__icon--save-other",
         key: "save-other"
@@ -897,19 +1103,20 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
       return /* @__PURE__ */ React.createElement("span", { key: p.key, className: `rpg-rolls__icon ${(_a2 = p.cls) != null ? _a2 : ""}`, "data-tip": p.label, "aria-label": p.label }, p.glyph);
     }), roll.notes && /* @__PURE__ */ React.createElement("small", { className: "rpg-rolls__notes-text" }, roll.notes));
   }
+  var ICON = { size: 14, strokeWidth: 2, "aria-hidden": true };
   var EFFECT_VOCABULARY = {
-    blinded: { glyph: "\u{1F441}", label: "Blinded" },
-    prone: { glyph: "\u2935", label: "Knocked prone" },
-    poisoned: { glyph: "\u2620", label: "Poisoned" },
-    charmed: { glyph: "\u2665", label: "Charmed" },
-    restrained: { glyph: "\u{1FAA2}", label: "Restrained" },
-    grappled: { glyph: "\u270A", label: "Grappled" },
-    frightened: { glyph: "\u{1F631}", label: "Frightened" },
-    stunned: { glyph: "\u{1F4AB}", label: "Stunned" },
-    deafened: { glyph: "\u{1F442}", label: "Deafened" },
-    unconscious: { glyph: "\u{1F4A4}", label: "Unconscious" },
-    push: { glyph: "\u2192", label: "Pushes the target" },
-    pin: { glyph: "\u{1F4CC}", label: "Pinned" }
+    blinded: { glyph: /* @__PURE__ */ React.createElement(import_rpg_ui_toolkit.Lucide.EyeOff, { ...ICON }), label: "Blinded" },
+    prone: { glyph: /* @__PURE__ */ React.createElement(import_rpg_ui_toolkit.Lucide.ArrowDownToLine, { ...ICON }), label: "Knocked prone" },
+    poisoned: { glyph: /* @__PURE__ */ React.createElement(import_rpg_ui_toolkit.Lucide.Skull, { ...ICON }), label: "Poisoned" },
+    charmed: { glyph: /* @__PURE__ */ React.createElement(import_rpg_ui_toolkit.Lucide.Heart, { ...ICON }), label: "Charmed" },
+    restrained: { glyph: /* @__PURE__ */ React.createElement(import_rpg_ui_toolkit.Lucide.Link, { ...ICON }), label: "Restrained" },
+    grappled: { glyph: /* @__PURE__ */ React.createElement(import_rpg_ui_toolkit.Lucide.Hand, { ...ICON }), label: "Grappled" },
+    frightened: { glyph: /* @__PURE__ */ React.createElement(import_rpg_ui_toolkit.Lucide.Ghost, { ...ICON }), label: "Frightened" },
+    stunned: { glyph: /* @__PURE__ */ React.createElement(import_rpg_ui_toolkit.Lucide.Zap, { ...ICON }), label: "Stunned" },
+    deafened: { glyph: /* @__PURE__ */ React.createElement(import_rpg_ui_toolkit.Lucide.EarOff, { ...ICON }), label: "Deafened" },
+    unconscious: { glyph: /* @__PURE__ */ React.createElement(import_rpg_ui_toolkit.Lucide.Moon, { ...ICON }), label: "Unconscious" },
+    push: { glyph: /* @__PURE__ */ React.createElement(import_rpg_ui_toolkit.Lucide.ArrowRight, { ...ICON }), label: "Pushes the target" },
+    pin: { glyph: /* @__PURE__ */ React.createElement(import_rpg_ui_toolkit.Lucide.Pin, { ...ICON }), label: "Pinned" }
   };
   function resolveEffect(eff) {
     var _a;
@@ -1410,6 +1617,16 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
     if (typeof raw !== "string") return "";
     return raw.replace(/^\[\[/, "").replace(/\]\]$/, "").split("|")[0].trim();
   }
+  function linkLabel(value) {
+    var _a;
+    let raw = value;
+    while (Array.isArray(raw)) raw = raw[0];
+    if (typeof raw !== "string") return "";
+    const inner = raw.replace(/^\[\[/, "").replace(/\]\]$/, "").trim();
+    const pipe = inner.indexOf("|");
+    if (pipe !== -1) return inner.slice(pipe + 1).trim();
+    return ((_a = inner.split("/").pop()) != null ? _a : inner).trim();
+  }
   function CommentMarkdown({ source }) {
     const ref = React2.useRef(null);
     React2.useEffect(() => {
@@ -1445,16 +1662,18 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
   }
   function PillRef({ details: details2 }) {
     const link = bareLink(details2.file);
-    const label = details2.text || link;
+    const label = details2.text || linkLabel(details2.file);
     return /* @__PURE__ */ React2.createElement("span", { "aria-details": "Pill Reference", className: "rpg-pill-ref" }, /* @__PURE__ */ React2.createElement(import_rpg_ui_toolkit2.Pill.Link, { link }, label), details2.comment && /* @__PURE__ */ React2.createElement("small", { "aria-details": "Pill Comment", className: "rpg-pill-comment" }, /* @__PURE__ */ React2.createElement(CommentMarkdown, { source: details2.comment })));
   }
   var header = ({ self, lookup, expressions, trigger }) => {
     var _a;
     return /* @__PURE__ */ React2.createElement(import_rpg_ui_toolkit2.Header.Banner, { label: "Character", background: self.banner, distribution: "2 1" }, /* @__PURE__ */ React2.createElement("hgroup", { "aria-details": "Name & Summary" }, /* @__PURE__ */ React2.createElement(import_rpg_ui_toolkit2.Title, null), /* @__PURE__ */ React2.createElement(import_rpg_ui_toolkit2.Line.Pills, null, self.classes && self.classes.map((cls, i) => {
-      var _a2;
-      const className = bareLink(cls.name);
-      const subclass = bareLink((_a2 = cls.sub) != null ? _a2 : cls.subclass);
-      return /* @__PURE__ */ React2.createElement(React2.Fragment, { key: `class-${i}` }, /* @__PURE__ */ React2.createElement(import_rpg_ui_toolkit2.Pill.Link, { link: className }, className, " ", cls.level), subclass && /* @__PURE__ */ React2.createElement(import_rpg_ui_toolkit2.Pill.Link, { link: subclass }, subclass));
+      var _a2, _b;
+      const classLink = bareLink(cls.name);
+      const classLabel = linkLabel(cls.name);
+      const subclassLink = bareLink((_a2 = cls.sub) != null ? _a2 : cls.subclass);
+      const subclassLabel = linkLabel((_b = cls.sub) != null ? _b : cls.subclass);
+      return /* @__PURE__ */ React2.createElement(React2.Fragment, { key: `class-${i}` }, /* @__PURE__ */ React2.createElement(import_rpg_ui_toolkit2.Pill.Link, { link: classLink }, cls.level != null ? `${classLabel} ${cls.level}` : classLabel), subclassLink && /* @__PURE__ */ React2.createElement(import_rpg_ui_toolkit2.Pill.Link, { link: subclassLink }, subclassLabel));
     }), self.lineage && /* @__PURE__ */ React2.createElement(PillRef, { details: self.lineage }), self.heritage && /* @__PURE__ */ React2.createElement(PillRef, { details: self.heritage }), self.background && /* @__PURE__ */ React2.createElement(PillRef, { details: self.background }))), /* @__PURE__ */ React2.createElement("fieldset", { "aria-details": "Leveling" }, /* @__PURE__ */ React2.createElement(import_rpg_ui_toolkit2.Line.BigElements, null, /* @__PURE__ */ React2.createElement(import_rpg_ui_toolkit2.Line.Buttons, null, /* @__PURE__ */ React2.createElement(import_rpg_ui_toolkit2.Button.Trigger, { onClick: () => trigger("short-rest"), "aria-label": "Short Rest" }, /* @__PURE__ */ React2.createElement(import_rpg_ui_toolkit2.Lucide.UtensilsCrossed, { size: 28, strokeWidth: 1 })), /* @__PURE__ */ React2.createElement(import_rpg_ui_toolkit2.Button.Trigger, { onClick: () => trigger("long-rest"), "aria-label": "Long Rest" }, /* @__PURE__ */ React2.createElement(import_rpg_ui_toolkit2.Lucide.FlameKindling, { size: 28, strokeWidth: 1 }))), /* @__PURE__ */ React2.createElement(
       import_rpg_ui_toolkit2.Level.Inspirational,
       {
@@ -1492,7 +1711,7 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
     return { label: segment.replace(/\.[^.]+$/, "").trim(), linkpath: val || null };
   }
   var health = ({ self, blocks, lookup, expressions }) => {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _i;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j;
     const deathSaves = (_a = self.death_saves) != null ? _a : { successes: 0, failures: 0 };
     const yamlHitDice = (_b = self.hit_dice) != null ? _b : {};
     const conditions = (_c = self.conditions) != null ? _c : [];
@@ -1528,26 +1747,18 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
         framed: self.framed,
         frameName: self["frame-name"]
       }
-    ), /* @__PURE__ */ React3.createElement(import_rpg_ui_toolkit3.Article.Column, { label: "Content" }, /* @__PURE__ */ React3.createElement(import_rpg_ui_toolkit3.HGroup.Row, { label: "Defense Stats" }, /* @__PURE__ */ React3.createElement(import_rpg_ui_toolkit3.Line.Control, null, /* @__PURE__ */ React3.createElement(
-      import_rpg_ui_toolkit3.DeathSaveDots,
-      {
-        side: "failures",
-        count: 3,
-        filled: deathSaves.failures,
-        onChange: (v) => self.setDeath_saves({ ...deathSaves, failures: v })
-      }
-    ), /* @__PURE__ */ React3.createElement(import_rpg_ui_toolkit3.Badge.Shield, { value: equippedAc.armor + equippedAc.bonus, label: "Armor" }), equippedAc.shieldBonus > 0 && /* @__PURE__ */ React3.createElement(import_rpg_ui_toolkit3.Badge.Shield, { value: equippedAc.armor + equippedAc.bonus + equippedAc.shieldBonus, label: "Shield" }), /* @__PURE__ */ React3.createElement(
-      import_rpg_ui_toolkit3.DeathSaveDots,
-      {
-        side: "successes",
-        count: 3,
-        filled: deathSaves.successes,
-        onChange: (v) => self.setDeath_saves({ ...deathSaves, successes: v })
-      }
-    )), /* @__PURE__ */ React3.createElement(import_rpg_ui_toolkit3.Line.Stats, null, /* @__PURE__ */ React3.createElement(import_rpg_ui_toolkit3.Stat.Diamond, { label: "Initiative", value: initiativeTotal, format: "bonus", vantage: initVantage }), speeds.map((s, i) => {
+    ), /* @__PURE__ */ React3.createElement(import_rpg_ui_toolkit3.Article.Column, { label: "Content" }, /* @__PURE__ */ React3.createElement(import_rpg_ui_toolkit3.HGroup.Row, { label: "Defense Stats" }, /* @__PURE__ */ React3.createElement(import_rpg_ui_toolkit3.Line.Stats, null, /* @__PURE__ */ React3.createElement(import_rpg_ui_toolkit3.Stat.Diamond, { label: "Initiative", value: initiativeTotal, format: "bonus", vantage: initVantage }), speeds.map((s, i) => {
       var _a2, _b2;
       return /* @__PURE__ */ React3.createElement(import_rpg_ui_toolkit3.Stat.Diamond, { key: i, label: (_a2 = s.type) != null ? _a2 : "Walk", value: (_b2 = s.value) != null ? _b2 : 30, format: "unit", size: "lg" });
-    }), /* @__PURE__ */ React3.createElement(import_rpg_ui_toolkit3.Stat.Diamond, { label: "Proficiency", value: expressions.ProficiencyBonus(), format: "bonus" }))), /* @__PURE__ */ React3.createElement("p", { "aria-details": "Health Management Row", style: { alignItems: "stretch" } }, /* @__PURE__ */ React3.createElement("dl", { "aria-label": "Health Controller", style: { flex: 3 } }, /* @__PURE__ */ React3.createElement("dt", null, "HIT POINTS"), /* @__PURE__ */ React3.createElement("dd", { "aria-label": "Progress Health" }, /* @__PURE__ */ React3.createElement(import_rpg_ui_toolkit3.Progress.Health, { value: (_g = self.current_hp) != null ? _g : 0, max: (_h = self.max_hp) != null ? _h : 0, secondary: (_i = self.temp_hp) != null ? _i : 0 })), /* @__PURE__ */ React3.createElement("dt", null, "Hit Dice"), /* @__PURE__ */ React3.createElement("dd", { "aria-label": "Dice Tray" }, /* @__PURE__ */ React3.createElement(import_rpg_ui_toolkit3.DiceTray, { dice: hitDice, onSpend: handleSpendDie }))), /* @__PURE__ */ React3.createElement("dl", { "aria-label": "Character Status", style: { flex: 2 } }, /* @__PURE__ */ React3.createElement("dt", null, "Exhaustion"), /* @__PURE__ */ React3.createElement("dd", { "aria-label": "Progress Numbered" }, /* @__PURE__ */ React3.createElement(import_rpg_ui_toolkit3.Progress.Numbered, { value: exhaustion, max: 6 })), /* @__PURE__ */ React3.createElement("dt", null, "Conditions"), /* @__PURE__ */ React3.createElement("dd", { "aria-label": "Conditions List" }, conditions.length === 0 ? /* @__PURE__ */ React3.createElement("span", { "aria-details": "No Conditions" }, "\u2014") : conditions.map((raw, i) => {
+    }), /* @__PURE__ */ React3.createElement(import_rpg_ui_toolkit3.Stat.Diamond, { label: "Proficiency", value: expressions.ProficiencyBonus(), format: "bonus" }))), /* @__PURE__ */ React3.createElement("p", { "aria-details": "Health Management Row", style: { alignItems: "stretch" } }, /* @__PURE__ */ React3.createElement("dl", { "aria-label": "Health Controller", style: { flex: 3 } }, /* @__PURE__ */ React3.createElement("dt", null, "HIT POINTS"), /* @__PURE__ */ React3.createElement("dd", { "aria-label": "Progress Health" }, /* @__PURE__ */ React3.createElement("div", { "aria-details": "HP And Armor" }, /* @__PURE__ */ React3.createElement(import_rpg_ui_toolkit3.Progress.Health, { value: (_g = self.current_hp) != null ? _g : 0, max: (_h = self.max_hp) != null ? _h : 0, secondary: (_i = self.temp_hp) != null ? _i : 0 }), /* @__PURE__ */ React3.createElement("span", { "aria-details": "Armor Badges" }, /* @__PURE__ */ React3.createElement(import_rpg_ui_toolkit3.Badge.Shield, { value: equippedAc.armor + equippedAc.bonus, label: "Armor" }), equippedAc.shieldBonus > 0 && /* @__PURE__ */ React3.createElement(import_rpg_ui_toolkit3.Badge.Shield, { value: equippedAc.armor + equippedAc.bonus + equippedAc.shieldBonus, label: "Shield" }))), /* @__PURE__ */ React3.createElement(
+      import_rpg_ui_toolkit3.DeathSaves,
+      {
+        hp: (_j = self.current_hp) != null ? _j : 0,
+        successes: deathSaves.successes,
+        failures: deathSaves.failures,
+        onChange: (v) => self.setDeath_saves(v)
+      }
+    )), /* @__PURE__ */ React3.createElement("dt", null, "Hit Dice"), /* @__PURE__ */ React3.createElement("dd", { "aria-label": "Dice Tray" }, /* @__PURE__ */ React3.createElement(import_rpg_ui_toolkit3.DiceTray, { dice: hitDice, onSpend: handleSpendDie }))), /* @__PURE__ */ React3.createElement("dl", { "aria-label": "Character Status", style: { flex: 2 } }, /* @__PURE__ */ React3.createElement("dt", null, "Exhaustion"), /* @__PURE__ */ React3.createElement("dd", { "aria-label": "Progress Numbered" }, /* @__PURE__ */ React3.createElement(import_rpg_ui_toolkit3.Progress.Numbered, { value: exhaustion, max: 6 })), /* @__PURE__ */ React3.createElement("dt", null, "Conditions"), /* @__PURE__ */ React3.createElement("dd", { "aria-label": "Conditions List" }, conditions.length === 0 ? /* @__PURE__ */ React3.createElement("span", { "aria-details": "No Conditions" }, "\u2014") : conditions.map((raw, i) => {
       const { label, linkpath } = parseCondition(raw);
       return /* @__PURE__ */ React3.createElement(import_rpg_ui_toolkit3.ConditionPill, { key: i, value: raw, label, linkpath });
     }))))));
@@ -1989,7 +2200,24 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
     const view = (_a = lookup.$features) == null ? void 0 : _a.call(lookup, header2, features2 == null ? void 0 : features2.choices, features2 == null ? void 0 : features2.additional, inventory2);
     const traits = (_b = view == null ? void 0 : view.traits) != null ? _b : {};
     const resolveSkill = skillResolver(self, traits);
-    return /* @__PURE__ */ React6.createElement("section", { "aria-details": "Character Skills" }, /* @__PURE__ */ React6.createElement("header", { className: "rpg-tag-heading" }, /* @__PURE__ */ React6.createElement("span", null, "Skills")), /* @__PURE__ */ React6.createElement("menu", null, SKILLS.map(({ name, attr }) => {
+    const [open, setOpen] = React6.useState(true);
+    return /* @__PURE__ */ React6.createElement("section", { "aria-details": "Character Skills", "data-collapsed": open ? void 0 : "true" }, /* @__PURE__ */ React6.createElement(
+      "header",
+      {
+        className: "rpg-tag-heading",
+        role: "button",
+        tabIndex: 0,
+        "aria-expanded": open,
+        onClick: () => setOpen(!open),
+        onKeyDown: (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            setOpen(!open);
+          }
+        }
+      },
+      /* @__PURE__ */ React6.createElement("span", null, "Skills")
+    ), /* @__PURE__ */ React6.createElement("menu", { hidden: !open }, SKILLS.map(({ name, attr }) => {
       const skill = resolveSkill(name);
       const mod = expressions.ModifierTotal({
         attribute: attr,
@@ -2199,15 +2427,15 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
     let raw = p.file;
     while (Array.isArray(raw)) raw = raw[0];
     if (typeof raw !== "string") return void 0;
-    const stem = raw.replace(/^\[\[/, "").replace(/\]\]$/, "").replace(/\.md$/, "").trim();
-    return stem || void 0;
+    const stem4 = raw.replace(/^\[\[/, "").replace(/\]\]$/, "").replace(/\.md$/, "").trim();
+    return stem4 || void 0;
   }
   function linkStem(raw) {
     let v = raw;
     while (Array.isArray(v)) v = v[0];
     if (typeof v !== "string") return void 0;
-    const stem = v.replace(/^\[\[/, "").replace(/\]\]$/, "").replace(/\.md$/, "").split("|")[0].trim();
-    return stem || void 0;
+    const stem4 = v.replace(/^\[\[/, "").replace(/\]\]$/, "").replace(/\.md$/, "").split("|")[0].split("/").pop().trim();
+    return stem4 || void 0;
   }
   function resolveMaxCount(max, characterLevel, vars) {
     if (max == null) return null;
@@ -2313,6 +2541,7 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
                   type: id,
                   userTrivialized: true,
                   source: src.source,
+                  featureName: feature.name,
                   aspectKey
                 });
               } else {
@@ -2339,6 +2568,7 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
               type: bucket,
               userTrivialized: true,
               source: src.source,
+              featureName: feature.name,
               aspectKey
             });
           } else {
@@ -2361,6 +2591,7 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
               type: "resource",
               userTrivialized: true,
               source: src.source,
+              featureName: feature.name,
               aspectKey
             });
           } else {
@@ -2427,15 +2658,15 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
     const seen = /* @__PURE__ */ new Set();
     const push = (raw) => {
       var _a2;
-      const stem = spellStem(raw);
-      if (!stem) return;
-      const doc = spellLibrary[stem];
+      const stem4 = spellStem(raw);
+      if (!stem4) return;
+      const doc = spellLibrary[stem4];
       const bucket = matchCastingBucket(doc == null ? void 0 : doc.casting);
       if (!bucket) return;
-      const key = `${bucket}:${stem}`;
+      const key = `${bucket}:${stem4}`;
       if (seen.has(key)) return;
       seen.add(key);
-      ((_a2 = out[bucket]) != null ? _a2 : out[bucket] = []).push({ $name: stem, type: bucket });
+      ((_a2 = out[bucket]) != null ? _a2 : out[bucket] = []).push({ $name: stem4, type: bucket });
     };
     for (const caster of casters) {
       const state = (_a = castersState[caster.source]) != null ? _a : {};
@@ -2539,20 +2770,43 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
       trivials.length > 0 && /* @__PURE__ */ React8.createElement("div", { className: "rpg-feature-bucket-trivials", "aria-label": "Compact entries" }, /* @__PURE__ */ React8.createElement(TrivialsList, { trivials, onRestore }))
     );
   }
+  function trivialLink(t) {
+    var _a, _b, _c, _d, _e, _f, _g, _h;
+    const app = globalThis.app;
+    const cache = app == null ? void 0 : app.metadataCache;
+    const sourcePath = (_d = (_c = (_b = (_a = app == null ? void 0 : app.workspace) == null ? void 0 : _a.getActiveFile) == null ? void 0 : _b.call(_a)) == null ? void 0 : _c.path) != null ? _d : "";
+    if (cache == null ? void 0 : cache.getFirstLinkpathDest) {
+      if (cache.getFirstLinkpathDest(t.$name, sourcePath)) {
+        return `[[${t.$name}]]`;
+      }
+      if (t.source) {
+        const sourceFile = cache.getFirstLinkpathDest(t.source, sourcePath);
+        if (sourceFile) {
+          const heading = (_h = (_g = (_f = (_e = cache.getFileCache) == null ? void 0 : _e.call(cache, sourceFile)) == null ? void 0 : _f.headings) == null ? void 0 : _g.find((h) => h.heading.toLowerCase() === t.$name.toLowerCase())) == null ? void 0 : _h.heading;
+          return heading ? `[[${t.source}#${heading}|${t.$name}]]` : `[[${t.source}|${t.$name}]]`;
+        }
+        return `[[${t.source}|${t.$name}]]`;
+      }
+    }
+    return `[[${t.$name}]]`;
+  }
   function TrivialsList({
     trivials,
     onRestore
   }) {
     return /* @__PURE__ */ React8.createElement(React8.Fragment, null, trivials.map((t, i) => {
       var _a, _b;
-      return /* @__PURE__ */ React8.createElement(React8.Fragment, { key: `${(_a = t.source) != null ? _a : "shared"}:${t.$name}:${(_b = t.aspectKey) != null ? _b : i}` }, i > 0 && /* @__PURE__ */ React8.createElement("span", { className: "rpg-feature-bucket-trivial-sep" }, " \xB7 "), /* @__PURE__ */ React8.createElement("span", { className: "rpg-feature-bucket-trivial" }, /* @__PURE__ */ React8.createElement(import_rpg_ui_toolkit7.Markdown, { source: `[[${t.$name}]]` }), t.userTrivialized && t.source && t.aspectKey && onRestore && /* @__PURE__ */ React8.createElement(
+      return /* @__PURE__ */ React8.createElement(React8.Fragment, { key: `${(_a = t.source) != null ? _a : "shared"}:${t.$name}:${(_b = t.aspectKey) != null ? _b : i}` }, i > 0 && /* @__PURE__ */ React8.createElement("span", { className: "rpg-feature-bucket-trivial-sep" }, " \xB7 "), /* @__PURE__ */ React8.createElement("span", { className: "rpg-feature-bucket-trivial" }, /* @__PURE__ */ React8.createElement(import_rpg_ui_toolkit7.Markdown, { source: trivialLink(t) }), t.userTrivialized && t.source && t.aspectKey && onRestore && /* @__PURE__ */ React8.createElement(
         "button",
         {
           type: "button",
           className: "rpg-feature-bucket-trivial-restore",
           "aria-label": `Restore ${t.$name} to full card`,
           title: "Restore to full card",
-          onClick: () => onRestore(t.source, t.$name, t.aspectKey)
+          onClick: () => {
+            var _a2;
+            return onRestore(t.source, (_a2 = t.featureName) != null ? _a2 : t.$name, t.aspectKey);
+          }
         },
         "\u21A9"
       )));
@@ -2604,8 +2858,8 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
     return out;
   }
   function grantToWikilink(raw) {
-    const stem = spellStem(raw);
-    return stem ? `[[${stem}]]` : raw;
+    const stem4 = spellStem(raw);
+    return stem4 ? `[[${stem4}]]` : raw;
   }
   function TraitsSourceLine({
     src,
@@ -2870,7 +3124,7 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
       );
     }), /* @__PURE__ */ React8.createElement(TraitsBucket, { sources: view.sources, casters: view.casters }));
   }
-  var features = ({ self, blocks, lookup, frontmatter }) => {
+  var features = ({ self, blocks, lookup, frontmatter: frontmatter3 }) => {
     var _a, _b, _c, _d, _e, _f;
     const lib = lookup.$compendium;
     const header2 = (_a = blocks.header) != null ? _a : {};
@@ -2921,7 +3175,7 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
     const characterLevel = primaryClass == null ? void 0 : primaryClass.level;
     const context = React8.useMemo(() => {
       var _a2;
-      const fm = frontmatter != null ? frontmatter : {};
+      const fm = frontmatter3 != null ? frontmatter3 : {};
       const num = (key, fallback) => {
         const v = fm[key];
         const n = typeof v === "number" ? v : Number(v);
@@ -2956,7 +3210,7 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
           CHA_MOD: mod(cha)
         }
       };
-    }, [view.tables, characterLevel, primaryClass, frontmatter]);
+    }, [view.tables, characterLevel, primaryClass, frontmatter3]);
     const setChoices = self.setChoices;
     const setSpent = self.setSpent;
     const setTrivialized = self.setTrivialized;
@@ -3075,8 +3329,8 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
         if (!raw || typeof raw !== "object") return;
         const o = raw;
         if (typeof o.name === "string" && (o.equipped || typeof o.slot === "string")) {
-          const stem = (_a3 = o.name.replace(/^\[\[|\]\]$/g, "").split("|")[0].split("/").pop()) == null ? void 0 : _a3.trim();
-          if (stem) equippedTargets.add(stem);
+          const stem4 = (_a3 = o.name.replace(/^\[\[|\]\]$/g, "").split("|")[0].split("/").pop()) == null ? void 0 : _a3.trim();
+          if (stem4) equippedTargets.add(stem4);
         }
         if (Array.isArray(o.contents)) for (const c of o.contents) collectEquipped(c);
       };
@@ -3088,10 +3342,10 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
         const item2 = itemsLib[target];
         const opts = (_i = (_h = item2 == null ? void 0 : item2.weapon) == null ? void 0 : _h.options) != null ? _i : [];
         for (const raw of opts) {
-          const stem = (_j = String(raw).replace(/^\[\[|\]\]$/g, "").split("|")[0].split("/").pop()) == null ? void 0 : _j.trim();
-          if (!stem || seenAction.has(stem)) continue;
-          seenAction.add(stem);
-          actionList.push({ $name: stem, type: "action" });
+          const stem4 = (_j = String(raw).replace(/^\[\[|\]\]$/g, "").split("|")[0].split("/").pop()) == null ? void 0 : _j.trim();
+          if (!stem4 || seenAction.has(stem4)) continue;
+          seenAction.add(stem4);
+          actionList.push({ $name: stem4, type: "action" });
         }
       }
       return out;
@@ -3256,14 +3510,14 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
     doc,
     enablerSource
   }) {
-    const stem = bareStem(spellName);
+    const stem4 = bareStem(spellName);
     const styleLabel = doc ? joinLabels(doc.style) : "";
     const componentsLabel = (doc == null ? void 0 : doc.components) != null ? joinLabels(doc.components) : "";
     const subParts = [];
     if (doc == null ? void 0 : doc.range) subParts.push({ key: "range", label: "Range", value: doc.range });
     if (componentsLabel) subParts.push({ key: "components", label: "Components", value: componentsLabel });
     if (doc == null ? void 0 : doc.duration) subParts.push({ key: "duration", label: "Duration", value: doc.duration });
-    return /* @__PURE__ */ React9.createElement("li", { className: "rpg-spell-entry", "data-group": group }, /* @__PURE__ */ React9.createElement("span", { className: "rpg-spell-entry-header" }, /* @__PURE__ */ React9.createElement("a", { className: "internal-link rpg-spell-entry-name", href: stem, "data-href": stem }, stem), (doc == null ? void 0 : doc.casting) && /* @__PURE__ */ React9.createElement(React9.Fragment, null, /* @__PURE__ */ React9.createElement("span", { className: "rpg-spell-entry-sep" }, " \xB7 "), /* @__PURE__ */ React9.createElement("small", { className: "rpg-spell-entry-casting", "aria-details": "Casting Time" }, doc.casting, " to cast")), styleLabel && /* @__PURE__ */ React9.createElement(React9.Fragment, null, /* @__PURE__ */ React9.createElement("span", { className: "rpg-spell-entry-sep" }, " \xB7 "), /* @__PURE__ */ React9.createElement("small", { className: "rpg-spell-entry-style", "aria-details": "Style" }, styleLabel)), /* @__PURE__ */ React9.createElement("span", { className: "rpg-spell-entry-sep" }, " \xB7 "), /* @__PURE__ */ React9.createElement("small", { className: "rpg-spell-entry-group", "aria-details": "Spell Group" }, /* @__PURE__ */ React9.createElement("em", null, GROUP_LABEL[group]))), /* @__PURE__ */ React9.createElement(
+    return /* @__PURE__ */ React9.createElement("li", { className: "rpg-spell-entry", "data-group": group }, /* @__PURE__ */ React9.createElement("span", { className: "rpg-spell-entry-header" }, /* @__PURE__ */ React9.createElement("a", { className: "internal-link rpg-spell-entry-name", href: stem4, "data-href": stem4 }, stem4), (doc == null ? void 0 : doc.casting) && /* @__PURE__ */ React9.createElement(React9.Fragment, null, /* @__PURE__ */ React9.createElement("span", { className: "rpg-spell-entry-sep" }, " \xB7 "), /* @__PURE__ */ React9.createElement("small", { className: "rpg-spell-entry-casting", "aria-details": "Casting Time" }, doc.casting, " to cast")), styleLabel && /* @__PURE__ */ React9.createElement(React9.Fragment, null, /* @__PURE__ */ React9.createElement("span", { className: "rpg-spell-entry-sep" }, " \xB7 "), /* @__PURE__ */ React9.createElement("small", { className: "rpg-spell-entry-style", "aria-details": "Style" }, styleLabel)), /* @__PURE__ */ React9.createElement("span", { className: "rpg-spell-entry-sep" }, " \xB7 "), /* @__PURE__ */ React9.createElement("small", { className: "rpg-spell-entry-group", "aria-details": "Spell Group" }, /* @__PURE__ */ React9.createElement("em", null, GROUP_LABEL[group]))), /* @__PURE__ */ React9.createElement(
       "a",
       {
         className: "internal-link rpg-spell-entry-enabler",
@@ -3313,8 +3567,8 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
     for (const [lvlStr, raws] of Object.entries(caster.granted.prepared)) {
       if (Number(lvlStr) > caster.level) continue;
       for (const s of raws) {
-        const stem = bareStem(s);
-        const doc = spells2[stem];
+        const stem4 = bareStem(s);
+        const doc = spells2[stem4];
         const docCircle = typeof (doc == null ? void 0 : doc.circle) === "string" ? circleNumber(doc.circle) : void 0;
         const fallback = Math.ceil(Number(lvlStr) / 2);
         if ((docCircle != null ? docCircle : fallback) === circle) push("granted", s);
@@ -3325,8 +3579,8 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
     for (const [lvlStr, raws] of Object.entries((_f = state.rituals) != null ? _f : {})) {
       if (Number(lvlStr) > caster.level) continue;
       for (const s of raws != null ? raws : []) {
-        const stem = bareStem(s);
-        const doc = spells2[stem];
+        const stem4 = bareStem(s);
+        const doc = spells2[stem4];
         const docCircle = typeof (doc == null ? void 0 : doc.circle) === "string" ? circleNumber(doc.circle) : void 0;
         const fallback = Math.ceil(Number(lvlStr) / 2);
         if ((docCircle != null ? docCircle : fallback) === circle) push("ritual", s);
@@ -3371,15 +3625,15 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
       /* @__PURE__ */ React9.createElement("summary", null, /* @__PURE__ */ React9.createElement("span", { className: "rpg-spell-circle-label" }, label), circle !== 0 && slotsMax > 0 && /* @__PURE__ */ React9.createElement(SlotPips, { max: slotsMax, spent, onChange: onSpentChange }), /* @__PURE__ */ React9.createElement("span", { className: "rpg-spell-circle-count" }, total)),
       total === 0 ? /* @__PURE__ */ React9.createElement("p", { "aria-details": "Empty Circle" }, /* @__PURE__ */ React9.createElement("em", null, "\u2014")) : /* @__PURE__ */ React9.createElement("ul", { "aria-label": `${label} Spells`, className: "rpg-spell-entries" }, ordered.map(({ group, name }) => {
         var _a;
-        const stem = bareStem(name);
-        const enabler = (_a = caster.grantedBy[stem]) != null ? _a : caster.source;
+        const stem4 = bareStem(name);
+        const enabler = (_a = caster.grantedBy[stem4]) != null ? _a : caster.source;
         return /* @__PURE__ */ React9.createElement(
           SpellEntry,
           {
             key: `${group}:${name}`,
             spellName: name,
             group,
-            doc: spells2[stem],
+            doc: spells2[stem4],
             enablerSource: enabler
           }
         );
@@ -3478,12 +3732,12 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
     }
     if (styleSet.size === 0) return [];
     const out = [];
-    for (const [stem, doc] of Object.entries(spellLibrary)) {
-      if (inPool.has(stem)) continue;
+    for (const [stem4, doc] of Object.entries(spellLibrary)) {
+      if (inPool.has(stem4)) continue;
       const list2 = [];
       collectStrings(doc.style, list2);
       if (list2.some((s) => styleSet.has(s))) {
-        out.push(`[[${stem}]]`);
+        out.push(`[[${stem4}]]`);
       }
     }
     return out;
@@ -3513,8 +3767,8 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
       if (cantripDeficit > 0) {
         const inPool = new Set(cantripPool.map(bareStem));
         const flavor = collectFlavorOptions(effectiveCaster, inPool, spellLibrary).filter((ref) => {
-          const stem = bareStem(ref);
-          const doc = spellLibrary[stem];
+          const stem4 = bareStem(ref);
+          const doc = spellLibrary[stem4];
           const c = typeof (doc == null ? void 0 : doc.circle) === "string" ? circleNumber(doc.circle) : void 0;
           return c === 0;
         });
@@ -3537,10 +3791,10 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
           if (!Number.isFinite(c)) continue;
           const bucket = (_g = preparedPicksByCircle[c]) != null ? _g : preparedPicksByCircle[c] = [];
           for (const s of list2 != null ? list2 : []) {
-            const stem = bareStem(s);
-            if (stem) {
-              bucket.push(stem);
-              allPicks.push(stem);
+            const stem4 = bareStem(s);
+            if (stem4) {
+              bucket.push(stem4);
+              allPicks.push(stem4);
             }
           }
         }
@@ -3551,9 +3805,9 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
           const poolByCircle = {};
           const inPool = /* @__PURE__ */ new Set();
           for (const ref of mainPool) {
-            const stem = bareStem(ref);
-            inPool.add(stem);
-            const doc = spellLibrary[stem];
+            const stem4 = bareStem(ref);
+            inPool.add(stem4);
+            const doc = spellLibrary[stem4];
             const rawCircle = typeof (doc == null ? void 0 : doc.circle) === "string" ? doc.circle : "";
             const c = rawCircle ? circleNumber(rawCircle) : void 0;
             if (c == null || c === 0 || c > maxCircle) continue;
@@ -3561,8 +3815,8 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
           }
           const flavorByCircle = {};
           for (const ref of collectFlavorOptions(effectiveCaster, inPool, spellLibrary)) {
-            const stem = bareStem(ref);
-            const doc = spellLibrary[stem];
+            const stem4 = bareStem(ref);
+            const doc = spellLibrary[stem4];
             const rawCircle = typeof (doc == null ? void 0 : doc.circle) === "string" ? doc.circle : "";
             const c = rawCircle ? circleNumber(rawCircle) : void 0;
             if (c == null || c === 0 || c > maxCircle) continue;
@@ -3596,15 +3850,15 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
         const poolRef = (_m = caster.ritual_pool) != null ? _m : caster.pool;
         const rawRitualPool = (0, import_rpg_ui_toolkit8.expandOptionRefs)([poolRef], tagIndex, folderIndex);
         const ritualPool = rawRitualPool.filter((ref) => {
-          const stem = bareStem(ref);
-          const doc = spellLibrary[stem];
+          const stem4 = bareStem(ref);
+          const doc = spellLibrary[stem4];
           const raw = typeof (doc == null ? void 0 : doc.circle) === "string" ? doc.circle : "";
           return /ritual/i.test(raw);
         });
         const inRitualPool = new Set(ritualPool.map(bareStem));
         const flavorRitualRefs = collectFlavorOptions(effectiveCaster, inRitualPool, spellLibrary).filter((ref) => {
-          const stem = bareStem(ref);
-          const doc = spellLibrary[stem];
+          const stem4 = bareStem(ref);
+          const doc = spellLibrary[stem4];
           const raw = typeof (doc == null ? void 0 : doc.circle) === "string" ? doc.circle : "";
           return /ritual/i.test(raw);
         });
@@ -3640,8 +3894,8 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
             var _a2;
             const grouped = {};
             for (const ref of refs) {
-              const stem = bareStem(ref);
-              const doc = spellLibrary[stem];
+              const stem4 = bareStem(ref);
+              const doc = spellLibrary[stem4];
               const rawCircle = typeof (doc == null ? void 0 : doc.circle) === "string" ? doc.circle : "";
               const c = rawCircle ? circleNumber(rawCircle) : void 0;
               if (c == null || c === 0 || c > maxCircleAtGrant) continue;
@@ -3800,13 +4054,13 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
     }, 0);
     const [open, setOpen] = usePersistentOpen2(`${noteKey}:spells:decisions`, false);
     const renderEntry = (e, key, leadingComma) => {
-      const stem = bareStem(e.spell);
-      return /* @__PURE__ */ React9.createElement(React9.Fragment, { key }, leadingComma && ", ", /* @__PURE__ */ React9.createElement("span", { className: "rpg-feature-decisions-entry" }, /* @__PURE__ */ React9.createElement("a", { className: "internal-link", href: stem, "data-href": stem }, stem), e.onUndo && /* @__PURE__ */ React9.createElement(
+      const stem4 = bareStem(e.spell);
+      return /* @__PURE__ */ React9.createElement(React9.Fragment, { key }, leadingComma && ", ", /* @__PURE__ */ React9.createElement("span", { className: "rpg-feature-decisions-entry" }, /* @__PURE__ */ React9.createElement("a", { className: "internal-link", href: stem4, "data-href": stem4 }, stem4), e.onUndo && /* @__PURE__ */ React9.createElement(
         "button",
         {
           type: "button",
           className: "rpg-feature-decisions-undo",
-          "aria-label": `Undo ${stem}`,
+          "aria-label": `Undo ${stem4}`,
           title: "Undo this decision",
           onClick: e.onUndo
         },
@@ -3891,15 +4145,15 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
     } : void 0;
     const togglePrepared = setCasters ? (source, option, circle) => {
       if (!Number.isFinite(circle) || circle <= 0) return;
-      const stem = bareStem(option);
-      if (!stem) return;
+      const stem4 = bareStem(option);
+      if (!stem4) return;
       setCasters((prev) => {
         var _a2, _b2, _c2;
         const nextMap = { ...prev != null ? prev : {} };
         const casterPrev = { ...(_a2 = nextMap[source]) != null ? _a2 : {} };
         const bucketMap = { ...(_b2 = casterPrev.prepared) != null ? _b2 : {} };
         const list2 = [...(_c2 = bucketMap[circle]) != null ? _c2 : []];
-        const idx = list2.findIndex((s) => bareStem(s) === stem);
+        const idx = list2.findIndex((s) => bareStem(s) === stem4);
         if (idx >= 0) list2.splice(idx, 1);
         else list2.push(option);
         if (list2.length === 0) delete bucketMap[circle];
@@ -3912,15 +4166,15 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
     } : void 0;
     const toggleRitual = setCasters ? (source, option, level2) => {
       if (!Number.isFinite(level2) || level2 <= 0) return;
-      const stem = bareStem(option);
-      if (!stem) return;
+      const stem4 = bareStem(option);
+      if (!stem4) return;
       setCasters((prev) => {
         var _a2, _b2, _c2;
         const nextMap = { ...prev != null ? prev : {} };
         const casterPrev = { ...(_a2 = nextMap[source]) != null ? _a2 : {} };
         const bucketMap = { ...(_b2 = casterPrev.rituals) != null ? _b2 : {} };
         const list2 = [...(_c2 = bucketMap[level2]) != null ? _c2 : []];
-        const idx = list2.findIndex((s) => bareStem(s) === stem);
+        const idx = list2.findIndex((s) => bareStem(s) === stem4);
         if (idx >= 0) list2.splice(idx, 1);
         else list2.push(option);
         if (list2.length === 0) delete bucketMap[level2];
@@ -4050,19 +4304,19 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
     const lookupFn = (target) => {
       var _a2, _b2;
       if (!target) return void 0;
-      const stem = target.split("/").pop();
-      const personal2 = (_a2 = personalByName[target]) != null ? _a2 : personalByName[stem];
+      const stem4 = target.split("/").pop();
+      const personal2 = (_a2 = personalByName[target]) != null ? _a2 : personalByName[stem4];
       if (personal2) {
-        const resolution = (0, import_rpg_ui_toolkit9.resolvePersonalItem)(personal2, { elements: itemsByName, magic: magicByName }, stem);
+        const resolution = (0, import_rpg_ui_toolkit9.resolvePersonalItem)(personal2, { elements: itemsByName, magic: magicByName }, stem4);
         if (resolution) return resolution.effectiveElement;
       }
-      const container2 = (_b2 = containersByName[target]) != null ? _b2 : containersByName[stem];
+      const container2 = (_b2 = containersByName[target]) != null ? _b2 : containersByName[stem4];
       if (container2) {
-        const resolution = (0, import_rpg_ui_toolkit9.resolveContainer)(container2, { elements: itemsByName, magic: magicByName }, stem);
+        const resolution = (0, import_rpg_ui_toolkit9.resolveContainer)(container2, { elements: itemsByName, magic: magicByName }, stem4);
         if (resolution) return resolution.effectiveElement;
       }
       if (itemsByName[target]) return itemsByName[target];
-      return itemsByName[stem];
+      return itemsByName[stem4];
     };
     const data = (0, import_rpg_ui_toolkit9.resolveInventory)({
       block,
@@ -4093,27 +4347,21 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
     );
     const current = heldNow(items);
     const isHeld = (l) => heldNow((0, import_rpg_ui_toolkit9.applyLoadout)(items, l).items) === current;
-    return /* @__PURE__ */ React10.createElement(React10.Fragment, null, loadouts.length > 0 && /* @__PURE__ */ React10.createElement("nav", { className: "rpg-loadouts", "aria-label": "Loadouts" }, /* @__PURE__ */ React10.createElement("span", { className: "rpg-loadouts-label" }, "In hand"), loadouts.map((l) => /* @__PURE__ */ React10.createElement(
-      "button",
+    return /* @__PURE__ */ React10.createElement(React10.Fragment, null, /* @__PURE__ */ React10.createElement(
+      import_rpg_ui_toolkit9.LoadoutCards,
       {
-        key: l.name,
-        type: "button",
-        className: `rpg-loadout${isHeld(l) ? " is-held" : ""}`,
-        "aria-pressed": isHeld(l),
-        title: (0, import_rpg_ui_toolkit9.describeLoadout)(l),
-        disabled: !setItems || isHeld(l),
-        onClick: () => setItems == null ? void 0 : setItems((0, import_rpg_ui_toolkit9.applyLoadout)(items, l).items)
-      },
-      /* @__PURE__ */ React10.createElement("b", null, l.name),
-      /* @__PURE__ */ React10.createElement("small", null, (0, import_rpg_ui_toolkit9.describeLoadout)(l))
-    ))), /* @__PURE__ */ React10.createElement(import_rpg_ui_toolkit9.InventoryBlock, { data, onToggleEquip: handleToggleEquip, onToggleForSale: handleToggleForSale }));
+        loadouts,
+        isHeld,
+        ...setItems ? { onEquip: (l) => setItems((0, import_rpg_ui_toolkit9.applyLoadout)(items, l).items) } : {}
+      }
+    ), /* @__PURE__ */ React10.createElement(import_rpg_ui_toolkit9.InventoryBlock, { data, onToggleEquip: handleToggleEquip, onToggleForSale: handleToggleForSale }));
   };
   function expandContainerEntry(entry, lookups) {
     var _a;
-    const stem = wikiStem3(entry.name);
-    const container2 = lookups.containersByName[stem];
+    const stem4 = wikiStem3(entry.name);
+    const container2 = lookups.containersByName[stem4];
     if (!container2) return { entry, provenances: [] };
-    const path = (_a = lookups.containerPaths[stem]) != null ? _a : "";
+    const path = (_a = lookups.containerPaths[stem4]) != null ? _a : "";
     const contents = [];
     const provenances = [];
     const recordChildren = (children, pathPrefix, locatorBase) => {
@@ -4122,7 +4370,7 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
         provenances.push({
           pathSegments: childPath,
           info: {
-            stem,
+            stem: stem4,
             path,
             locator: appendSubPath(locatorBase, [idx])
           }
@@ -4154,7 +4402,7 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
           provenances.push({
             pathSegments: [String(idx)],
             info: {
-              stem,
+              stem: stem4,
               path,
               locator: { kind: "section", sectionIndex, itemIndex }
             }
@@ -4177,7 +4425,7 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
       contents.push(converted);
       provenances.push({
         pathSegments: [String(idx)],
-        info: { stem, path, locator: { kind: "items", index } }
+        info: { stem: stem4, path, locator: { kind: "items", index } }
       });
       if (Array.isArray(converted.contents)) {
         recordChildren(converted.contents, [String(idx)], {
@@ -4426,8 +4674,8 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
     var _a, _b, _c;
     let active = 0;
     for (const entry of items) {
-      const stem = wikiStem3(entry.name);
-      const personal2 = personalByName[stem];
+      const stem4 = wikiStem3(entry.name);
+      const personal2 = personalByName[stem4];
       if (personal2 == null ? void 0 : personal2.attuned) active++;
     }
     let capBonus = 0;
@@ -4899,7 +5147,7 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
     var _a, _b, _c, _d;
     const b = blocks;
     const items = (_d = (_c = (_a = b == null ? void 0 : b.inventory) == null ? void 0 : _a.items) != null ? _c : (_b = b == null ? void 0 : b.sheet) == null ? void 0 : _b.items) != null ? _d : [];
-    const stem = (n) => typeof n === "string" ? n.replace(/^\[\[|\]\]$/g, "").split("|")[0].split("/").pop().trim() : "";
+    const stem4 = (n) => typeof n === "string" ? n.replace(/^\[\[|\]\]$/g, "").split("|")[0].split("/").pop().trim() : "";
     let light = 0;
     const walk = (list2) => {
       var _a2, _b2, _c2, _d2;
@@ -4907,8 +5155,8 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
         if (!raw || typeof raw !== "object") continue;
         const e = raw;
         const held = e.slot === "main_hand" || e.slot === "off_hand" || e.equipped === true;
-        const weapon = (_a2 = lookup == null ? void 0 : lookup.$items) == null ? void 0 : _a2[stem(e.name)];
-        const isLight = ((_c2 = (_b2 = weapon == null ? void 0 : weapon.weapon) == null ? void 0 : _b2.properties) != null ? _c2 : []).some((p) => /^light$/i.test(stem(p)));
+        const weapon = (_a2 = lookup == null ? void 0 : lookup.$items) == null ? void 0 : _a2[stem4(e.name)];
+        const isLight = ((_c2 = (_b2 = weapon == null ? void 0 : weapon.weapon) == null ? void 0 : _b2.properties) != null ? _c2 : []).some((p) => /^light$/i.test(stem4(p)));
         const melee = /melee/i.test((_d2 = weapon == null ? void 0 : weapon.type) != null ? _d2 : "");
         if (held && isLight && melee) light += typeof e.qty === "number" && e.qty > 0 ? e.qty : 1;
       }
@@ -4924,17 +5172,17 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
   ];
   function ammoFor(weapon, blocks, lookup) {
     var _a, _b, _c, _d, _e, _f, _g, _h;
-    const stem = (n) => typeof n === "string" ? n.replace(/^\[\[|\]\]$/g, "").split("|")[0].split("/").pop().trim() : "";
-    const element2 = (_a = lookup == null ? void 0 : lookup.$items) == null ? void 0 : _a[stem(weapon)];
-    const fires = ((_c = (_b = element2 == null ? void 0 : element2.weapon) == null ? void 0 : _b.properties) != null ? _c : []).some((p) => /^ammunition$/i.test(stem(p)));
-    const kind = (_d = AMMO_OF.find(([w]) => w.test(stem(weapon)))) == null ? void 0 : _d[1];
+    const stem4 = (n) => typeof n === "string" ? n.replace(/^\[\[|\]\]$/g, "").split("|")[0].split("/").pop().trim() : "";
+    const element2 = (_a = lookup == null ? void 0 : lookup.$items) == null ? void 0 : _a[stem4(weapon)];
+    const fires = ((_c = (_b = element2 == null ? void 0 : element2.weapon) == null ? void 0 : _b.properties) != null ? _c : []).some((p) => /^ammunition$/i.test(stem4(p)));
+    const kind = (_d = AMMO_OF.find(([w]) => w.test(stem4(weapon)))) == null ? void 0 : _d[1];
     if (!fires || !kind) return void 0;
     const b = blocks;
     const items = (_h = (_g = (_e = b == null ? void 0 : b.inventory) == null ? void 0 : _e.items) != null ? _g : (_f = b == null ? void 0 : b.sheet) == null ? void 0 : _f.items) != null ? _h : [];
     const find = (list2, path) => {
       for (const raw of list2) {
         const entry = typeof raw === "string" ? { name: raw } : raw;
-        const name = stem(entry == null ? void 0 : entry.name);
+        const name = stem4(entry == null ? void 0 : entry.name);
         if (kind.test(name)) return { item: name, ...path.length ? { path } : {} };
         if (Array.isArray(entry == null ? void 0 : entry.contents)) {
           const label = typeof entry.label === "string" ? entry.label : name;
@@ -4957,7 +5205,11 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
       languageDocs,
       basicActions,
       talentDocs,
-      conditionDocs
+      conditionDocs,
+      weaponOptionDocs,
+      toolDocs,
+      expandedToolDocs,
+      tacticDocs
     ] = await Promise.all([
       wiki.folder("worldbuilding/traits/classes"),
       wiki.folder("worldbuilding/traits/subclasses"),
@@ -4972,7 +5224,16 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
       wiki.folder("worldbuilding/traits/talents"),
       // The conditions (`concepts/conditions/Restrained.md`): what a status
       // card names, and the rules it shows.
-      wiki.folder("concepts/conditions")
+      wiki.folder("concepts/conditions"),
+      // The weapon options (`concepts/weapon-options/Trip.md`): a weapon in hand
+      // offers the ones its `options:` list names, as cards.
+      wiki.folder("concepts/weapon-options"),
+      // The tools (`worldbuilding/items/tools/`) and Trade Secrets' "<Tool>, Expanded"
+      // topics: a tool on the sheet offers a check with it, as a card.
+      wiki.folder("worldbuilding/items/tools"),
+      wiki.folder("topics/equipment-expanded"),
+      // Book of Blades' battle tactics, picked by the Battle Tactician talent.
+      wiki.folder("worldbuilding/traits/talents/battle-tactics")
     ]);
     const refPaths = /* @__PURE__ */ new Set();
     const refRe = /@([A-Za-z0-9][A-Za-z0-9/_\-]*)/g;
@@ -5068,10 +5329,10 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
           let v = raw;
           while (Array.isArray(v)) v = v[0];
           if (typeof v !== "string") continue;
-          const stem = v.replace(/^\[\[/, "").replace(/\]\]$/, "").split("|")[0].trim();
-          if (stem) {
-            out.push(stem);
-            magics.push(stem);
+          const stem4 = v.replace(/^\[\[/, "").replace(/\]\]$/, "").split("|")[0].trim();
+          if (stem4) {
+            out.push(stem4);
+            magics.push(stem4);
           }
         }
         let circle = "";
@@ -5201,15 +5462,15 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
       let raw = p.file;
       while (Array.isArray(raw)) raw = raw[0];
       if (typeof raw !== "string") return void 0;
-      const stem = raw.replace(/^\[\[/, "").replace(/\]\]$/, "").replace(/\.md$/, "").trim();
-      return stem || void 0;
+      const stem4 = raw.replace(/^\[\[/, "").replace(/\]\]$/, "").replace(/\.md$/, "").trim();
+      return stem4 || void 0;
     };
     const linkStem2 = (raw) => {
       let v = raw;
       while (Array.isArray(v)) v = v[0];
       if (typeof v !== "string") return void 0;
-      const stem = v.replace(/^\[\[/, "").replace(/\]\]$/, "").replace(/\.md$/, "").split("|")[0].trim();
-      return stem || void 0;
+      const stem4 = v.replace(/^\[\[/, "").replace(/\]\]$/, "").replace(/\.md$/, "").split("|")[0].split("/").pop().trim();
+      return stem4 || void 0;
     };
     const collectEquippedPersonalTraits = (inventoryRaw) => {
       const merged = {};
@@ -5238,9 +5499,9 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
           while (Array.isArray(v)) v = v[0];
           return typeof v === "string" ? v : "";
         })() : "";
-        const stem = (_a = rawName.replace(/^\[\[|\]\]$/g, "").split("|")[0].split("/").pop()) == null ? void 0 : _a.trim();
-        if (stem) {
-          const personal2 = personalLibrary[stem];
+        const stem4 = (_a = rawName.replace(/^\[\[|\]\]$/g, "").split("|")[0].split("/").pop()) == null ? void 0 : _a.trim();
+        if (stem4) {
+          const personal2 = personalLibrary[stem4];
           if (personal2) {
             const resolution = (0, import_rpg_ui_toolkit11.resolvePersonalItem)(
               personal2,
@@ -5248,20 +5509,20 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
                 elements: itemLibrary,
                 magic: magicLibrary
               },
-              stem
+              stem4
             );
             if (resolution) {
               const isShield = ((_b = resolution.effectiveElement.armor) == null ? void 0 : _b.category) === "Shield";
               const authored = o.equipped === true || typeof o.slot === "string";
               if (isShield || authored) {
                 const personalName = personal2.name;
-                const displayName = typeof personalName === "string" ? personalName : stem;
+                const displayName = typeof personalName === "string" ? personalName : stem4;
                 const firstMagic = (_c = resolution.magicFeatureSources[0]) != null ? _c : displayName;
                 absorb(firstMagic || displayName, resolution.traits);
               }
             }
           }
-          const container2 = containerLibrary[stem];
+          const container2 = containerLibrary[stem4];
           if (container2) {
             const resolution = (0, import_rpg_ui_toolkit11.resolveContainer)(
               container2,
@@ -5269,11 +5530,11 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
                 elements: itemLibrary,
                 magic: magicLibrary
               },
-              stem
+              stem4
             );
             if (resolution) {
               const containerName = container2.name;
-              const displayName = typeof containerName === "string" ? containerName : stem;
+              const displayName = typeof containerName === "string" ? containerName : stem4;
               const firstMagic = (_d = resolution.magicFeatureSources[0]) != null ? _d : displayName;
               absorb(firstMagic || displayName, resolution.traits);
             }
@@ -5439,20 +5700,72 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
           return { current: (_a = health2.current_hp) != null ? _a : health2.max_hp, max: health2.max_hp };
         },
         Modifier: ([name], { blocks, lookup, expressions }) => {
-          var _a, _b, _c, _d, _e, _f;
+          var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x, _y;
           const key = bareLabel(String(name != null ? name : ""));
           const lower = key.toLowerCase();
-          const skill = SKILLS.find((s) => s.name.toLowerCase() === lower);
-          if (skill || lower === "initiative") {
-            const header2 = (_a = blocks.header) != null ? _a : blocks.sheet;
-            const featuresBlock = (_b = blocks.features) != null ? _b : blocks.sheet;
-            const traits = (_e = (_d = (_c = lookup.$features) == null ? void 0 : _c.call(
+          const paired = key.match(/^([A-Za-z]+)\s*\((.+)\)$/);
+          const pairedAttr = paired ? (_a = ATTR_BY_NAME[paired[1].toLowerCase()]) != null ? _a : /^(str|dex|con|int|wis|cha)$/i.test(paired[1]) ? paired[1].toUpperCase() : void 0 : void 0;
+          if (paired && pairedAttr) {
+            const what = bareLabel(paired[2]);
+            const header2 = (_b = blocks.header) != null ? _b : blocks.sheet;
+            const featuresBlock = (_c = blocks.features) != null ? _c : blocks.sheet;
+            const traits = (_f = (_e = (_d = lookup.$features) == null ? void 0 : _d.call(
               lookup,
               header2,
               featuresBlock == null ? void 0 : featuresBlock.choices,
               featuresBlock == null ? void 0 : featuresBlock.additional,
               blocks.inventory
-            )) == null ? void 0 : _d.traits) != null ? _e : {};
+            )) == null ? void 0 : _e.traits) != null ? _f : {};
+            const skill2 = SKILLS.find((s) => s.name.toLowerCase() === what.toLowerCase());
+            if (skill2) {
+              const details2 = skillResolver(blocks.skills, traits)(skill2.name);
+              return expressions.ModifierTotal({
+                attribute: pairedAttr,
+                proficiency: details2.proficiency,
+                bonus: details2.bonus
+              });
+            }
+            const profs = blocks.proficiencies;
+            const tools = [...(_g = traits["Tools"]) != null ? _g : [], ...(_h = profs == null ? void 0 : profs.tools) != null ? _h : [], ...(_j = (_i = profs == null ? void 0 : profs.additional) == null ? void 0 : _i.tools) != null ? _j : []].map(
+              (t) => bareLabel(String(t)).toLowerCase()
+            );
+            return expressions.ModifierTotal({
+              attribute: pairedAttr,
+              proficiency: tools.includes(what.toLowerCase()) ? 1 : 0,
+              bonus: 0
+            });
+          }
+          const saving = lower.match(/^([a-z]+)\s+sav(?:e|ing\s+throw)s?$/);
+          const saveAttr = saving ? (_k = ATTR_BY_NAME[saving[1]]) != null ? _k : /^(str|dex|con|int|wis|cha)$/.test(saving[1]) ? saving[1].toUpperCase() : void 0 : void 0;
+          if (saveAttr) {
+            const header2 = (_l = blocks.header) != null ? _l : blocks.sheet;
+            const featuresBlock = (_m = blocks.features) != null ? _m : blocks.sheet;
+            const traits = (_p = (_o = (_n = lookup.$features) == null ? void 0 : _n.call(
+              lookup,
+              header2,
+              featuresBlock == null ? void 0 : featuresBlock.choices,
+              featuresBlock == null ? void 0 : featuresBlock.additional,
+              blocks.inventory
+            )) == null ? void 0 : _o.traits) != null ? _p : {};
+            const statsSource = (_q = blocks.stats) != null ? _q : blocks.sheet;
+            const cell = readAttr(statsSource == null ? void 0 : statsSource[saveAttr]);
+            return expressions.ModifierTotal({
+              attribute: saveAttr,
+              proficiency: (_r = cell.saveProf) != null ? _r : saveProfLevelsFromTraits(traits)[saveAttr],
+              bonus: ((_s = cell.saveBonus) != null ? _s : 0) + saveBonusFromTraits(traits)[saveAttr]
+            });
+          }
+          const skill = SKILLS.find((s) => s.name.toLowerCase() === lower);
+          if (skill || lower === "initiative") {
+            const header2 = (_t = blocks.header) != null ? _t : blocks.sheet;
+            const featuresBlock = (_u = blocks.features) != null ? _u : blocks.sheet;
+            const traits = (_x = (_w = (_v = lookup.$features) == null ? void 0 : _v.call(
+              lookup,
+              header2,
+              featuresBlock == null ? void 0 : featuresBlock.choices,
+              featuresBlock == null ? void 0 : featuresBlock.additional,
+              blocks.inventory
+            )) == null ? void 0 : _w.traits) != null ? _x : {};
             if (!skill) {
               const init = initiativeDetails(traits);
               return expressions.ModifierTotal({
@@ -5468,12 +5781,12 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
               bonus: details2.bonus
             });
           }
-          const attr = (_f = ATTR_BY_NAME[lower]) != null ? _f : /^(str|dex|con|int|wis|cha)$/.test(lower) ? key.toUpperCase() : void 0;
+          const attr = (_y = ATTR_BY_NAME[lower]) != null ? _y : /^(str|dex|con|int|wis|cha)$/.test(lower) ? key.toUpperCase() : void 0;
           if (attr) return expressions.ModifierTotal({ attribute: attr, proficiency: 0, bonus: 0 });
           return void 0;
         },
-        SessionActions: (_, { blocks, lookup }) => {
-          var _a;
+        SessionActions: (_, { blocks, lookup, expressions }) => {
+          var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k;
           const manual = (_a = blocks.rolls) == null ? void 0 : _a.rolls;
           const { rows } = deriveRollRows(manual, blocks, lookup);
           const attacks = rows.filter((r) => r.available).map((r) => {
@@ -5481,11 +5794,31 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
             const ammo = r.kind === "weapon" ? ammoFor(r.sourceNote, blocks, lookup) : void 0;
             return ammo ? { ...action, ammo } : action;
           });
+          const dc = 8 + Math.max(
+            expressions.ModifierTotal({ attribute: "STR", proficiency: 1, bonus: 0 }),
+            expressions.ModifierTotal({ attribute: "DEX", proficiency: 1, bonus: 0 })
+          );
+          const weaponRows = rows.filter((r) => r.available && r.kind === "weapon").map((r) => {
+            const a = rollRowAction(r, lookup.$conditions);
+            return { sourceNote: r.sourceNote, hit: a.hit, attackForm: a.attackForm };
+          });
+          const options = weaponOptionActions(weaponRows, lookup.$items, weaponOptionDocs, dc);
           const dual = wieldsTwoLightWeapons(blocks, lookup);
           const basics = basicSessionActions(lookup.$defaultFeatures).filter(
             (a) => dual || !/^two-weapon fighting$/i.test(a.name)
           );
-          return [...attacks, ...basics];
+          const header2 = (_b = blocks.header) != null ? _b : blocks.sheet;
+          const featuresBlock = (_c = blocks.features) != null ? _c : blocks.sheet;
+          const inventory2 = blocks.inventory;
+          const traits = (_f = (_e = (_d = lookup.$features) == null ? void 0 : _d.call(lookup, header2, featuresBlock == null ? void 0 : featuresBlock.choices, featuresBlock == null ? void 0 : featuresBlock.additional, inventory2)) == null ? void 0 : _e.traits) != null ? _f : {};
+          const profs = blocks.proficiencies;
+          const proficientTools = [...(_g = traits["Tools"]) != null ? _g : [], ...(_h = profs == null ? void 0 : profs.tools) != null ? _h : [], ...(_j = (_i = profs == null ? void 0 : profs.additional) == null ? void 0 : _i.tools) != null ? _j : []].map(
+            String
+          );
+          const tools = toolActions(proficientTools, inventory2, lookup.$items, toolDocs, expandedToolDocs);
+          const tacticDc = 8 + expressions.ModifierTotal({ attribute: "CHA", proficiency: 1, bonus: 0 });
+          const tactics = tacticActions(((_k = traits["Battle Tactics"]) != null ? _k : []).map(String), tacticDocs, tacticDc);
+          return [...attacks, ...options, ...tactics, ...tools, ...basics];
         }
       }
     };
@@ -5555,9 +5888,9 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
     const resolution = (0, import_rpg_ui_toolkit15.resolveContainer)(self, { elements, magic: magicLib });
     const lookupFn = (target) => {
       if (!target) return void 0;
-      const stem = target.split("/").pop();
+      const stem4 = target.split("/").pop();
       if (elements[target]) return elements[target];
-      return elements[stem];
+      return elements[stem4];
     };
     const selfApi = self;
     const handleToggleForSale = (loc) => {
@@ -5941,7 +6274,7 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
   var danger_default = danger;
 
   // vault:tales-of-the-valiant/config/entities/stat.tsx
-  var import_rpg_ui_toolkit23 = __require("rpg-ui-toolkit");
+  var import_rpg_ui_toolkit25 = __require("rpg-ui-toolkit");
 
   // vault:tales-of-the-valiant/config/blocks/stat/vehicle.tsx
   var React22 = __toESM(__require("react"));
@@ -6037,8 +6370,11 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
         image: typeof data.image === "string" ? data.image : void 0,
         stats: data.stats,
         abilities: data.abilities,
+        unknownAbilities: data.unknownAbilities,
         features: resolved,
-        body: data.text
+        body: data.text,
+        role: data.role,
+        subrole: data.subrole
       }
     );
   };
@@ -6070,6 +6406,28 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
     );
   };
   var category_default = category;
+
+  // vault:tales-of-the-valiant/config/blocks/stat/template.tsx
+  var React25 = __toESM(__require("react"));
+  var import_rpg_ui_toolkit23 = __require("rpg-ui-toolkit");
+  var template = (props) => {
+    const { self } = props;
+    const sourcePath = props.sourcePath;
+    const block = React25.useMemo(() => (0, import_rpg_ui_toolkit23.parseTemplateBlock)(self), [self]);
+    return /* @__PURE__ */ React25.createElement(import_rpg_ui_toolkit23.StatblockTemplate, { block, sourcePath });
+  };
+  var template_default = template;
+
+  // vault:tales-of-the-valiant/config/blocks/stat/summon.tsx
+  var React26 = __toESM(__require("react"));
+  var import_rpg_ui_toolkit24 = __require("rpg-ui-toolkit");
+  var summon = (props) => {
+    const { self } = props;
+    const sourcePath = props.sourcePath;
+    const block = React26.useMemo(() => (0, import_rpg_ui_toolkit24.parseSummonBlock)(self), [self]);
+    return /* @__PURE__ */ React26.createElement(import_rpg_ui_toolkit24.StatblockSummon, { block, sourcePath });
+  };
+  var summon_default = summon;
 
   // vault:tales-of-the-valiant/config/entities/stat.tsx
   var ABILITY_KEYS = {
@@ -6122,7 +6480,7 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
     "29": 135e3,
     "30": 155e3
   };
-  var stat = (0, import_rpg_ui_toolkit23.CreateEntity)(async ({ wiki }) => ({
+  var stat = (0, import_rpg_ui_toolkit25.CreateEntity)(async ({ wiki }) => ({
     lookup: {
       // The basic actions any creature can take (Dash, Dodge, Opportunity
       // Attack, …) — the same notes a character's sheet uses.
@@ -6132,7 +6490,9 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
       vehicle: vehicle_default,
       monster: monster_default,
       category: category_default,
-      group: category_default
+      group: category_default,
+      template: template_default,
+      summon: summon_default
     },
     expressions: {
       /**
@@ -6176,7 +6536,7 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
         var _a, _b, _c;
         const data = blocks.monster;
         if (!data) return void 0;
-        const key = String(name != null ? name : "").replace(/^\[\[/, "").replace(/\]\]$/, "").split("|")[0].trim().toLowerCase();
+        const key = String(name != null ? name : "").replace(/^\[\[/, "").replace(/\]\]$/, "").split("|")[0].trim().toLowerCase().replace(/\s+sav(?:e|ing\s+throw)s?$/, "");
         const read = (v) => {
           const n = typeof v === "number" ? v : typeof v === "string" ? parseFloat(v.replace(/^\+/, "")) : NaN;
           return Number.isFinite(n) ? n : void 0;
@@ -6193,8 +6553,8 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
   var stat_default = stat;
 
   // vault:tales-of-the-valiant/config/rule-views.tsx
-  var import_rpg_ui_toolkit24 = __require("rpg-ui-toolkit");
-  var React25 = __toESM(__require("react"));
+  var import_rpg_ui_toolkit26 = __require("rpg-ui-toolkit");
+  var React27 = __toESM(__require("react"));
   function headingText(ctx) {
     const fm = ctx.frontmatter;
     if (typeof fm.name === "string" && fm.name) return fm.name;
@@ -6215,14 +6575,14 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
     let m;
     while ((m = re.exec(text)) !== null) {
       if (m.index > cursor) {
-        parts.push(React25.createElement(React25.Fragment, { key: `t${cursor}` }, text.slice(cursor, m.index)));
+        parts.push(React27.createElement(React27.Fragment, { key: `t${cursor}` }, text.slice(cursor, m.index)));
       }
       const inner = m[1];
       const pipe = inner.indexOf("|");
       const target = (pipe >= 0 ? inner.slice(0, pipe) : inner).trim();
       const label = (pipe >= 0 ? inner.slice(pipe + 1) : inner).split("/").pop().trim();
       parts.push(
-        React25.createElement(
+        React27.createElement(
           "a",
           {
             key: `l${m.index}`,
@@ -6236,9 +6596,9 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
       cursor = m.index + m[0].length;
     }
     if (cursor < text.length) {
-      parts.push(React25.createElement(React25.Fragment, { key: `t${cursor}` }, text.slice(cursor)));
+      parts.push(React27.createElement(React27.Fragment, { key: `t${cursor}` }, text.slice(cursor)));
     }
-    return React25.createElement(React25.Fragment, null, ...parts);
+    return React27.createElement(React27.Fragment, null, ...parts);
   }
   function headingView(level2) {
     const Tag = `h${level2}`;
@@ -6246,11 +6606,11 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
       mode: "join",
       render: (ctx) => {
         const title = headingText(ctx);
-        return React25.createElement(
+        return React27.createElement(
           "section",
           { className: `rpg-view rpg-view--h${level2}` },
-          title ? React25.createElement(Tag, null, title) : null,
-          React25.createElement(import_rpg_ui_toolkit24.Markdown, { source: ctx.content, sourcePath: ctx.file })
+          title ? React27.createElement(Tag, null, title) : null,
+          React27.createElement(import_rpg_ui_toolkit26.Markdown, { source: ctx.content, sourcePath: ctx.file })
         );
       }
     };
@@ -6311,10 +6671,10 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
     view,
     sourcePath
   }) {
-    const [resolved, setResolved] = React25.useState([]);
-    const features2 = React25.useMemo(() => normalizeFeatures(parsed.features), [parsed.features]);
+    const [resolved, setResolved] = React27.useState([]);
+    const features2 = React27.useMemo(() => normalizeFeatures(parsed.features), [parsed.features]);
     const name = typeof parsed.name === "string" ? parsed.name : "";
-    React25.useEffect(() => {
+    React27.useEffect(() => {
       if (features2.length === 0) {
         setResolved([]);
         return;
@@ -6328,14 +6688,14 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
         stats: parsed.stats,
         abilities: parsed.abilities
       };
-      (0, import_rpg_ui_toolkit24.resolveStatFeatures)(features2, sourcePath, selfProps).then((r) => {
+      (0, import_rpg_ui_toolkit26.resolveStatFeatures)(features2, sourcePath, selfProps).then((r) => {
         if (!cancelled) setResolved(r);
       });
       return () => {
         cancelled = true;
       };
     }, [features2, name, sourcePath]);
-    return React25.createElement(import_rpg_ui_toolkit24.StatblockVehicle, {
+    return React27.createElement(import_rpg_ui_toolkit26.StatblockVehicle, {
       name,
       size: typeof parsed.size === "string" ? parsed.size : "",
       type: typeof parsed.type === "string" ? parsed.type : "",
@@ -6353,9 +6713,9 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
     sourcePath,
     name
   }) {
-    const data = React25.useMemo(() => (0, import_rpg_ui_toolkit24.mapMonster)(self), [self]);
-    const [resolved, setResolved] = React25.useState([]);
-    React25.useEffect(() => {
+    const data = React27.useMemo(() => (0, import_rpg_ui_toolkit26.mapMonster)(self), [self]);
+    const [resolved, setResolved] = React27.useState([]);
+    React27.useEffect(() => {
       if (!data.features || data.features.length === 0) {
         setResolved([]);
         return;
@@ -6368,14 +6728,14 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
         abilities: data.abilities,
         stats: data.stats
       };
-      (0, import_rpg_ui_toolkit24.resolveStatFeatures)(data.features, sourcePath, selfProps).then((results) => {
+      (0, import_rpg_ui_toolkit26.resolveStatFeatures)(data.features, sourcePath, selfProps).then((results) => {
         if (!cancelled) setResolved(results);
       });
       return () => {
         cancelled = true;
       };
     }, [data, name, sourcePath]);
-    return React25.createElement(import_rpg_ui_toolkit24.StatblockMonster, {
+    return React27.createElement(import_rpg_ui_toolkit26.StatblockMonster, {
       name: data.name || name,
       type: data.type,
       cr: data.cr,
@@ -6385,9 +6745,12 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
       image: typeof data.image === "string" ? data.image : void 0,
       stats: data.stats,
       abilities: data.abilities,
+      unknownAbilities: data.unknownAbilities,
       features: resolved,
       body: data.text,
-      sourcePath
+      sourcePath,
+      role: data.role,
+      subrole: data.subrole
     });
   }
   function StatGroupCall({
@@ -6396,8 +6759,8 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
     sourcePath,
     name
   }) {
-    const data = React25.useMemo(() => (0, import_rpg_ui_toolkit24.mapGroup)(self), [self]);
-    return React25.createElement(import_rpg_ui_toolkit24.StatblockGroup, {
+    const data = React27.useMemo(() => (0, import_rpg_ui_toolkit26.mapGroup)(self), [self]);
+    return React27.createElement(import_rpg_ui_toolkit26.StatblockGroup, {
       name: data.name || name,
       level: data.level,
       subtitle: data.subtitle,
@@ -6465,10 +6828,10 @@ ${content.slice(firstNl)}` : `***${name}.*** ${content}`;
         } else {
           source = typeof ((_d = ctx.params) == null ? void 0 : _d.content) === "string" ? ctx.params.content : ctx.content;
         }
-        return React25.createElement(
+        return React27.createElement(
           "div",
           { className: "rpg-view rpg-view--p" },
-          React25.createElement(import_rpg_ui_toolkit24.Markdown, { source, sourcePath: ctx.file })
+          React27.createElement(import_rpg_ui_toolkit26.Markdown, { source, sourcePath: ctx.file })
         );
       }
     },
@@ -6494,10 +6857,10 @@ ${content.slice(firstNl)}` : `**${name}.** ${content}`;
         } else {
           source = typeof ((_d = ctx.params) == null ? void 0 : _d.content) === "string" ? ctx.params.content : ctx.content;
         }
-        return React25.createElement(
+        return React27.createElement(
           "span",
           { className: "rpg-view rpg-view--inline" },
-          React25.createElement(import_rpg_ui_toolkit24.Markdown, { source, sourcePath: ctx.file })
+          React27.createElement(import_rpg_ui_toolkit26.Markdown, { source, sourcePath: ctx.file })
         );
       }
     },
@@ -6525,10 +6888,10 @@ ${ctx.content.slice(firstNl)}` : `**${name}.** ${ctx.content}`;
           source = ctx.content;
         }
         const style = level2 > 1 ? { marginInlineStart: `${3.5 + (level2 - 2) * 1.5}em` } : void 0;
-        return React25.createElement(
+        return React27.createElement(
           "li",
           { className: "rpg-view rpg-view--item", style },
-          React25.createElement(import_rpg_ui_toolkit24.Markdown, { source, sourcePath: ctx.file })
+          React27.createElement(import_rpg_ui_toolkit26.Markdown, { source, sourcePath: ctx.file })
         );
       }
     },
@@ -6540,7 +6903,7 @@ ${ctx.content.slice(firstNl)}` : `**${name}.** ${ctx.content}`;
     bare: {
       mode: "join",
       raw: true,
-      render: (ctx) => React25.createElement(import_rpg_ui_toolkit24.Markdown, { source: ctx.content, sourcePath: ctx.file })
+      render: (ctx) => React27.createElement(import_rpg_ui_toolkit26.Markdown, { source: ctx.content, sourcePath: ctx.file })
     },
     /**
      * Float side block — banner-style margin aside glued to the page edge.
@@ -6555,7 +6918,7 @@ ${ctx.content.slice(firstNl)}` : `**${name}.** ${ctx.content}`;
       render: (ctx, args) => {
         const direction = (args == null ? void 0 : args[0]) === "left" ? "left" : "right";
         const preset = typeof (args == null ? void 0 : args[1]) === "string" ? args[1] : "rules";
-        return React25.createElement(import_rpg_ui_toolkit24.RuleSide, {
+        return React27.createElement(import_rpg_ui_toolkit26.RuleSide, {
           variant: "float",
           type: preset,
           direction,
@@ -6580,7 +6943,7 @@ ${ctx.content.slice(firstNl)}` : `**${name}.** ${ctx.content}`;
         const preset = (_c = (_b = typeof ((_a = ctx.params) == null ? void 0 : _a.type) === "string" ? ctx.params.type : void 0) != null ? _b : typeof (args == null ? void 0 : args[0]) === "string" ? args[0] : void 0) != null ? _c : "rules";
         const name = (_e = typeof ((_d = ctx.params) == null ? void 0 : _d.name) === "string" ? ctx.params.name : void 0) != null ? _e : headingText(ctx);
         const content = typeof ((_f = ctx.params) == null ? void 0 : _f.content) === "string" ? ctx.params.content : ctx.content;
-        return React25.createElement(import_rpg_ui_toolkit24.RuleSide, {
+        return React27.createElement(import_rpg_ui_toolkit26.RuleSide, {
           variant: "callout",
           type: preset,
           title: name,
@@ -6620,7 +6983,7 @@ ${ctx.content.slice(firstNl)}` : `**${name}.** ${ctx.content}`;
         const fm = ctx.frontmatter;
         const subtitle = (_f = typeof ((_e = ctx.params) == null ? void 0 : _e.subtitle) === "string" ? ctx.params.subtitle : void 0) != null ? _f : typeof (fm == null ? void 0 : fm.subtitle) === "string" ? fm.subtitle : void 0;
         const content = typeof ((_g = ctx.params) == null ? void 0 : _g.content) === "string" ? ctx.params.content : ctx.content;
-        return React25.createElement(import_rpg_ui_toolkit24.RuleSide, {
+        return React27.createElement(import_rpg_ui_toolkit26.RuleSide, {
           variant: "spread",
           type: preset,
           title: name,
@@ -6643,7 +7006,7 @@ ${ctx.content.slice(firstNl)}` : `**${name}.** ${ctx.content}`;
       render: (ctx, args) => {
         const direction = (args == null ? void 0 : args[0]) === "left" ? "left" : "right";
         const preset = typeof (args == null ? void 0 : args[1]) === "string" ? args[1] : void 0;
-        return React25.createElement(import_rpg_ui_toolkit24.RuleSide, {
+        return React27.createElement(import_rpg_ui_toolkit26.RuleSide, {
           variant: "commentary",
           type: preset,
           direction,
@@ -6669,7 +7032,7 @@ ${ctx.content.slice(firstNl)}` : `**${name}.** ${ctx.content}`;
           if (f === "name") return (_a = headingText(ctx)) != null ? _a : "";
           if (f === "link") {
             const label = (_b = headingText(ctx)) != null ? _b : ctx.name;
-            return React25.createElement(
+            return React27.createElement(
               "a",
               {
                 className: "internal-link",
@@ -6686,10 +7049,10 @@ ${ctx.content.slice(firstNl)}` : `**${name}.** ${ctx.content}`;
           }
           return text;
         });
-        return React25.createElement(
+        return React27.createElement(
           "tr",
           { className: "rpg-view rpg-view--row" },
-          cells.map((cell, i) => React25.createElement("td", { key: i }, cell))
+          cells.map((cell, i) => React27.createElement("td", { key: i }, cell))
         );
       }
     },
@@ -6707,7 +7070,7 @@ ${ctx.content.slice(firstNl)}` : `**${name}.** ${ctx.content}`;
       mode: "join",
       wrapper: "tab-group",
       render: (ctx) => {
-        return React25.createElement(import_rpg_ui_toolkit24.Markdown, { source: ctx.content, sourcePath: ctx.file });
+        return React27.createElement(import_rpg_ui_toolkit26.Markdown, { source: ctx.content, sourcePath: ctx.file });
       }
     },
     /**
@@ -6727,18 +7090,18 @@ ${ctx.content.slice(firstNl)}` : `**${name}.** ${ctx.content}`;
         const { height, position } = parseBannerArgs(args);
         const fm = ctx.frontmatter;
         const rawImage = (_b = (_a = fm.image) != null ? _a : fm.banner) != null ? _b : null;
-        const src = rawImage ? (0, import_rpg_ui_toolkit24.resolveVaultImage)(rawImage, ctx.file) : (0, import_rpg_ui_toolkit24.resolveVaultImage)(ctx.file, ctx.file);
+        const src = rawImage ? (0, import_rpg_ui_toolkit26.resolveVaultImage)(rawImage, ctx.file) : (0, import_rpg_ui_toolkit26.resolveVaultImage)(ctx.file, ctx.file);
         if (!src) {
-          return React25.createElement(
+          return React27.createElement(
             "div",
             { className: "rpg-view rpg-view--banner rpg-view--banner--error" },
             `[banner: could not resolve image for [[${ctx.name}]]]`
           );
         }
-        return React25.createElement(
+        return React27.createElement(
           "figure",
           { className: `rpg-view rpg-view--banner rpg-view--banner--${height}` },
-          React25.createElement("img", {
+          React27.createElement("img", {
             src,
             alt: ctx.name,
             style: { objectPosition: position }
@@ -6775,7 +7138,7 @@ ${ctx.content.slice(firstNl)}` : `**${name}.** ${ctx.content}`;
             }
           }
           const self = { ...ctx.frontmatter, ...fenceFm };
-          return React25.createElement(StatMonsterCall, {
+          return React27.createElement(StatMonsterCall, {
             self,
             sourcePath: ctx.file,
             name: ctx.name
@@ -6798,7 +7161,7 @@ ${ctx.content.slice(firstNl)}` : `**${name}.** ${ctx.content}`;
             }
           }
           const self = { ...ctx.frontmatter, ...fenceFm };
-          return React25.createElement(StatGroupCall, {
+          return React27.createElement(StatGroupCall, {
             self,
             body: groupBody,
             sourcePath: ctx.file,
@@ -6827,7 +7190,7 @@ ${ctx.content.slice(firstNl)}` : `**${name}.** ${ctx.content}`;
         }
         const viewOverride = typeof (args == null ? void 0 : args[0]) === "string" ? args[0] : void 0;
         const view = viewOverride != null ? viewOverride : typeof parsed.view === "string" ? parsed.view : void 0;
-        return React25.createElement(StatblockCall, {
+        return React27.createElement(StatblockCall, {
           parsed,
           body: bodyText,
           view,
@@ -6849,11 +7212,11 @@ ${ctx.content.slice(firstNl)}` : `**${name}.** ${ctx.content}`;
       mode: "join",
       raw: true,
       render: (ctx) => {
-        const blocks = (0, import_rpg_ui_toolkit24.extractSpellBlocks)(ctx.content);
+        const blocks = (0, import_rpg_ui_toolkit26.extractSpellBlocks)(ctx.content);
         if (blocks.length === 0) return null;
         const data = blocks[0];
         const title = typeof data.name === "string" && data.name ? data.name : ctx.name;
-        return React25.createElement(import_rpg_ui_toolkit24.SpellCard, {
+        return React27.createElement(import_rpg_ui_toolkit26.SpellCard, {
           body: data,
           sourcePath: ctx.file,
           title
@@ -6868,13 +7231,13 @@ ${ctx.content.slice(firstNl)}` : `**${name}.** ${ctx.content}`;
     magic: {
       mode: "join",
       render: (ctx) => {
-        const blocks = (0, import_rpg_ui_toolkit24.extractItemMagicBlocks)(ctx.content);
+        const blocks = (0, import_rpg_ui_toolkit26.extractItemMagicBlocks)(ctx.content);
         if (blocks.length === 0) return null;
         const data = blocks[0];
         if (!data.name) data.name = ctx.name;
-        return React25.createElement(import_rpg_ui_toolkit24.ItemMagicCard, {
+        return React27.createElement(import_rpg_ui_toolkit26.ItemMagicCard, {
           data,
-          renderMarkdown: (src) => React25.createElement(import_rpg_ui_toolkit24.Markdown, { source: src, sourcePath: ctx.file })
+          renderMarkdown: (src) => React27.createElement(import_rpg_ui_toolkit26.Markdown, { source: src, sourcePath: ctx.file })
         });
       }
     },
@@ -6895,7 +7258,7 @@ ${ctx.content.slice(firstNl)}` : `**${name}.** ${ctx.content}`;
         const block = extractDangerBlock(ctx.content);
         if (!block) return null;
         const str = (v) => typeof v === "string" ? v : void 0;
-        return React25.createElement(DangerCard, {
+        return React27.createElement(DangerCard, {
           name: (_a = str(block.name)) != null ? _a : ctx.name,
           type: str(block.type),
           trigger: str(block.trigger),
@@ -6910,7 +7273,7 @@ ${ctx.content.slice(firstNl)}` : `**${name}.** ${ctx.content}`;
   };
 
   // vault:tales-of-the-valiant/config/index.ts
-  var system = (0, import_rpg_ui_toolkit25.CreateSystem)(async ({ wiki }) => ({
+  var system = (0, import_rpg_ui_toolkit27.CreateSystem)(async ({ wiki }) => ({
     name: "Tales of the Valiant",
     attributes: attributes_default,
     skills: await wiki.folder("glossary/skills"),
@@ -6919,24 +7282,24 @@ ${ctx.content.slice(firstNl)}` : `**${name}.** ${ctx.content}`;
     entities: {
       character: character_default,
       item: item_default,
-      class: (0, import_rpg_ui_toolkit25.CreateEntity)(({ wiki: wiki2 }) => ({
+      class: (0, import_rpg_ui_toolkit27.CreateEntity)(({ wiki: wiki2 }) => ({
         frontmatter: [{ name: "hit_die", type: "string", default: "d8" }],
         blocks: {
           features: () => null
         }
       })),
-      subclass: (0, import_rpg_ui_toolkit25.CreateEntity)(({ wiki: wiki2 }) => ({
+      subclass: (0, import_rpg_ui_toolkit27.CreateEntity)(({ wiki: wiki2 }) => ({
         frontmatter: [{ name: "parent_class", type: "string", default: "" }]
       })),
-      lineage: (0, import_rpg_ui_toolkit25.CreateEntity)(({ wiki: wiki2 }) => ({
+      lineage: (0, import_rpg_ui_toolkit27.CreateEntity)(({ wiki: wiki2 }) => ({
         frontmatter: [
           { name: "size", type: "string", default: "medium" },
           { name: "speed", type: "number", default: 30 }
         ]
       })),
-      heritage: (0, import_rpg_ui_toolkit25.CreateEntity)(({ wiki: wiki2 }) => ({ frontmatter: [] })),
-      background: (0, import_rpg_ui_toolkit25.CreateEntity)(({ wiki: wiki2 }) => ({ frontmatter: [] })),
-      monster: (0, import_rpg_ui_toolkit25.CreateEntity)(async ({ wiki: wiki2 }) => {
+      heritage: (0, import_rpg_ui_toolkit27.CreateEntity)(({ wiki: wiki2 }) => ({ frontmatter: [] })),
+      background: (0, import_rpg_ui_toolkit27.CreateEntity)(({ wiki: wiki2 }) => ({ frontmatter: [] })),
+      monster: (0, import_rpg_ui_toolkit27.CreateEntity)(async ({ wiki: wiki2 }) => {
         var _a, _b;
         const external = await wiki2.file("worldbuilding/bestiary/extra").catch(() => null);
         return {
@@ -6951,7 +7314,7 @@ ${ctx.content.slice(firstNl)}` : `**${name}.** ${ctx.content}`;
           ]
         };
       }),
-      spell: (0, import_rpg_ui_toolkit25.CreateEntity)(({ wiki: wiki2 }) => ({
+      spell: (0, import_rpg_ui_toolkit27.CreateEntity)(({ wiki: wiki2 }) => ({
         frontmatter: [
           { name: "level", type: "number", default: 0 },
           { name: "school", type: "string", default: "" }
@@ -6961,7 +7324,7 @@ ${ctx.content.slice(firstNl)}` : `**${name}.** ${ctx.content}`;
           effects: () => null
         }
       })),
-      feature: (0, import_rpg_ui_toolkit25.CreateEntity)(({ wiki: wiki2 }) => ({
+      feature: (0, import_rpg_ui_toolkit27.CreateEntity)(({ wiki: wiki2 }) => ({
         blocks: {
           details: details_default,
           choice: choice_default,

@@ -169,7 +169,7 @@ function ResultView({
     return (
       <>
         {before && <span className="lonelog-formula-result">{before}</span>}
-        <ChoiceSelect choice={choice} onPick={onPick} />
+        <ChoiceSelect choice={choice} label={before} onPick={onPick} />
       </>
     );
   }
@@ -352,10 +352,12 @@ export function WordPicker({ picker, onPick }: { picker: PickerToken; onPick?: (
  */
 export function ChoiceOnlyView({
   text,
+  label,
   onChoice,
   onResultChange,
 }: {
   text: string;
+  label?: string;
   onChoice?: (selected: string) => void;
   onResultChange?: (value: string) => void;
 }): React.ReactElement | null {
@@ -369,7 +371,7 @@ export function ChoiceOnlyView({
   return (
     <>
       {before && <span className="lonelog-formula-result">{before}</span>}
-      <ChoiceSelect choice={choice} onPick={onPick} />
+      <ChoiceSelect choice={choice} label={before || label} onPick={onPick} />
     </>
   );
 }
@@ -405,9 +407,19 @@ export function GroupedOptions({ options }: { options: string[] }) {
   );
 }
 
-export function ChoiceSelect({ choice, onPick }: { choice: ChoiceToken; onPick?: (selected: string) => void }) {
-  const [local, setLocal] = React.useState(choice.selected);
-  const value = onPick ? choice.selected : local;
+export function ChoiceSelect({
+  choice,
+  label,
+  onPick,
+}: {
+  choice: ChoiceToken;
+  label?: string;
+  onPick?: (selected: string) => void;
+}) {
+  const cleanSelected = choice.selected.startsWith("{{") ? "" : choice.selected;
+  const [local, setLocal] = React.useState(cleanSelected);
+  const value = onPick ? cleanSelected : local;
+  const ariaLabel = label?.replace(/[:\s]+$/, "").trim() || "Follow-up strategy";
   return (
     <span className={`lonelog-choice${value ? "" : " is-empty"}`}>
       <span className="lonelog-choice-label" aria-hidden="true">
@@ -418,7 +430,7 @@ export function ChoiceSelect({ choice, onPick }: { choice: ChoiceToken; onPick?:
       </svg>
       <select
         className="lonelog-choice-native"
-        aria-label="Follow-up strategy"
+        aria-label={ariaLabel}
         value={value}
         onClick={stopEvent}
         onKeyDown={stopEvent}

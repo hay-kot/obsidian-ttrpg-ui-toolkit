@@ -361,7 +361,8 @@ function appendMath(el: HTMLElement, tex: string, display: boolean): void {
  *  left untouched (the post-processor owns those). */
 function appendTextWithLinks(el: HTMLElement, text: string): void {
   const doc = el.ownerDocument;
-  const unescape = (s: string) => s.replace(/\\\$/g, "$");
+  const unescape = (s: string) =>
+    s.replace(/\\\$/g, "$").replace(/(?<!\d,)(\d{1,3}) (gp|sp|cp|pp|ep|lb\.|ft\.)(?![\p{L}])/gu, "$1\u00a0$2");
   const re = /\[\[([^\]\n]+)\]\]/g;
   let cursor = 0;
   let m: RegExpExecArray | null;
@@ -369,7 +370,7 @@ function appendTextWithLinks(el: HTMLElement, text: string): void {
     if (m.index > 0 && text[m.index - 1] === "@") continue;
     const inner = m[1];
     const pipe = inner.indexOf("|");
-    const target = (pipe >= 0 ? inner.slice(0, pipe) : inner).trim();
+    const target = (pipe >= 0 ? inner.slice(0, pipe).replace(/\\$/, "") : inner).trim();
     const label = (pipe >= 0 ? inner.slice(pipe + 1) : inner).split("/").pop()!.trim();
     if (m.index > cursor) {
       let before = unescape(text.slice(cursor, m.index));
@@ -512,8 +513,30 @@ function renderCellValue(el: HTMLElement, raw: string): void {
  * emitted empty so the cell visually reserves the space and reveals the
  * roll inline once clicked.
  */
-function renderCellContents(doc: Document, cell: FooterCell, root: HTMLElement, values: string[] | undefined): void {
+function rollPromptLabel(def: TableDef): string {
+  const raw = (def.keyColumn ?? def.columns[0] ?? "").replace(/\*/g, "").trim();
+  const m = raw.match(/^(\d*d\d+(?:[+-]\d+)?)\b/i);
+  return m ? `Roll ${m[1].toLowerCase()}` : "Roll";
+}
+
+function renderCellContents(
+  doc: Document,
+  cell: FooterCell,
+  root: HTMLElement,
+  values: string[] | undefined,
+  promptLabel?: string
+): void {
   root.innerHTML = "";
+  if (values === undefined && promptLabel) {
+    const hasCustomText = cell.segments.some((s) => s.kind === "text" && s.text.trim().length > 0);
+    if (!hasCustomText) {
+      const prompt = doc.createElement("span");
+      prompt.classList.add("dice-roller-result", "rpg-table-roll-prompt");
+      prompt.textContent = promptLabel;
+      root.appendChild(prompt);
+      return;
+    }
+  }
   let rollIdx = 0;
   for (const seg of cell.segments) {
     if (seg.kind === "text") {
@@ -522,8 +545,13 @@ function renderCellContents(doc: Document, cell: FooterCell, root: HTMLElement, 
     }
     const result = doc.createElement("span");
     result.classList.add("dice-roller-result");
-    // A rolled row keeps its links, emphasis and math, as the cell it came from does.
-    appendRichText(result, values?.[rollIdx] ?? "");
+    if (values === undefined && promptLabel) {
+      result.classList.add("rpg-table-roll-prompt");
+      result.textContent = rollIdx === 0 ? promptLabel : "Roll";
+    } else {
+      // A rolled row keeps its links, emphasis and math, as the cell it came from does.
+      appendRichText(result, values?.[rollIdx] ?? "");
+    }
     root.appendChild(result);
     rollIdx++;
   }
@@ -929,7 +957,6 @@ export function renderTableBlock(
         btn.style.backgroundColor = "transparent";
         btn.style.border = "none";
         btn.style.boxShadow = "none";
-        btn.style.outline = "none";
         return btn;
       };
       const updateControls = (): void => {
@@ -1141,10 +1168,16 @@ export function renderTableBlock(
         }
         const rowKey = `${key}:row`;
         const single = cell.segments.filter((s) => s.kind === "roll").length === 1;
+        const promptLabel = rollPromptLabel(def);
+        if (interactive) {
+          span.setAttribute("aria-label", promptLabel);
+        }
         const paint = () => {
           const values = getRollResult(key);
-          const row = Number(getRollResult(rowKey)?.[0] ?? "");
-          const hit = Number.isInteger(row) && row >= 0 && row < allRows.length && getRollResult(rowKey)?.[0] !== "";
+          span.classList.toggle("rpg-table-roll-cell--prompt", interactive && values === undefined);
+          const rawRow = getRollResult(rowKey)?.[0];
+          const row = rawRow !== undefined && rawRow !== "" ? Number(rawRow) : NaN;
+          const hit = Number.isInteger(row) && row >= 0 && row < allRows.length;
           const marked = (getRollResult(rowKey)?.[1] ?? "")
             .split(",")
             .filter((v) => v !== "")
@@ -1153,7 +1186,7 @@ export function renderTableBlock(
           if (single && longRows && hit && values?.[0]) {
             renderCompactRoll(doc, span, allRows[row].cells[keyIdx]?.value ?? "", values[0]);
           } else {
-            renderCellContents(doc, cell, span, values);
+            renderCellContents(doc, cell, span, values, interactive ? promptLabel : undefined);
           }
           const cellMarks = (getRollResult(rowKey)?.[2] ?? "").split(",").filter((v) => /^\d+:\d+$/.test(v));
           if (single) markRolledRow(hit ? row : (marked[0] ?? null), false, hit ? [row] : marked, hit ? [] : cellMarks);
@@ -1167,15 +1200,21 @@ export function renderTableBlock(
           ]);
           setRollResult(key, r.values);
         };
-        if (interactive && getRollResult(key) === undefined) {
-          doRoll();
-        }
         paint();
         if (interactive) {
           const roll = () => {
             doRoll();
             if (single) markRolledRow(rolledRow, true, rolledRows, rolledCells);
           };
+          if (keyIdx >= 0) {
+            const keyTh = table.querySelectorAll("thead tr:first-child th")[keyIdx] as HTMLElement | undefined;
+            if (keyTh && !keyTh.hasAttribute("data-rpg-roll-bound")) {
+              keyTh.setAttribute("data-rpg-roll-bound", "true");
+              keyTh.classList.add("rpg-table-roll-th");
+              keyTh.title = promptLabel;
+              keyTh.addEventListener("click", roll);
+            }
+          }
           // A link in the result is followed, not a reason to roll again.
           span.addEventListener("click", (ev) => {
             if ((ev.target as HTMLElement | null)?.closest?.("a")) return;

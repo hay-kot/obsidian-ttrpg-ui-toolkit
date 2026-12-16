@@ -141,6 +141,16 @@ export function detectMetaFromSource(source: string): string | null {
   // `rpg encounter-catalog` — the board's body names itself.
   if (/^\s*view\s*:\s*encounter-catalog\s*$/m.test(source)) return "encounter-catalog";
 
+  // `rpg table.<name>` with `@call` directives — check early so named params
+  // inside `@call` (`key: value`) are never mistaken for top-level YAML keys.
+  if (
+    filled.some((l) => /^@call\s/.test(l.trim())) &&
+    filled.some((l) => /^\s*\|.*\|/.test(l.trim())) &&
+    filled.some((l) => /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(l.trim()))
+  ) {
+    return "table";
+  }
+
   // Parse only the top-level keys by scanning for "key:" at the start of lines
   // (no YAML library needed — avoids circular dependency and is fast)
   const topLevelKeys = new Set<string>();

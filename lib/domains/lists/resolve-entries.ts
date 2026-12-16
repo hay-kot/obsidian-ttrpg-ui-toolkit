@@ -47,6 +47,9 @@ export interface ListSource {
   read(path: string): Promise<string | null>;
   /** A file's top-level YAML frontmatter (fallback field source). */
   frontmatter(path: string): Record<string, unknown> | undefined;
+  /** Optional cached fence scanner — avoids re-reading and re-parsing YAML
+   *  across multiple list/table blocks targeting the same folder. */
+  fences?(path: string): Promise<FenceInfo[] | null>;
 }
 
 /** Parse a fence body's YAML head: the lines before the first standalone
@@ -67,7 +70,7 @@ function parseFenceHead(rawBody: string): Record<string, unknown> {
   }
 }
 
-interface FenceInfo {
+export interface FenceInfo {
   entity: string;
   block?: string;
   head: Record<string, unknown>;
@@ -112,6 +115,21 @@ export function findFenceBody(content: string, kind: string): Record<string, unk
   return null;
 }
 
+function selectFenceFieldsFromList(fences: FenceInfo[], call: ParsedCall): Record<string, unknown> | null {
+  if (call.fn === "file") return null;
+  if (call.fn === "block") {
+    const spec = call.args[0];
+    if (spec === undefined || spec === null || spec === "") return null; // .block() → file fm
+    if (typeof spec === "number") return fences[spec]?.head ?? null;
+    const want = String(spec);
+    for (const f of fences) if (fenceMatches(f, want)) return f.head;
+    return null;
+  }
+  // Legacy: a terminal fn (e.g. `.spell()`) names a block kind.
+  for (const f of fences) if (fenceMatches(f, call.fn)) return f.head;
+  return null;
+}
+
 /**
  * Decide which fields a record draws from, per the entry call's terminal:
  *   - `.block()` / `.file()`    → null (caller falls back to file frontmatter)
@@ -124,14 +142,30 @@ function selectFenceFields(content: string, call: ParsedCall): Record<string, un
   if (call.fn === "file") return null;
   if (call.fn === "block") {
     const spec = call.args[0];
-    if (spec === undefined || spec === null || spec === "") return null; // .block() → file fm
-    if (typeof spec === "number") return findAllFences(content)[spec]?.head ?? null;
-    const want = String(spec);
-    for (const f of findAllFences(content)) if (fenceMatches(f, want)) return f.head;
-    return null;
+    if (spec === undefined || spec === null || spec === "") return null;
   }
-  // Legacy: a terminal fn (e.g. `.spell()`) names a block kind.
-  return findFenceBody(content, call.fn);
+  return selectFenceFieldsFromList(findAllFences(content), call);
+}
+
+async function harvestFileFields(
+  file: ListFile,
+  call: ParsedCall,
+  source: ListSource
+): Promise<Record<string, unknown>> {
+  const fileFm = source.frontmatter(file.path);
+  if (
+    call.fn === "file" ||
+    (call.fn === "block" && (call.args[0] === undefined || call.args[0] === null || call.args[0] === ""))
+  ) {
+    return fileFm ?? {};
+  }
+  if (source.fences) {
+    const fences = await source.fences(file.path);
+    const picked = fences ? selectFenceFieldsFromList(fences, call) : null;
+    return picked ?? fileFm ?? {};
+  }
+  const content = await source.read(file.path);
+  return (content ? selectFenceFields(content, call) : null) ?? fileFm ?? {};
 }
 
 /** Evaluate any `.filter(expr)` chain segments against a record's fields. */
@@ -145,14 +179,121 @@ function passesFilters(chain: ChainSegment[], data: Record<string, unknown>): bo
   return true;
 }
 
-/** Build a record from a file's harvested fields, injecting name/basename/path. */
-function buildRecord(fields: Record<string, unknown>, file: ListFile, homebrew: boolean): ResolvedRecord {
-  const name = typeof fields.name === "string" && fields.name ? fields.name : file.basename;
-  return {
-    fields: { ...fields, name, basename: file.basename, path: file.path, homebrew },
-    name,
-    file: file.path,
-  };
+function formatAppliesToKind(appliesTo: unknown): string | undefined {
+  if (!appliesTo || typeof appliesTo !== "object") return undefined;
+  const kinds = (appliesTo as { kinds?: unknown }).kinds;
+  if (!Array.isArray(kinds) || kinds.length === 0) return undefined;
+  return kinds
+    .map((k) => String(k))
+    .map((k) => (k === "wondrous" ? "Wondrous Item" : k.charAt(0).toUpperCase() + k.slice(1)))
+    .join(" / ");
+}
+
+function formatTierLabel(tier: unknown): string {
+  if (tier == null || String(tier).trim() === "") return "—";
+  const s = String(tier).trim();
+  return /^tier\b/i.test(s) ? s : `Tier ${s}`;
+}
+
+function extractVariantEntries(fields: Record<string, unknown>): Array<Record<string, unknown>> | null {
+  if (Array.isArray(fields.rarities) && fields.rarities.length > 0) {
+    return fields.rarities.filter((r): r is Record<string, unknown> => !!r && typeof r === "object");
+  }
+  const rarityStr = typeof fields.rarity === "string" ? fields.rarity.trim() : "";
+  if (!/varies/i.test(rarityStr) || !fields.variants) return null;
+  if (Array.isArray(fields.variants)) {
+    return fields.variants.filter((r): r is Record<string, unknown> => !!r && typeof r === "object");
+  }
+  if (typeof fields.variants === "object") {
+    const obj = fields.variants as Record<string, unknown>;
+    if (Array.isArray(obj.rows)) {
+      return obj.rows.filter((r): r is Record<string, unknown> => !!r && typeof r === "object");
+    }
+    return Object.entries(obj)
+      .filter(([, v]) => !!v && typeof v === "object")
+      .map(([k, v]) => ({ variant: k, ...(v as Record<string, unknown>) }));
+  }
+  return null;
+}
+
+function variantSuffix(v: Record<string, unknown>): string | undefined {
+  if (typeof v.variant === "string" && v.variant.trim()) return v.variant.trim();
+  if (typeof v.type_of_giant === "string" && v.type_of_giant.trim()) return v.type_of_giant.trim();
+  if (typeof v.potion_of === "string" && v.potion_of.trim()) {
+    const p = v.potion_of.trim();
+    return /^healing$/i.test(p) ? undefined : p.replace(/\s+healing$/i, "");
+  }
+  if (v.spell_circle != null && String(v.spell_circle).trim()) {
+    const sc = String(v.spell_circle).trim();
+    return /cantrip/i.test(sc) ? "cantrip" : `${sc}-circle spell`;
+  }
+  if (typeof v.bonus === "string" && v.bonus.trim()) return v.bonus.trim();
+  return undefined;
+}
+
+/** Build one or more candidate records from a file's harvested fields, expanding
+ *  per-rarity entries (`rarities:` or `variants:` on `Rarity Varies` items) so
+ *  each rarity variant can match `.filter(rarity == ...)` independently. */
+function buildRecords(fields: Record<string, unknown>, file: ListFile, homebrew: boolean): ResolvedRecord[] {
+  const baseName = typeof fields.name === "string" && fields.name ? fields.name : file.basename;
+  const baseLink = file.basename === baseName ? `[[${file.basename}]]` : `[[${file.basename}|${baseName}]]`;
+  const resolvedType =
+    (typeof fields.type === "string" && fields.type.trim()) || formatAppliesToKind(fields.applies_to);
+  const variantRows = extractVariantEntries(fields);
+
+  if (variantRows && variantRows.length > 0) {
+    return variantRows.map((v) => {
+      const suffix = variantSuffix(v);
+      const label = suffix ? `${baseName} (${suffix})` : baseName;
+      const link = suffix ? `${baseLink} (${suffix})` : baseLink;
+      const tier = v.tier ?? fields.tier;
+      const cost = v.cost ?? v.price ?? fields.cost ?? fields.price ?? "—";
+      const rarity = v.rarity ?? fields.rarity;
+      const themes = v.themes ?? fields.themes;
+      return {
+        fields: {
+          ...fields,
+          ...v,
+          ...(resolvedType ? { type: resolvedType } : {}),
+          rarity,
+          tier,
+          tier_label: formatTierLabel(tier),
+          themes,
+          cost,
+          variant: suffix ?? "",
+          name: baseName,
+          label,
+          link,
+          basename: file.basename,
+          path: file.path,
+          homebrew,
+        },
+        name: label,
+        file: file.path,
+      };
+    });
+  }
+
+  const tier = fields.tier;
+  const cost = fields.cost ?? fields.price ?? "—";
+  return [
+    {
+      fields: {
+        ...fields,
+        ...(resolvedType ? { type: resolvedType } : {}),
+        cost,
+        tier_label: formatTierLabel(tier),
+        name: baseName,
+        label: baseName,
+        link: baseLink,
+        basename: file.basename,
+        path: file.path,
+        homebrew,
+      },
+      name: baseName,
+      file: file.path,
+    },
+  ];
 }
 
 /** Parse a CR-like token for ordering (`"1/8"` → 0.125); NaN when non-numeric. */
@@ -329,34 +470,30 @@ export async function resolveRecords(
     return out;
   }
 
-  // Folder target — one record per `.md` file.
+  // Folder target — one or more records per `.md` file, resolved in parallel.
   if (call.target.endsWith("/")) {
-    const out: ResolvedRecord[] = [];
     const catCache = new Map<string, Record<string, unknown> | null>();
-    for (const file of source.listFolderFiles(call.target)) {
-      const content = await source.read(file.path);
-      const fileFm = source.frontmatter(file.path);
-      const homebrew = isHomebrewSource(fileFm?.source, officialSources);
-      const raw = (content ? selectFenceFields(content, call) : null) ?? fileFm ?? {};
-      const fields = await applyCategoryInheritance(raw, source, file.path, catCache);
-      const record = buildRecord(fields, file, homebrew);
-      if (!passesFilters(call.chain, record.fields)) continue;
-      out.push(record);
-    }
-    return out;
+    const files = source.listFolderFiles(call.target);
+    const perFile = await Promise.all(
+      files.map(async (file) => {
+        const fileFm = source.frontmatter(file.path);
+        const homebrew = isHomebrewSource(fileFm?.source, officialSources);
+        const raw = await harvestFileFields(file, call, source);
+        const fields = await applyCategoryInheritance(raw, source, file.path, catCache);
+        return buildRecords(fields, file, homebrew).filter((r) => passesFilters(call.chain, r.fields));
+      })
+    );
+    return perFile.flat();
   }
 
-  // Single-file target — one record.
+  // Single-file target — one or more records.
   const file = source.resolveFile(call.target, sourcePath);
   if (!file) return [];
-  const content = await source.read(file.path);
   const fileFm = source.frontmatter(file.path);
   const homebrew = isHomebrewSource(fileFm?.source, officialSources);
-  const raw = (content ? selectFenceFields(content, call) : null) ?? fileFm ?? {};
+  const raw = await harvestFileFields(file, call, source);
   const fields = await applyCategoryInheritance(raw, source, file.path);
-  const record = buildRecord(fields, file, homebrew);
-  if (!passesFilters(call.chain, record.fields)) return [];
-  return [record];
+  return buildRecords(fields, file, homebrew).filter((r) => passesFilters(call.chain, r.fields));
 }
 
 /**
