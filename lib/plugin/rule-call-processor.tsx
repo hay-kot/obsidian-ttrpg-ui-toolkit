@@ -1235,6 +1235,59 @@ function applyChain(chain: ChainSegment[], fileData: Record<string, unknown>): C
   return { pass, blockSpec, headingLevel };
 }
 
+interface CachedFolderEntry {
+  mtime: number | undefined;
+  promise: Promise<{
+    raw: string;
+    fences: ReturnType<typeof extractAllRpgFences>;
+    dotless: ReturnType<typeof findAllFences>;
+  }>;
+}
+
+const FOLDER_CALL_FILE_CACHE = new WeakMap<App, Map<string, CachedFolderEntry>>();
+
+function readFolderFileCached(
+  app: App,
+  file: TFile
+): Promise<{
+  file: TFile;
+  raw: string;
+  fences: ReturnType<typeof extractAllRpgFences>;
+  dotless: ReturnType<typeof findAllFences>;
+}> {
+  let map = FOLDER_CALL_FILE_CACHE.get(app);
+  if (!map) {
+    map = new Map<string, CachedFolderEntry>();
+    FOLDER_CALL_FILE_CACHE.set(app, map);
+    const vaultAny = app.vault as unknown as { on?: (evt: string, cb: (...args: unknown[]) => void) => unknown };
+    if (typeof vaultAny.on === "function") {
+      const drop = (f: unknown, oldPath?: unknown) => {
+        if (typeof oldPath === "string") map!.delete(oldPath);
+        if (f && typeof (f as { path?: unknown }).path === "string") map!.delete((f as { path: string }).path);
+      };
+      vaultAny.on("modify", drop);
+      vaultAny.on("delete", drop);
+      vaultAny.on("rename", drop);
+    }
+  }
+  const mtime = file.stat?.mtime;
+  // Only reuse cached entries when `stat.mtime` is present (real Obsidian vault files);
+  // unit-test mocks without `stat.mtime` read fresh each time so mutated mock strings take effect.
+  const hit = mtime !== undefined ? map.get(file.path) : undefined;
+  if (hit && hit.mtime === mtime) {
+    return hit.promise.then((res) => ({ file, ...res }));
+  }
+  const readRaw =
+    typeof app.vault.cachedRead === "function" ? app.vault.cachedRead(file) : app.vault.adapter.read(file.path);
+  const promise = readRaw.then((raw) => {
+    const fences = extractAllRpgFences(raw);
+    const dotless = fences.length === 0 ? findAllFences(raw) : [];
+    return { raw, fences, dotless };
+  });
+  if (mtime !== undefined) map.set(file.path, { mtime, promise });
+  return promise.then((res) => ({ file, ...res }));
+}
+
 /**
  * Extract the YAML data from a file for chain filtering. Tries the
  * specified block type first, falls back to file frontmatter + first
@@ -1244,7 +1297,11 @@ function extractFileData(
   cleaned: string,
   fileFm: Record<string, unknown>,
   blockSpec?: string,
-  basename?: string
+  basename?: string,
+  preparsed?: {
+    fences: ReturnType<typeof extractAllRpgFences>;
+    dotless: ReturnType<typeof findAllFences>;
+  }
 ): Record<string, unknown> {
   // Inject the file basename as `name`/`basename` defaults so filters can
   // match on the filename (e.g. `filter(A prefix name)` for compendium
@@ -1254,7 +1311,7 @@ function extractFileData(
   const inject = (data: Record<string, unknown>): Record<string, unknown> =>
     basename ? { name: basename, basename, ...data } : data;
 
-  const fences = extractAllRpgFences(cleaned);
+  const fences = preparsed ? preparsed.fences : extractAllRpgFences(cleaned);
 
   if (blockSpec) {
     // Numeric index
@@ -1280,7 +1337,7 @@ function extractFileData(
   // Dotless `rpg <entity>` fences (e.g. `rpg spell`) aren't caught by the
   // dotted scanner above — fall back to the dotless-tolerant scan so filters
   // can read their head fields (school, circle, …).
-  const dotless = findAllFences(cleaned);
+  const dotless = preparsed ? preparsed.dotless : findAllFences(cleaned);
   if (dotless.length > 0 && dotless[0].head) {
     return inject({ ...fileFm, ...dotless[0].head });
   }
@@ -1481,8 +1538,9 @@ function resolveFolderCall(
   }
 
   const mappedSystemPath = deps.registry.findSystemFolderForFile(ctx.sourcePath);
+  const hasOmit = call.chain.some((seg) => seg.fn === "omit");
   void Promise.all([
-    Promise.all(files.map((f) => deps.app.vault.adapter.read(f.path).then((raw) => ({ file: f, raw })))),
+    Promise.all(files.map((f) => readFolderFileCached(deps.app, f))),
     mappedSystemPath ? deps.registry.loadSystemAsync(mappedSystemPath) : Promise.resolve(null),
   ])
     .then(([entries]) => {
@@ -1517,7 +1575,7 @@ function resolveFolderCall(
         const callerFm =
           (deps.app.metadataCache.getCache(ctx.sourcePath)?.frontmatter as Record<string, unknown> | undefined) ?? {};
         const callerSource = normalizeSource(callerFm.source ? String(callerFm.source) : "");
-        for (const { file: f, raw } of entries) {
+        for (const { file: f, raw, fences, dotless } of entries) {
           const cleaned = stripLocalFences(raw, call);
           if (call.chain.length > 0) {
             const chainFm =
@@ -1527,7 +1585,8 @@ function resolveFolderCall(
               cleaned,
               chainFm,
               blockSpec ? String(blockSpec.args[0] ?? "") : undefined,
-              f.basename
+              f.basename,
+              hasOmit ? undefined : { fences, dotless }
             );
             const { pass } = applyChain(call.chain, fileData);
             if (!pass) continue;
@@ -1579,7 +1638,7 @@ function resolveFolderCall(
         span.removeAttribute("aria-label");
         span.textContent = "";
         const bareNodes: React.ReactNode[] = [];
-        for (const { file: f, raw } of entries) {
+        for (const { file: f, raw, fences, dotless } of entries) {
           const cleaned = stripLocalFences(raw, call);
           if (call.chain.length > 0) {
             const chainFm =
@@ -1589,7 +1648,8 @@ function resolveFolderCall(
               cleaned,
               chainFm,
               blockSpec ? String(blockSpec.args[0] ?? "") : undefined,
-              f.basename
+              f.basename,
+              hasOmit ? undefined : { fences, dotless }
             );
             if (!applyChain(call.chain, fileData).pass) continue;
           }
@@ -1686,7 +1746,7 @@ function resolveFolderCall(
       const folderCallerSource = normalizeSource(folderCallerFm.source ? String(folderCallerFm.source) : "");
       // What each note is told apart by in the pager: its name and its fields.
       const itemData = new Map<string, { name: string; data: Record<string, unknown> }>();
-      for (const { file: f, raw } of entries) {
+      for (const { file: f, raw, fences, dotless } of entries) {
         const cleaned = stripLocalFences(raw, call);
 
         // Apply chain operations (filter, block)
@@ -1699,7 +1759,8 @@ function resolveFolderCall(
             cleaned,
             chainFm,
             blockSpec ? String(blockSpec.args[0] ?? "") : undefined,
-            f.basename
+            f.basename,
+            hasOmit ? undefined : { fences, dotless }
           );
           const { pass, headingLevel } = applyChain(call.chain, fileData);
           if (!pass) continue;

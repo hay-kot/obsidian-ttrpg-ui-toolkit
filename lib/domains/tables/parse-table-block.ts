@@ -16,8 +16,18 @@
  * unchanged to `<thead>`.
  */
 
+import { matchAllCalls } from "../references/parse-call";
 import { parseReviewLine, type BlockReview } from "../review/block-review";
-import type { FooterCell, FooterRow, FooterRowItem, FooterSegment, TableCell, TableDef, TableRow } from "./types";
+import type {
+  FooterCell,
+  FooterRow,
+  FooterRowItem,
+  FooterSegment,
+  TableCallSpec,
+  TableCell,
+  TableDef,
+  TableRow,
+} from "./types";
 import { parsePaginateDirective, type PaginationConfig, type PaginationControls } from "./pagination";
 import { parseMergeMarker } from "./row-merge";
 
@@ -482,6 +492,23 @@ function applyRowMarkers(row: TableRow): void {
   }
 }
 
+function parseCallDirective(line: string): TableCallSpec | null {
+  const t = line.trim();
+  if (!t.startsWith("@call ") && !t.startsWith("@call\t")) return null;
+  let rest = t.slice("@call".length).trim();
+  // Tolerate backticks added by `wrapBareCalls` when a table sits inside `rpg rule.tab`.
+  if (rest.startsWith("`")) {
+    const endTick = rest.indexOf("`", 1);
+    if (endTick > 1) rest = rest.slice(1, endTick) + rest.slice(endTick + 1);
+  }
+  const matches = matchAllCalls(rest);
+  if (matches.length === 0 || matches[0].start !== 0) return null;
+  const callExpr = matches[0].source;
+  const tail = rest.slice(matches[0].end).trim();
+  const cells = tail ? splitCells(tail).map((c) => c.value) : ["${link}"];
+  return { call: callExpr, cells };
+}
+
 /**
  * Parse the body of a `rpg table.<name>` fence.
  *
@@ -504,10 +531,17 @@ export function parseTableBlock(name: string, body: string): TableDef {
   let reroll = false;
   let unique = false;
   const reviews: BlockReview[] = [];
+  const calls: TableCallSpec[] = [];
 
   for (const raw of lines) {
     const line = raw.trimEnd();
     if (!line) continue;
+
+    const callSpec = parseCallDirective(line);
+    if (callSpec) {
+      calls.push(callSpec);
+      continue;
+    }
 
     if (line.trim() === "@wide") {
       wide = true;
@@ -683,6 +717,7 @@ export function parseTableBlock(name: string, body: string): TableDef {
     reroll: reroll || undefined,
     unique: unique || undefined,
     reviews: reviews.length ? reviews : undefined,
+    calls: calls.length ? calls : undefined,
   };
 }
 

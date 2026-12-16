@@ -6,7 +6,7 @@ import tsEslint from "typescript-eslint";
 import globals from "globals";
 
 export default tsEslint.config({
-    ignores: ["/node_modules", "main.js", "docs/**", ".system-bundle-cache/**", "scripts/tmp-ts-loader.js"],
+    ignores: ["/node_modules", "main.js", "cli/dist/**", "docs/**", ".system-bundle-cache/**", "scripts/tmp-ts-loader.js"],
 }, eslint.configs.recommended, tsEslint.configs.eslintRecommended, tsEslint.configs.recommended, {
     plugins: {
         "@typescript-eslint": tsEslint.plugin,

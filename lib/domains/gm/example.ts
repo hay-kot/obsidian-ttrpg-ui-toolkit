@@ -14,7 +14,7 @@ import type { GMDialAspect, GMFeature, GMGenStep, GMGeneratorAspect, GMInterpret
 import type { TableDef } from "../tables/types";
 import type { DialDecl } from "../lonelog/dial-ops";
 import { resolveConsult } from "../lonelog/list-ops";
-import { emitGMFeature, generatorSteps } from "./emit";
+import { emitGMFeature, genStepLine, generatorSteps } from "./emit";
 import { answerFateQuestion, resolveInterpret } from "./fate-chart";
 import {
   PICK_ROLL_FROM,
@@ -812,8 +812,17 @@ export function resolveGmBody(body: string, features: GMFeature[], stepCtx?: GMS
  */
 export function expandStepBlockGens(body: string, features: GMFeature[], stepCtx?: GMStepContext): string {
   const blocks: Record<string, GMFeature> = {};
-  for (const f of features) if (f.steps?.length && f.name) blocks[f.name] = f;
-  const genLines = stepCtx?.genLines ?? {};
+  const localGens: Record<string, string[]> = {};
+  for (const f of features) {
+    if (f.steps?.length && f.name) blocks[f.name] = f;
+    for (const g of [f.generator, ...(f.generators ?? [])]) {
+      if (g?.name && g.steps?.length) {
+        const lines = g.steps.map((gs) => genStepLine(gs)).filter((l): l is string => !!l);
+        if (lines.length > 0) localGens[g.name] = lines;
+      }
+    }
+  }
+  const genLines = { ...localGens, ...(stepCtx?.genLines ?? {}) };
   if (Object.keys(blocks).length === 0 && Object.keys(genLines).length === 0) return body;
   const lines = body.split("\n");
   const out: string[] = [];

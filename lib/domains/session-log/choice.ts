@@ -170,7 +170,7 @@ export function groupOptions(options: string[]): Array<{ label: string | null; o
   const groups: Array<{ label: string | null; options: string[] }> = [];
   for (const o of options) {
     const head = o.match(/^##\s+(.+)$/);
-    if (head) groups.push({ label: head[1].trim(), options: [] });
+    if (head) groups.push({ label: head[1].replace(/\s*[ᴰᴷº]+$/u, "").trim(), options: [] });
     else if (groups.length === 0) groups.push({ label: null, options: [o] });
     else groups[groups.length - 1].options.push(o);
   }

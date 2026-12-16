@@ -121,6 +121,14 @@
   cursor: default;
 }
 
+.rpg-table-tfoot button.rpg-table-pagination__arrow:focus-visible,
+.rpg-table-tfoot button.rpg-table-pagination__page:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 1px;
+  border-radius: 3px;
+  opacity: 1;
+}
+
 /* Middle section */
 .rpg-table-pagination__middle {
   flex: 1;

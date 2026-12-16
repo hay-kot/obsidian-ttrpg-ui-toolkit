@@ -124,6 +124,9 @@ import { buildGMStacks, buildGMStacksFromFeatures } from "lib/domains/session-lo
 import { buildCardStacks } from "lib/domains/session-log/extract-cards";
 import { parseSourceDocShared } from "lib/domains/features/parse-source-doc";
 import type { GMFeature, GMStep, GMGeneratorAspect } from "lib/domains/features/types";
+import { appListSource } from "lib/domains/lists/app-source";
+import { officialSourcesForPath } from "lib/domains/lists/official-sources";
+import { resolveTableCalls } from "lib/domains/tables/resolve-table-calls";
 import type { TableDef } from "lib/domains/tables/types";
 import { applyChoicePick, type ChoiceAt } from "lib/domains/session-log/choice";
 import {
@@ -1901,7 +1904,7 @@ class SessionLogMarkdown extends ReactMarkdown {
                     "class"
                   );
                   const table = (tref?.block && tdoc.tables.find((t) => t.name === tref.block)) || tdoc.tables[0];
-                  if (table) tables[rawRef] = table;
+                  if (table) tables[rawRef] = await this.resolveTableIfNeeded(table, tf.path);
                 }
                 // A step that `calls:` a sub-procedure → resolve its generator's
                 // steps into the child lines laid out as `+ ` children (expanding
@@ -1934,7 +1937,7 @@ class SessionLogMarkdown extends ReactMarkdown {
               "class"
             );
             const ot = (oref?.block && odoc.tables.find((t) => t.name === oref.block)) || odoc.tables[0];
-            if (ot) tables[rawRef] = ot;
+            if (ot) tables[rawRef] = await this.resolveTableIfNeeded(ot, of.path);
           } catch {
             /* skip an unreadable table — that pick just won't auto-fill */
           }
@@ -1966,7 +1969,7 @@ class SessionLogMarkdown extends ReactMarkdown {
             "class"
           );
           const gtable = (gtref?.block && gtdoc.tables.find((t) => t.name === gtref.block)) || gtdoc.tables[0];
-          if (gtable) tables[gs.table] = gtable;
+          if (gtable) tables[gs.table] = await this.resolveTableIfNeeded(gtable, gtf.path);
         }
         genLines[gen.name] = expanded.steps.map((gs) => genStepLine(gs)).filter((l): l is string => !!l);
       }
@@ -2048,7 +2051,7 @@ class SessionLogMarkdown extends ReactMarkdown {
                   "class"
                 );
                 const bt = (btref?.block && btdoc.tables.find((t) => t.name === btref.block)) || btdoc.tables[0];
-                if (bt) tables[rawRef] = bt;
+                if (bt) tables[rawRef] = await this.resolveTableIfNeeded(bt, btf.path);
               }
             }
           }
@@ -2067,11 +2070,16 @@ class SessionLogMarkdown extends ReactMarkdown {
               "class"
             );
             const gtable = (gtref?.block && gtdoc.tables.find((t) => t.name === gtref.block)) || gtdoc.tables[0];
-            if (gtable) tables[gs.table] = gtable;
+            if (gtable) tables[gs.table] = await this.resolveTableIfNeeded(gtable, gtf.path);
           }
         }
       }
     }
+  }
+
+  private async resolveTableIfNeeded(table: TableDef, filePath: string): Promise<TableDef> {
+    if (!table.calls?.length) return table;
+    return resolveTableCalls(table, filePath, appListSource(this.baseView.app), officialSourcesForPath(filePath));
   }
 
   /** Load the `list:` feature each of `features`' `reads:` links points at into

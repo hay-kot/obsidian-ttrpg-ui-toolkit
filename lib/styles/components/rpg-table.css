@@ -312,7 +312,7 @@
 .rpg-table-roll-cell {
   position: relative;
   flex: 1 1 auto;
-  padding: var(--size-2-2, 6px) var(--size-4-3, 12px);
+  padding: var(--size-2-2, 6px) 2rem;
   /* Reserve space equal to one line of body text so the row never collapses
    * to the 2px gold border when the roll result is empty (pre-click or
    * unresolvable). Keeps scroll layout stable across rolls. */
@@ -320,6 +320,16 @@
   cursor: pointer;
   user-select: none;
   transition: background-color 120ms ease-out;
+}
+
+.rpg-table-roll-th {
+  cursor: pointer;
+}
+
+.rpg-table-roll-prompt {
+  opacity: 0.72;
+  font-style: italic;
+  font-weight: 500;
 }
 
 /* Non-interactive cells (no {{ roll }} inside): render as plain text. */
@@ -356,15 +366,26 @@
   pointer-events: none;
 }
 
-.rpg-table-roll-cell:not(.rpg-table-roll-cell-static):hover,
-.rpg-table-roll-cell:not(.rpg-table-roll-cell-static):focus-visible {
+.rpg-table-roll-cell:not(.rpg-table-roll-cell-static):hover {
   background-color: color-mix(in srgb, var(--text-title, var(--text-muted)) 8%, transparent);
-  outline: none;
 }
 
+.rpg-table-roll-cell:not(.rpg-table-roll-cell-static):focus-visible {
+  background-color: color-mix(in srgb, var(--text-title, var(--text-muted)) 8%, transparent);
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: -2px;
+}
+
+.rpg-table-roll-cell--prompt:not(.rpg-table-roll-cell-static):not(.rpg-table-oracle-cell)::after,
 .rpg-table-roll-cell:not(.rpg-table-roll-cell-static):hover::after,
 .rpg-table-roll-cell:not(.rpg-table-roll-cell-static):focus-visible::after {
-  opacity: 0.4;
+  opacity: 0.5;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .rpg-table-roll-cell:not(.rpg-table-roll-cell-static):not(.rpg-table-oracle-cell)::after {
+    opacity: 0.45;
+  }
 }
 
 /* Click feedback: quick flash so the re-roll is acknowledged. */

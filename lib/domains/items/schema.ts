@@ -168,9 +168,20 @@ export function parseItemWeight(raw: unknown): number {
 /** Which kinds of `item.element` this magic template can overlay.
  *  `families` is an optional tighter whitelist matched by bare file
  *  stem (`"[[Longsword]]" → "Longsword"`). */
+export type MagicItemTheme = "arcana" | "armaments" | "implements" | "relics";
+
 export interface ItemMagicAppliesTo {
-  kinds?: Array<"shield" | "armor" | "weapon" | "ammunition" | "wondrous" | "potion" | "staff">;
+  kinds?: Array<"shield" | "armor" | "weapon" | "ammunition" | "wondrous" | "potion" | "staff" | "scroll">;
   families?: string[];
+}
+
+export interface ItemMagicRarityEntry {
+  variant?: string;
+  rarity: string;
+  tier?: number | string;
+  cost?: string;
+  price?: string;
+  themes?: MagicItemTheme[];
 }
 
 /** One tier of a multi-variant magic template (`+1` / `+2` / `+3`,
@@ -178,7 +189,10 @@ export interface ItemMagicAppliesTo {
  *  fields override the template-level ones when the personal item
  *  picks this variant. */
 export interface ItemMagicVariant {
+  variant?: string;
   rarity?: string;
+  tier?: number | string;
+  themes?: MagicItemTheme[];
   cost?: string;
   price?: string;
   bonus?: string;
@@ -202,11 +216,21 @@ export interface ItemMagicVariant {
 export interface ItemMagicData {
   /** Display name; falls back to the file stem when absent. */
   name?: string;
+  /** Explicit item type label (e.g. `"Ring"`, `"Rune (Primordial)"`). */
+  type?: string;
   rarity?: string;
+  /** Suggested tier of play (`1`–`4`, or `"1–4"` for scaling Fabled items). */
+  tier?: number | string;
+  /** Treasure themes (`arcana`, `armaments`, `implements`, `relics`). */
+  themes?: MagicItemTheme[];
+  /** Per-rarity entries for `Rarity Varies` / `Varies` items when prose already renders the table. */
+  rarities?: ItemMagicRarityEntry[];
   /** True when the item grants its effects only once attuned. No
    *  enforcement today — the character sheet shows an `Attunement X/3`
    *  readout so the player can keep the count in mind. */
   attunement?: boolean | string;
+  /** Target item description for transferable runes (e.g. `"any shield"`). */
+  transfers_to?: string;
   cost?: string;
   image?: string;
   /** Compendium prose. Rendered as markdown. */

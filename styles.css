@@ -1492,11 +1492,7 @@ body.is-mobile .checkbox-button {
   color: inherit;
 }
 .rpg-item-magic-card__header {
-  background:
-    linear-gradient(
-      to right,
-      color-mix(in srgb, var(--text-title, currentColor) 15%, transparent),
-      transparent);
+  background: color-mix(in srgb, var(--text-title, currentColor) 10%, transparent);
   border-top: 1px solid var(--text-title, currentColor);
   border-bottom: 1px solid var(--text-title, currentColor);
   padding: 4px 8px;
@@ -1513,6 +1509,7 @@ p.rpg-item-magic-card__subtitle {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
+  gap: 0.75rem;
   margin: 4px 0 0;
   font-style: italic;
   font-size: 0.9em;
@@ -1523,6 +1520,12 @@ p.rpg-item-magic-card__subtitle {
 .rpg-item-magic-card__subtitle-cost {
   font-weight: 600;
   white-space: nowrap;
+}
+p.rpg-item-magic-card__meta {
+  margin: 2px 0 0;
+  font-size: 0.84em;
+  color: color-mix(in srgb, currentColor 92%, transparent);
+  letter-spacing: 0.02em;
 }
 .rpg-item-magic-card__text {
   margin: 0.5rem 0;
@@ -20666,11 +20669,19 @@ button.rpg-caster-text-toggle[aria-pressed=true] {
 .rpg-table-roll-cell {
   position: relative;
   flex: 1 1 auto;
-  padding: var(--size-2-2, 6px) var(--size-4-3, 12px);
+  padding: var(--size-2-2, 6px) 2rem;
   min-height: calc(1em * var(--line-height-normal, 1.5));
   cursor: pointer;
   user-select: none;
   transition: background-color 120ms ease-out;
+}
+.rpg-table-roll-th {
+  cursor: pointer;
+}
+.rpg-table-roll-prompt {
+  opacity: 0.72;
+  font-style: italic;
+  font-weight: 500;
 }
 .rpg-table-roll-cell-static {
   cursor: default;
@@ -20699,14 +20710,23 @@ button.rpg-caster-text-toggle[aria-pressed=true] {
   transition: opacity 120ms ease-out;
   pointer-events: none;
 }
-.rpg-table-roll-cell:not(.rpg-table-roll-cell-static):hover,
+.rpg-table-roll-cell:not(.rpg-table-roll-cell-static):hover {
+  background-color: color-mix(in srgb, var(--text-title, var(--text-muted)) 8%, transparent);
+}
 .rpg-table-roll-cell:not(.rpg-table-roll-cell-static):focus-visible {
   background-color: color-mix(in srgb, var(--text-title, var(--text-muted)) 8%, transparent);
-  outline: none;
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: -2px;
 }
+.rpg-table-roll-cell--prompt:not(.rpg-table-roll-cell-static):not(.rpg-table-oracle-cell)::after,
 .rpg-table-roll-cell:not(.rpg-table-roll-cell-static):hover::after,
 .rpg-table-roll-cell:not(.rpg-table-roll-cell-static):focus-visible::after {
-  opacity: 0.4;
+  opacity: 0.5;
+}
+@media (hover: none), (pointer: coarse) {
+  .rpg-table-roll-cell:not(.rpg-table-roll-cell-static):not(.rpg-table-oracle-cell)::after {
+    opacity: 0.45;
+  }
 }
 .rpg-table-roll-cell:not(.rpg-table-roll-cell-static):active {
   background-color: color-mix(in srgb, var(--text-title, var(--text-muted)) 16%, transparent);
@@ -23079,7 +23099,7 @@ section[data-rpg-rule=tab] {
 }
 .rpg-rule-tab-group__sticky-bar--stuck {
   padding-top: 0;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  border-bottom: 1px solid var(--background-modifier-border, #444);
 }
 .rpg-rule-tab-group__sticky-bar--stuck::before {
   content: "";
@@ -23198,11 +23218,13 @@ section[data-rpg-rule=tab] {
 .rpg-rule-tab-group__diamond--right {
   right: -1.5rem;
 }
+button.rpg-rule-tab-group__tab,
 .rpg-rule-tab-group__tab {
   flex: 1 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  min-height: 34px;
   gap: var(--size-4-1, 0.25rem);
   padding: var(--size-4-2, 0.5rem) var(--size-4-3, 0.75rem);
   border: none;
@@ -23640,6 +23662,13 @@ button.rpg-tab-next {
 .rpg-table-tfoot button.rpg-table-pagination__arrow:disabled {
   opacity: 0.3;
   cursor: default;
+}
+.rpg-table-tfoot button.rpg-table-pagination__arrow:focus-visible,
+.rpg-table-tfoot button.rpg-table-pagination__page:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 1px;
+  border-radius: 3px;
+  opacity: 1;
 }
 .rpg-table-pagination__middle {
   flex: 1;
@@ -26021,7 +26050,19 @@ body.is-mobile .markdown-rendered [role=button] img {
 }
 body.is-mobile {
   .rpg-table-roll-cell:not(.rpg-table-roll-cell-static) {
-    min-height: 32px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .lonelog-choice {
+    min-height: 44px;
+    min-width: 44px;
+    padding-block: 10px;
+    margin-block: -10px;
+  }
+  .lonelog-choice-caret {
+    opacity: 0.85;
   }
   .markdown-rendered :is(td, th, p, li) a.internal-link,
   .markdown-rendered a.rpg-folder-link {

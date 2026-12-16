@@ -28,6 +28,9 @@ import { RuleNotesRenderChild } from "lib/domains/rules/render-notes";
 import { RuleTabRenderChild } from "lib/domains/rules/render-tab-group";
 import { parseTableBlock } from "lib/domains/tables/parse-table-block";
 import { renderTableBlock } from "lib/domains/tables/render-table-block";
+import { resolveTableCalls } from "lib/domains/tables/resolve-table-calls";
+import { appListSource } from "lib/domains/lists/app-source";
+import { officialSourcesForPath } from "lib/domains/lists/official-sources";
 import { parseListBlock } from "lib/domains/lists/parse-list-block";
 import { ListRenderChild } from "lib/domains/lists/render-list-group";
 import { parseFigureBlock } from "lib/domains/figures/parse-figure-block";
@@ -97,18 +100,31 @@ export function processUnrenderedRpgFences(
       const blockName = meta.startsWith("table.") ? meta.slice("table.".length) : "unnamed";
       try {
         const def = parseTableBlock(blockName, source);
-        // Nested renders lose the fence name, so tables fall back to "unnamed" and
-        // would all share one roll-result slot. Key the slot by the table's own
-        // content too (stable across re-renders, distinct between tables).
-        const filePath = meta.startsWith("table.") ? sourcePath : `${sourcePath}#${hashSource(source)}`;
-        const disposers = renderTableBlock(el, def, { filePath, reviews });
-        if (disposers.length > 0) {
+        // Key the slot by file + source hash so nested/unnamed or duplicate-named
+        // tables in the same note never cross-subscribe, while staying stable across
+        // scroll virtualization re-renders.
+        const filePath = `${sourcePath}#${hashSource(source)}`;
+        let disposers = renderTableBlock(el, def, { filePath, reviews });
+        let unloaded = false;
+        if (def.calls?.length || disposers.length > 0) {
           const child = new (class extends MarkdownRenderChild {
             onunload(): void {
+              unloaded = true;
               for (const d of disposers) d();
+              disposers = [];
             }
           })(el);
           parent.addChild(child);
+        }
+        if (def.calls?.length) {
+          void resolveTableCalls(def, sourcePath, appListSource(app), officialSourcesForPath(sourcePath)).then(
+            (resolved) => {
+              if (unloaded) return;
+              for (const d of disposers) d();
+              el.empty();
+              disposers = renderTableBlock(el, resolved, { filePath, reviews });
+            }
+          );
         }
       } catch {
         el.innerHTML = `<div class="notice">Error rendering rpg ${meta}</div>`;

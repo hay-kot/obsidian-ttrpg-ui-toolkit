@@ -71,6 +71,7 @@ import {
 import { groupIntoProse } from "lib/domains/session-log/prose-grouper";
 import { rollOnce, formatRollOutcome } from "lib/domains/tables/roll";
 import type { TableDef } from "lib/domains/tables/types";
+import { appListSource } from "lib/domains/lists/app-source";
 import { GMLoader, type NoteRef } from "lib/services/gm-loader";
 import { hexAtlas } from "lib/services/hex-atlas";
 
@@ -190,10 +191,11 @@ export function DraftBlock({ source, app, sourcePath }: Props) {
     const loader = new GMLoader<VaultNote>({
       resolve: (ref) => {
         const file = resolve(ref);
-        return file ? { name: file.basename, file } : null;
+        return file ? { name: file.basename, path: file.path, file } : null;
       },
       read: (n) => app.vault.read(n.file),
       frontmatter: (n) => app.metadataCache.getFileCache(n.file)?.frontmatter as Record<string, unknown> | undefined,
+      listSource: appListSource(app),
     });
     void (async () => {
       const features = await loader.loadGMScreen(draft.gm!);

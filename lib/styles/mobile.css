@@ -1126,7 +1126,21 @@ body.is-mobile .markdown-rendered [role="button"] img {
    link grows what a finger hits, a negative side margin gives the width back, and the line stays put. */
 body.is-mobile {
   .rpg-table-roll-cell:not(.rpg-table-roll-cell-static) {
-    min-height: 32px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .lonelog-choice {
+    min-height: 44px;
+    min-width: 44px;
+    padding-block: 10px;
+    margin-block: -10px;
+  }
+
+  .lonelog-choice-caret {
+    opacity: 0.85;
   }
 
   .markdown-rendered :is(td, th, p, li) a.internal-link,

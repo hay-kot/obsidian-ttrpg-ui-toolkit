@@ -21,9 +21,12 @@ import { ReactMarkdown } from "./ReactMarkdown";
 import { parseGMFeatureBlock, parseSourceDocShared } from "lib/domains/features/parse-source-doc";
 import { GMFeatureCard } from "lib/components/session-log/gm-feature-card";
 import type { GMFeature, GMStep } from "lib/domains/features/types";
+import { appListSource } from "lib/domains/lists/app-source";
+import { officialSourcesForPath } from "lib/domains/lists/official-sources";
+import { resolveTableCalls } from "lib/domains/tables/resolve-table-calls";
 import type { TableDef } from "lib/domains/tables/types";
 import type { GMStepContext } from "lib/domains/gm/example";
-import { parseBranchRef, selectStepBlock, stepUseLinks, spliceStepUses } from "lib/domains/gm/steps";
+import { flattenSteps, parseBranchRef, selectStepBlock, stepUseLinks, spliceStepUses } from "lib/domains/gm/steps";
 import { generatorSteps, genStepLine } from "lib/domains/gm/emit";
 import { selectGenerator } from "lib/domains/gm/card-refs";
 import { expandCalledGenerator } from "lib/domains/gm/expand-gen";
@@ -61,6 +64,7 @@ export class FeatureGMRenderChild extends ReactMarkdown {
     void this.loadStepCtx(feature).then((stepCtx) => {
       const hasCtx =
         Object.keys(stepCtx.steps ?? {}).length > 0 ||
+        Object.keys(stepCtx.tables ?? {}).length > 0 ||
         Object.keys(stepCtx.dials ?? {}).length > 0 ||
         Object.keys(stepCtx.resources ?? {}).length > 0 ||
         Object.keys(stepCtx.lists ?? {}).length > 0 ||
@@ -179,23 +183,44 @@ export class FeatureGMRenderChild extends ReactMarkdown {
    *  auto-fill the matched row. Keyed by the step's raw `table` ref; the block
    *  id (`@[[file]]#id`) selects the specific table when a page has several. */
   private async loadStepTables(step: GMFeature, into: Record<string, TableDef>): Promise<void> {
-    for (const s of step.steps ?? []) {
+    const docByPath = new Map<string, ReturnType<typeof parseSourceDocShared>>();
+    const pending: Array<{ rawRef: string; ref: ReturnType<typeof parseBranchRef>; file: TFile }> = [];
+    for (const s of flattenSteps(step.steps ?? [])) {
       const refs = [...(s.table ? [s.table] : []), ...(s.tables ?? [])];
       for (const rawRef of refs) {
-        if (into[rawRef]) continue;
+        if (into[rawRef] || pending.some((p) => p.rawRef === rawRef)) continue;
         const ref = parseBranchRef(rawRef);
         const file = this.app.metadataCache.getFirstLinkpathDest(ref?.target ?? rawRef, this.sourcePath);
         if (!(file instanceof TFile)) continue;
+        pending.push({ rawRef, ref, file });
+      }
+    }
+    const uniqueFiles = [...new Map(pending.map((p) => [p.file.path, p.file])).values()];
+    await Promise.all(
+      uniqueFiles.map(async (file) => {
         try {
-          const content = await this.app.vault.read(file);
-          const doc = parseSourceDocShared({ $name: file.basename, $contents: content }, "class");
-          const table = (ref?.block && doc.tables.find((t) => t.name === ref.block)) || doc.tables[0];
-          if (table) into[rawRef] = table;
+          const content = await this.app.vault.cachedRead(file);
+          docByPath.set(file.path, parseSourceDocShared({ $name: file.basename, $contents: content }, "class"));
+        } catch {
+          /* unreadable file — skip */
+        }
+      })
+    );
+    await Promise.all(
+      pending.map(async ({ rawRef, ref, file }) => {
+        const doc = docByPath.get(file.path);
+        if (!doc) return;
+        const table = (ref?.block && doc.tables.find((t) => t.name === ref.block)) || doc.tables[0];
+        if (!table) return;
+        try {
+          into[rawRef] = table.calls?.length
+            ? await resolveTableCalls(table, file.path, appListSource(this.app), officialSourcesForPath(file.path))
+            : table;
         } catch {
           /* skip an unreadable table — the step just won't auto-fill */
         }
-      }
-    }
+      })
+    );
   }
 
   /** Resolve each step's `calls:` ref to the child lines (its generator's steps)
@@ -287,7 +312,11 @@ export class FeatureGMRenderChild extends ReactMarkdown {
       try {
         const tdoc = parseSourceDocShared({ $name: tf.basename, $contents: await this.app.vault.read(tf) }, "class");
         const table = (tref?.block && tdoc.tables.find((t) => t.name === tref.block)) || tdoc.tables[0];
-        if (table) tables[gs.table] = table;
+        if (table) {
+          tables[gs.table] = table.calls?.length
+            ? await resolveTableCalls(table, tf.path, appListSource(this.app), officialSourcesForPath(tf.path))
+            : table;
+        }
       } catch {
         /* skip an unreadable table — the step just won't auto-fill */
       }
