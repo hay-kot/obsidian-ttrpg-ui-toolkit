@@ -284,6 +284,54 @@ describe.skipIf(!existsSync(join(VAULT, SESSION)))("the vault's GM Screen", () =
     expect(played.lines.join("\n")).toMatch(/Alterations: d10=3 vs CF -> .*Expected Scene/);
   });
 
+  // An earlier scene test that came to an Interrupt Scene, with the Random Event it spawned. Read again at
+  // the Chaos Factor of 1 the card lowers it to, that roll (d10=2) would be an Expected Scene and lose its lines.
+  const INTERRUPTED = [
+    "=> S01 Start [CF-3]",
+    '? [CF+1] Does the "a" scene happen as expected?',
+    "gen: Testing the Expected Scene",
+    "  Alterations: d10=2 vs CF -> Interrupt Scene ...",
+    "  Random Event: Event and Meaning tables",
+    "  + Event Focus: d100=14 -> New NPC",
+    "    + Characters: Any Character",
+    "  + Event Meaning: [Actions/Descriptions/Elements - Actions]",
+    "  + Actions 1: @[[Actions Meaning]]#action-01 d100=44 -> Fight",
+    "  + Actions 2: @[[Actions Meaning]]#action-02 d100=89 -> Technology",
+    "=> S02 Bram's Stretch",
+    '? [CF-1] Does the "b" scene happen as expected?',
+    "gen: Testing the Expected Scene",
+    "  Alterations: d10=9 vs CF -> Expected Scene",
+    "=> S03 Quiet",
+  ].join("\n");
+
+  it("writes a new scene when the Chaos Factor it lowers to would re-read an earlier roll differently", async () => {
+    const ctx = boot(VAULT);
+    const screen = (await loadScreen(ctx, ctx.note(SESSION)))!;
+    // CF 2 before the card; the card moves it to 1.
+    const set = { cf: "-1", scene: "x", n: "4", title: "On" };
+    const played = playCard(screen, findCard(screen, "New Scene"), INTERRUPTED, set, [], fixed(0.5));
+    expect(played.lines).toEqual([
+      '? [CF-1] Does the "x" scene happen as expected?',
+      "gen: Testing the Expected Scene",
+      "  Alterations: d10=6 vs CF -> Expected Scene",
+      "=> S4 On",
+    ]);
+  });
+
+  it("keeps the dropdown pick of an Altered Scene when the card's lines are read again", async () => {
+    const ctx = boot(VAULT);
+    const screen = (await loadScreen(ctx, ctx.note(SESSION)))!;
+    const set = { cf: "-1", scene: "x", n: "4", title: "On" };
+    // d10=1 is at or under CF 1 and odd: an Altered Scene, which waits for its pick.
+    const waiting = playCard(screen, findCard(screen, "New Scene"), INTERRUPTED, set, [], fixed(0.01));
+    expect(waiting.waiting).toHaveLength(1);
+    const picked = playCard(screen, findCard(screen, "New Scene"), INTERRUPTED, set, ["Scene Adjustment"], fixed(0.01));
+    expect(picked.waiting).toEqual([]);
+    expect(picked.lines.join("\n")).toMatch(
+      /Altered Scene \[[^\]]* - Scene Adjustment\]\n {2}\+ Scene Adjustment: d10=1 -> /
+    );
+  });
+
   it("answers a Fate Question at the log's Chaos Factor, in a copy of the session", async () => {
     const root = mkdtempSync(join(tmpdir(), "rpg-gm-real-"));
     mkdirSync(join(root, "binder"));

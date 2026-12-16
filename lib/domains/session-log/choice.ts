@@ -69,6 +69,19 @@ export function keepPicked(next: string, previous: string): string {
   return buildResultPicker(now.before, now.picker.options, was.picker.selected, now.after);
 }
 
+/**
+ * Like `keepPicked`, for a dropdown choice (`Altered Scene [a/b - b]`): a roll read again that comes
+ * to the same result with the same options keeps the pick already made on it.
+ */
+export function keepChoice(next: string, previous: string): string {
+  const now = splitResultChoice(next);
+  const was = splitResultChoice(previous);
+  if (!now.choice || !was.choice || !was.choice.selected || now.choice.selected) return next;
+  if (now.choice.options.join("/") !== was.choice.options.join("/")) return next;
+  if (now.before !== was.before) return next;
+  return buildResultChoice(now.before, now.choice.options, was.choice.selected);
+}
+
 /** Joins a pick to the pick it was made under (`Anglish › Masculine name`), so the same option
  *  name under two parents (every style has a `Masculine name`) means two different things. */
 export const NESTED_SEP = " › ";
