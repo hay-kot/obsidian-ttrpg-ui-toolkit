@@ -169,10 +169,10 @@ export function playCard(
   const baseLines = base ? base.split("\n").length : 0;
   const resolve = (own: string) => {
     // A check `vs CF` reads the log's Chaos Factor where it stands, the card's own move included.
-    const body = join(base, own);
-    const cf = gmState(screen, body).dials.find((d) => d.key === "CF")?.current;
-    const whole = settleCardLines(body, screen.features, screen.ctx, cf);
-    return whole.split("\n").slice(baseLines).join("\n");
+    const cf = gmState(screen, join(base, own)).dials.find((d) => d.key === "CF")?.current;
+    // Only the card's own lines are settled: settling the whole log would re-read every earlier
+    // roll against this Chaos Factor, rewriting (and shortening) lines that are already written.
+    return settleCardLines(own, screen.features, screen.ctx, cf);
   };
   let own = resolve(rollTemplate(spawnPicked(screen, resolveLogTemplate(template, given)), rng));
 

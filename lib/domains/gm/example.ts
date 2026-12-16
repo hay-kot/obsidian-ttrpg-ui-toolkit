@@ -29,7 +29,7 @@ import {
   resolveTableRoll,
   rowFirstRollValue,
 } from "./steps";
-import { NESTED_SEP, applyChoicePick, keepPicked } from "../session-log/choice";
+import { NESTED_SEP, applyChoicePick, keepChoice, keepPicked } from "../session-log/choice";
 import { parseFormula, rolledValue, setDiceValue } from "../session-log/formula";
 import { splitRowLabel } from "../session-log/row-label";
 
@@ -946,5 +946,6 @@ function reResolveBranchLine(
   const baseRaw = resolveInterpret(interpret, { roll: rolled, cf });
   if (!baseRaw) return { line: `${head} -> `, insert: null };
   const { result, insert } = resolveBranchResult(baseRaw, follow, stepCtx);
-  return { line: `${head} -> ${result}`, insert };
+  // A roll read again keeps the pick already made on its result (a dropdown's selection survives).
+  return { line: `${head} -> ${keepChoice(result, line.match(/(?:->|→)\s*(.*)$/)?.[1] ?? "")}`, insert };
 }

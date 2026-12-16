@@ -21568,6 +21568,81 @@ nav[aria-details="Play Toggle"] {
   cursor: not-allowed;
 }
 
+/* lib/styles/components/vocabulary.css */
+.rpg-vocab-term {
+  cursor: inherit;
+  text-decoration: none;
+  border-radius: 2px;
+  transition: background-color 0.2s ease;
+}
+.rpg-vocab-term.is-revealed {
+  text-decoration: underline dotted;
+  text-decoration-color: var(--text-faint);
+  text-underline-offset: 3px;
+  background-color: color-mix(in srgb, var(--text-accent) 10%, transparent);
+}
+.rpg-vocab-card {
+  position: fixed;
+  z-index: var(--layer-popover, 30);
+  overflow: hidden;
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m, 8px);
+  box-shadow: var(--shadow-l);
+  font-size: var(--font-ui-small);
+  line-height: 1.4;
+  color: var(--text-normal);
+}
+.rpg-vocab-card-picture {
+  height: 180px;
+  background: var(--background-secondary);
+}
+.rpg-vocab-card-picture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.rpg-vocab-card-body {
+  padding: 10px 12px;
+}
+.rpg-vocab-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+.rpg-vocab-card-term {
+  font-weight: var(--font-semibold, 600);
+  font-size: var(--font-ui-medium);
+}
+.rpg-vocab-card-translation {
+  color: var(--text-muted);
+  font-style: italic;
+}
+.rpg-vocab-card-summary {
+  margin: 6px 0 0;
+}
+.rpg-vocab-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+}
+.rpg-vocab-card-credit {
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.rpg-vocab-card-open {
+  flex: none;
+  font-size: var(--font-ui-smaller);
+}
+
 /* lib/styles/components/settings-tab.css */
 .rpg-settings-bar {
   position: sticky;

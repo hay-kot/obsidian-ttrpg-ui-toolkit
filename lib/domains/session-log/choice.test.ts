@@ -7,6 +7,7 @@ import {
   NESTED_SEP,
   splitResultPicker,
   buildResultPicker,
+  keepChoice,
   keepPicked,
   pickerToken,
 } from "./choice";
@@ -226,6 +227,13 @@ describe("word picker — {a/b/c - selected}", () => {
     expect(keepPicked("{a/b - }", "{a/b - b}")).toBe("{a/b - b}");
     expect(keepPicked("{a/c - }", "{a/b - b}")).toBe("{a/c - }");
     expect(keepPicked("Jaianfai", "{a/b - b}")).toBe("Jaianfai");
+  });
+
+  it("keeps a dropdown choice's pick when the same result is worked out again", () => {
+    expect(keepChoice("Altered [a/b - ]", "Altered [a/b - b]")).toBe("Altered [a/b - b]");
+    expect(keepChoice("Altered [a/c - ]", "Altered [a/b - b]")).toBe("Altered [a/c - ]");
+    expect(keepChoice("Interrupt [a/b - ]", "Altered [a/b - b]")).toBe("Interrupt [a/b - ]");
+    expect(keepChoice("Expected Scene", "Altered [a/b - b]")).toBe("Expected Scene");
   });
 });
 
