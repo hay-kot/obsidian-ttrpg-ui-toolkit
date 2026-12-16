@@ -567,6 +567,30 @@ export class DndSettingsTab extends PluginSettingTab {
           await this.plugin.saveSettings();
         })
       );
+    new Setting(containerEl)
+      .setName("Vocabulary terms")
+      .setDesc(
+        "A link to a vocabulary note (one with a `vocabulary` property) reads as plain text. Rest the pointer on it, click it or tap it to see its card: a picture, the word in your language and what it is. Ctrl/Cmd-click opens the note."
+      )
+      .addToggle((t) =>
+        t.setValue(this.plugin.settings.vocabularyTerms).onChange(async (v) => {
+          this.plugin.settings.vocabularyTerms = v;
+          await this.plugin.saveSettings();
+        })
+      );
+    new Setting(containerEl)
+      .setName("Vocabulary hover delay")
+      .setDesc("How long, in milliseconds, the pointer rests on a vocabulary term before its card shows.")
+      .addSlider((s) =>
+        s
+          .setLimits(0, 3000, 100)
+          .setDynamicTooltip()
+          .setValue(this.plugin.settings.vocabularyHoverDelay)
+          .onChange(async (v) => {
+            this.plugin.settings.vocabularyHoverDelay = v;
+            await this.plugin.saveSettings();
+          })
+      );
   }
 
   /** Per-folder link styles, one collapsible entry each. */

@@ -149,6 +149,8 @@ See "The rules of a fight" in `docs/encounter-catalog.md`; `engine.rules.test.ts
 
 **Single-block notes** (`lib/domains/notes/single-block.ts`, `lib/plugin/single-block-title.ts`): a note whose first thing after its `# heading` is its only `rpg` block, of a kind that prints its own name (`stat.*`, `item.magic`, `feature.*`), hides that heading (and the inline title and embed title) in reading view, hover previews and embeds; `item.element`, `item.personal`, `item.container`, and standalone `spell` cards rely on the host note's heading so they keep it. Lore after the block is fine, an introduction before it keeps the title. Setting `hideSingleBlockTitle` (on).
 
+**Vocabulary terms** (`lib/domains/vocabulary/entry.ts`, `lib/plugin/vocabulary-terms.ts`, styles in `lib/styles/components/vocabulary.css`): a note with a `vocabulary` property (`translation`, `summary`, `image`, `credit`) explains one word for a reader who doesn't know it (the vault's `tales-of-the-valiant/glossary/vocabulary/`). A link to it (`[[Oak|oaks]]`) is drawn as plain text: the post-processor swaps the `internal-link` anchor for a `span.rpg-vocab-term`, so Obsidian's link colour and page preview don't reach it, and one set of document listeners opens its card (picture, translation, summary, Open note) after a resting hover of `vocabularyHoverDelay` ms, a click or a tap; Ctrl/Cmd-click opens the note. Settings `vocabularyTerms`, `vocabularyHoverDelay` (General). In reading view and the plugin's rendered markdown (the log's prose); Live Preview's own editor links are left alone.
+
 ## rpg-dev CLI (DevTools Automation)
 
 A CLI at `cli/rpg-dev.mjs` wraps the Obsidian CLI to automate debugging and inspection. Requires Obsidian running with `testing-vault` open.

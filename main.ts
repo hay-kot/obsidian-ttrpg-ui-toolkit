@@ -71,6 +71,7 @@ import { ValueResolver, setActiveValueResolver } from "lib/domains/rules/value-r
 import { setImageResolverApp } from "lib/domains/rules/image-resolver-api";
 import { buildSingleBlockTitleProcessor } from "lib/plugin/single-block-title";
 import { buildFolderLinkProcessor } from "lib/plugin/folder-link-processor";
+import { buildVocabularyProcessor, installVocabularyCards } from "lib/plugin/vocabulary-terms";
 import { buildFolderLinkEditorExtension } from "lib/plugin/folder-link-editor-extension";
 import { FolderLinkStyleManager } from "lib/plugin/folder-link-style-manager";
 import { PageFooterManager } from "lib/plugin/page-footer";
@@ -836,6 +837,14 @@ export default class DndUIToolkitPlugin extends Plugin {
     this.registerMarkdownPostProcessor(
       buildSingleBlockTitleProcessor({ app: this.app, enabled: () => this.settings.hideSingleBlockTitle })
     );
+
+    const vocabulary = {
+      app: this.app,
+      enabled: () => this.settings.vocabularyTerms,
+      hoverDelay: () => this.settings.vocabularyHoverDelay,
+    };
+    this.registerMarkdownPostProcessor(buildVocabularyProcessor(vocabulary));
+    this.register(installVocabularyCards(vocabulary));
 
     this.registerMarkdownPostProcessor((el: HTMLElement, ctx: MarkdownPostProcessorContext) => {
       const cache = this.app.metadataCache.getCache(ctx.sourcePath);

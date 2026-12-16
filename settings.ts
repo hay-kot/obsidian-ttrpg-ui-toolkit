@@ -172,6 +172,10 @@ export interface DndUIToolkitSettings {
   statblockRoleGuesses: "all" | "sure" | "none";
   /** Hide a note's title (its `# heading` and the inline title) when the note is only one `rpg` block. */
   hideSingleBlockTitle: boolean;
+  /** Links to vocabulary notes read as plain text and show their card on a long hover or a tap. */
+  vocabularyTerms: boolean;
+  /** How long the pointer rests on a vocabulary term before its card shows, in ms. */
+  vocabularyHoverDelay: number;
   /** Hex coordinates when a map's head doesn't say: off, in the hover tooltip, or always drawn. */
   hexCoords: "off" | "hover" | "always";
   /** Multiplier on hex map place and region label size. */
@@ -228,6 +232,8 @@ export const DEFAULT_SETTINGS: DndUIToolkitSettings = {
   hexGridLines: false,
   statblockRoleGuesses: "sure",
   hideSingleBlockTitle: true,
+  vocabularyTerms: true,
+  vocabularyHoverDelay: 1200,
   hexCoords: "hover",
   hexLabelScale: 1,
   hexMapMaxHeight: 75,
