@@ -1,5 +1,5 @@
 import { parse as parseYAML } from "yaml";
-import { normalizeFeatureEntry } from "./monster-fields";
+import { isFeatureActiveAtCr, normalizeFeatureEntry, parseCrNumeric, pbForCrNumeric } from "./monster-fields";
 import { isStatFeatureRef, type ResolvedStatFeature, type StatFeatureEntry } from "./types";
 
 interface FeatureDetailsBody {
@@ -305,18 +305,59 @@ function isTruthy(val: unknown): boolean {
   return true;
 }
 
+function matchTierValues(
+  tiers: Record<string, Record<string, unknown>>,
+  tierKey: string | undefined
+): Record<string, unknown> | undefined {
+  if (tierKey != null) {
+    if (tiers[tierKey]) return tiers[tierKey];
+    const num = parseCrNumeric(tierKey);
+    if (num !== null) {
+      for (const [k, v] of Object.entries(tiers)) {
+        const exact = parseCrNumeric(k);
+        if (exact !== null && Math.abs(exact - num) < 1e-6) return v;
+        const rangeMatch = k.trim().match(/^(\d+(?:\/\d+)?)\s*[-–]\s*(\d+(?:\/\d+)?)$/);
+        if (rangeMatch) {
+          const lo = parseCrNumeric(rangeMatch[1]);
+          const hi = parseCrNumeric(rangeMatch[2]);
+          if (lo !== null && hi !== null && num >= lo - 1e-6 && num <= hi + 1e-6) return v;
+        }
+        const plusMatch = k.trim().match(/^(?:>=\s*)?(\d+(?:\/\d+)?)\s*\+?$/);
+        if (plusMatch && (k.includes("+") || k.trim().startsWith(">="))) {
+          const lo = parseCrNumeric(plusMatch[1]);
+          if (lo !== null && num >= lo - 1e-6) return v;
+        }
+        const leMatch = k.trim().match(/^<=\s*(\d+(?:\/\d+)?)$/);
+        if (leMatch) {
+          const hi = parseCrNumeric(leMatch[1]);
+          if (hi !== null && num <= hi + 1e-6) return v;
+        }
+      }
+    }
+  }
+  return tiers[Object.keys(tiers)[0]];
+}
+
 export async function resolveStatFeatures(
   refs: StatFeatureEntry[],
   sourcePath: string,
   selfPropsOrName?: Record<string, unknown> | string
 ): Promise<ResolvedStatFeature[]> {
-  const selfProps: Record<string, unknown> =
+  const baseSelfProps: Record<string, unknown> =
     typeof selfPropsOrName === "string"
       ? { name: selfPropsOrName.toLowerCase() }
       : selfPropsOrName && typeof selfPropsOrName === "object"
-        ? selfPropsOrName
+        ? { ...selfPropsOrName }
         : {};
-  const entries = refs.map((raw) => normalizeFeatureEntry(raw));
+  const crNum = parseCrNumeric(baseSelfProps.cr_num ?? baseSelfProps.cr);
+  if (crNum !== null) {
+    if (baseSelfProps.cr_num === undefined) baseSelfProps.cr_num = crNum;
+    if (baseSelfProps.pb === undefined) baseSelfProps.pb = pbForCrNumeric(crNum);
+  }
+  const selfProps = baseSelfProps;
+  const entries = refs
+    .map((raw) => normalizeFeatureEntry(raw))
+    .filter((entry): entry is StatFeatureEntry => entry === null || isFeatureActiveAtCr(entry, crNum));
   const app = (
     globalThis as unknown as {
       app?: {
@@ -381,8 +422,7 @@ export async function resolveStatFeatures(
         const autoVal = resolvePath(selfProps, feature.auto);
         if (autoVal != null) tierKey = String(autoVal);
       }
-      const tierValues =
-        (tierKey != null ? feature.tiers[tierKey] : undefined) ?? feature.tiers[Object.keys(feature.tiers)[0]];
+      const tierValues = matchTierValues(feature.tiers, tierKey);
       if (tierValues && typeof tierValues === "object") {
         mergedParams = { ...tierValues, ...ref };
       }

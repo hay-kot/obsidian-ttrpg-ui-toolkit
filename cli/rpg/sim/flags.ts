@@ -782,10 +782,21 @@ export function parseSimArgv(tokens: string[]): ParsedSim {
     return { subcommand: tokens[0] === "help" ? "help" : undefined, help: true, options: defaultOptions(undefined) };
   }
 
+  // Allow signed step shifts after `--cr` (e.g. `rpg sim scale "Owlbear" --cr -2`) without `parseArgs` reading `-2` as a flag.
+  const normalizedTokens: string[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    if (tokens[i] === "--cr" && i + 1 < tokens.length && /^[+-]\d+$/.test(tokens[i + 1])) {
+      normalizedTokens.push(`--cr=${tokens[i + 1]}`);
+      i++;
+    } else {
+      normalizedTokens.push(tokens[i]);
+    }
+  }
+
   let parsed;
   try {
     parsed = parseArgs({
-      args: tokens,
+      args: normalizedTokens,
       allowPositionals: true,
       strict: true,
       options: parseOptionsTable(),
@@ -804,6 +815,7 @@ export function parseSimArgv(tokens: string[]): ParsedSim {
     subcommand === "equivalents" ||
     subcommand === "build" ||
     subcommand === "homebrew" ||
+    subcommand === "scale" ||
     subcommand === "templates" ||
     subcommand === "calibrate" ||
     subcommand === "spells" ||
@@ -1250,6 +1262,7 @@ const ROLES_FLAGS = [
   "help",
 ];
 const EQUIVALENTS_FLAGS = ["role", "steps", "habitat", "type", "limit", "vault", "json", "help"];
+const SCALE_FLAGS = ["cr", "name", "role", "type", "habitat", "write", "brief", "vault", "json", "help"];
 const BALANCE_FLAGS = [
   "source",
   "status",
@@ -1316,6 +1329,32 @@ export function validateForSubcommand(subcommand: string, options: SimOptions): 
     }
     if (options.set.length && (options.write || options.args.length)) {
       throw new UsageError("--set writes the balance stamps it names: pass it without --write or notes.");
+    }
+  }
+  if (subcommand === "scale") {
+    for (const flag of options.given) {
+      if (!SCALE_FLAGS.includes(flag)) throw new UsageError(`--${flag} is not a flag of \`scale\`.`);
+    }
+    if (options.args.length !== 1) {
+      throw new UsageError("`scale` needs one monster note to scale (quote a name with spaces).");
+    }
+    if (options.cr === undefined) {
+      throw new UsageError(
+        "--cr is required: pass a target CR (e.g. 5 or 1/2) or a signed step shift (e.g. +2 or -2)."
+      );
+    }
+    if (!/^[+-]\d+$/.test(options.cr.trim())) {
+      try {
+        parseCr(options.cr);
+      } catch {
+        throw new UsageError(
+          `--cr must be a CR (e.g. 1/4, 1/2, 5) or a signed step shift (e.g. +2, -2), got "${options.cr}".`
+        );
+      }
+    }
+    if (options.roles.length > 1) throw new UsageError("`scale` takes at most one --role.");
+    if (options.write && options.name === undefined) {
+      throw new UsageError('--write requires --name "<New Name>" so the base bestiary note is not overwritten.');
     }
   }
   if (subcommand === "homebrew") {
@@ -1424,6 +1463,9 @@ Usage:
   rpg sim homebrew "<base note>" --name "<new name>" [--role R] [--template T [--choose O] [--trait F]...] [--cr C] [--type "<type line>"] [--habitat H] [--write]
     (a new creature from a statblock: reflavoured, a role template, a creature template, a new CR;
      a draft in worldbuilding/bestiary/homebrew/)
+  rpg sim scale "<monster note>" --cr <C|+N|-N> [--name "<new name>" [--write]] [--role R] [--type "<type line>"] [--habitat H] [--brief]
+    (scales a monster up or down preserving its Niche Archetype: PB, proficient saves, Multiattack swings,
+     spell circles, attack bonus, save DC, idiomatic damage dice, and ToV expected HP; --monster "<note> at CR <C>" runs it live)
   rpg sim spells [<spell note or folder>...] [--write] [--limit N]
     (a roll: for each spell note that has none, read from its text, for the sheet, the log's cards and the
      simulator; a dry run lists them, --write puts them in the notes; a note with a roll: is never touched)

@@ -130,4 +130,28 @@ describe("normalizeFeatures — inline and referenced features", () => {
     expect(blank.balance).toBeUndefined();
     expect(blank.source).toBeUndefined();
   });
+
+  it("filters fluid statblock features by min_cr and max_cr when cr is numeric", () => {
+    const low = mapMonster({
+      name: "Fluid Bandit",
+      cr: "1/2",
+      features: [
+        { name: "Dagger", type: "action", text: "+4 to hit.", max_cr: "1" },
+        { name: "Multiattack", type: "action", text: "Makes two attacks.", min_cr: 2 },
+        { ref: "@[[Traits]]#Parry", min_cr: "1/2", max_cr: 8 },
+      ],
+    });
+    expect(low.features.map((f) => ("ref" in f ? f.ref : f.name))).toEqual(["Dagger", "@[[Traits]]#Parry"]);
+
+    const high = mapMonster({
+      name: "Fluid Bandit",
+      cr: "5",
+      features: [
+        { name: "Dagger", type: "action", text: "+4 to hit.", max_cr: "1" },
+        { name: "Multiattack", type: "action", text: "Makes two attacks.", min_cr: 2 },
+        { ref: "@[[Traits]]#Parry", min_cr: "1/2", max_cr: 8 },
+      ],
+    });
+    expect(high.features.map((f) => ("ref" in f ? f.ref : f.name))).toEqual(["Multiattack", "@[[Traits]]#Parry"]);
+  });
 });

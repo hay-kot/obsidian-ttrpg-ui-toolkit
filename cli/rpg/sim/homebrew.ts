@@ -201,7 +201,7 @@ export const simHomebrew: SimHandler = async (ctx: Ctx, options: SimOptions) => 
   const dprNow = Math.round(guess.ratios.dpr * aim);
   if (cr !== baseCr) {
     notes.push(
-      `Damage per round is about ${dprNow} (the table's ${Math.round(aim)} for CR ${CR_TEXT(cr)}): rewrite attack damage that is plain text in its features to come near it.`
+      `Damage per round is about ${dprNow} (the table's ${Math.round(aim)} for CR ${CR_TEXT(cr)}): rewrite attack damage that is plain text in its features to come near it, or use \`rpg sim scale "${base.name}" --cr ${CR_TEXT(cr)} --name "${name}"\` to inline and rescale attacks, DCs, Multiattack and spell circles automatically.`
     );
   }
   // Text written for the base names it: "the wolf's Perception". Those features are the base's own words.

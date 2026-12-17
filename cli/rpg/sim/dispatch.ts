@@ -24,8 +24,9 @@ export interface SimDeps {
   balance?: SimHandler;
   /** `rpg sim build …`. */
   build?: SimHandler;
-  /** `rpg sim homebrew …`. */
+  /** `rpg sim homebrew …` and `rpg sim scale …`. */
   homebrew?: SimHandler;
+  scale?: SimHandler;
   /** `rpg sim templates …`. */
   templates?: SimHandler;
   /** `rpg sim lineages …`. */
@@ -72,20 +73,22 @@ export async function simMain(tokens: string[], io: SimIo, deps: SimDeps): Promi
                     ? deps.build
                     : subcommand === "homebrew"
                       ? deps.homebrew
-                      : subcommand === "templates"
-                        ? deps.templates
-                        : subcommand === "lineages"
-                          ? deps.lineages
-                          : subcommand === "calibrate"
-                            ? deps.calibrate
-                            : subcommand === "spells"
-                              ? deps.spells
-                              : subcommand === "balance"
-                                ? deps.balance
-                                : undefined;
+                      : subcommand === "scale"
+                        ? deps.scale
+                        : subcommand === "templates"
+                          ? deps.templates
+                          : subcommand === "lineages"
+                            ? deps.lineages
+                            : subcommand === "calibrate"
+                              ? deps.calibrate
+                              : subcommand === "spells"
+                                ? deps.spells
+                                : subcommand === "balance"
+                                  ? deps.balance
+                                  : undefined;
     if (!handler) {
       return usage(
-        `Unknown subcommand "${subcommand}" (use run, suggest, plan, build, homebrew, templates, lineages, calibrate, spells, catalog, roles, equivalents or balance).`
+        `Unknown subcommand "${subcommand}" (use run, suggest, plan, build, homebrew, scale, templates, lineages, calibrate, spells, catalog, roles, equivalents or balance).`
       );
     }
     validateForSubcommand(subcommand, options);
