@@ -9,8 +9,9 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, wr
 import { dirname, join } from "node:path";
 import { parseSessionLogBlock } from "lib/domains/session-log";
 import { effectLine, effectWarnings, openEffects } from "lib/domains/session-log/effects";
+import { actionRollSpot } from "lib/domains/session-log/log-blocks";
 import type { Ctx } from "../app";
-import { blockCommand } from "../commands/blocks";
+import { blockCommand, logBody } from "../commands/blocks";
 import { logState, renderLog } from "../commands/log";
 import { prefsForGm, readPrefs } from "lib/domains/gm-link/prefs";
 import { fencesOf } from "../fences";
@@ -27,6 +28,7 @@ import {
   writeNotebook,
 } from "./notebook";
 import { findCard, playCard, rollDice, slotsOf, type SetRoll } from "./play";
+import { partyReactions } from "./reactions";
 import { loadScreen, type Screen } from "./screen";
 import { finishLines, gmState } from "./state";
 
@@ -56,7 +58,7 @@ export interface GmOptions {
   faces?: string;
   /** Why a roll is set by hand: kept in the notebook. */
   why?: string;
-  /** Put the line after this log block (`b215`) instead of at the end. */
+  /** Put the line after this log block (`b215`) instead of at the end; `@` or `@Talon`: with the last action's rolls, before its `=>`. */
   after?: string;
 }
 
@@ -334,7 +336,14 @@ export async function gmRoll(
   const set = setRollOf(o);
   const line = takenAs(rollDice(expr, o.label, Math.random, set), o.resist);
   let where: string;
-  if (o.after) {
+  if (o.after?.trim().startsWith("@")) {
+    // `--after @` / `--after @Talon`: with the action's rolls, before its outcome.
+    if (!("log" in destination(o.into))) throw new Error("--after puts a line in the log: leave --into as log.");
+    const who = o.after.trim().slice(1);
+    const spot = actionRollSpot(logBody(ctx, s.file.path, s.nth).body, who || undefined);
+    blockCommand(ctx, s.file.path, spot.id, { nth: s.nth, [spot.where]: line, dice: true });
+    where = `Written to the log of ${s.file.path}, with the action \`${spot.action.slice(0, 80)}\` (${spot.where} ${spot.id}).`;
+  } else if (o.after) {
     if (!("log" in destination(o.into))) throw new Error("--after puts a line in the log: leave --into as log.");
     const placed = blockCommand(ctx, s.file.path, o.after, { nth: s.nth, after: line, dice: true });
     where = `Written to the log of ${s.file.path}, after ${placed.id}${placed.added[0] ? ` (now ${placed.added[0].id}; ids after it have moved)` : ""}.`;
@@ -503,6 +512,20 @@ export async function gmMode(ctx: Ctx, ref: string, mode: string): Promise<{ val
   return { value: { mode }, text: `GM mode: ${mode}.${moved}` };
 }
 
+/** In a fight, each PC's reactions by name: what to check after every foe's action. */
+async function reactionsBrief(ctx: Ctx, ref: string): Promise<string[]> {
+  try {
+    const r = await partyReactions(ctx, ref);
+    return [
+      "## Reactions to watch (the fight is on: check them after every foe's action; rpg gm reactions for triggers)",
+      ...r.pcs.map((pc) => `- ${pc.name}: ${pc.reactions.map((x) => x.name).join(", ") || "none"}`),
+      "",
+    ];
+  } catch {
+    return [];
+  }
+}
+
 /** Prep shown to the player: moved from the hidden notebook into the open one (the session stays secret). */
 export async function gmReveal(
   ctx: Ctx,
@@ -573,6 +596,10 @@ export async function gmBrief(ctx: Ctx, ref: string, o: GmOptions): Promise<{ va
           "",
         ]
       : []),
+    ...(state.combat?.open ? await reactionsBrief(ctx, ref) : []),
+    "## What the party carries",
+    `Not listed here: read it with \`rpg gm inventory "${s.file.basename}" [--grep word]\` before you say what the party has or lacks.`,
+    "",
     "## Notebook",
     nb.standing ? nb.standing : "No standing notes yet.",
     "",

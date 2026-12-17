@@ -93,6 +93,7 @@ export default withMermaid(
           items: [
             { text: "rpg CLI Reference", link: "/rpg-cli" },
             { text: "An LLM as Game Master", link: "/game-master" },
+            { text: "GM mistakes", link: "/gm-mistakes" },
             { text: "The GM Link (GitHub Relay)", link: "/gm-link" },
           ],
         },

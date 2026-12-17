@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { blockProse, editBlock, findBlock, holdsDice, logBlocksOf, moveBlock, parseBlockId } from "./log-blocks";
+import {
+  actionRollSpot,
+  blockProse,
+  editBlock,
+  findBlock,
+  holdsDice,
+  logBlocksOf,
+  moveBlock,
+  parseBlockId,
+} from "./log-blocks";
 
 const BODY = [
   "? [CF-1] Does the scene happen as expected?",
@@ -138,5 +147,23 @@ describe("moveBlock", () => {
     const r = moveBlock(BODY, "b7.3", "b4", "after");
     expect(r.body.split("\n")[5]).toBe("=> He heard her out. [Time: +5m] [Jacqui/Guidance-1]");
     expect(() => moveBlock(BODY, "b7", "b7.2", "after")).toThrow(/itself/);
+  });
+});
+
+describe("actionRollSpot", () => {
+  it("finds the last action, or the last of an actor, and the place before its outcome", () => {
+    expect(actionRollSpot(BODY)).toEqual({
+      id: "b7.3",
+      where: "before",
+      action: "@(Jacqui) Persuades the [[Sergeant|sergeant]]",
+    });
+    expect(actionRollSpot(BODY, "Jacqui").id).toBe("b7.3");
+    const open = "@(Talon) Aim, Longbow → Zombie\nd: Talon · Longbow | d20+8=20 vs AC 8 -> Success";
+    expect(actionRollSpot(open, "talon")).toMatchObject({ id: "b0.2", where: "after" });
+    expect(actionRollSpot("@[[Talon Pallton|Talon]] Shoots\n=> It flew.", "Talon")).toMatchObject({
+      id: "b0.2",
+      where: "before",
+    });
+    expect(() => actionRollSpot(BODY, "Lilith")).toThrow(/No action of Lilith/);
   });
 });

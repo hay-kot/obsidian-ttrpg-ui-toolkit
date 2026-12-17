@@ -42,6 +42,8 @@ import {
   gmSay,
 } from "./gm/commands";
 import { consult, renderPassages, renderShelf, shelf, systemRoot } from "./gm/consult";
+import { partyInventory, renderInventory } from "./gm/inventory";
+import { partyReactions, renderReactions } from "./gm/reactions";
 import GUIDE from "./gm/guide.md";
 import { forkLine, listLines, listSessions, packSession, saveLine, switchLine, unpackSession } from "./session/lines";
 import { manifest, renderManifest } from "./session/manifest";
@@ -101,11 +103,18 @@ Game Master (the session's log and GM notebook are written; rpg gm guide explain
                                        a roll not rolled here (the player's, or one forgotten): its
                                        faces chosen to come to N, or the faces given; marked "(by hand)",
                                        the reason kept in the notebook; --after puts it after that block
+              [--after @ | --after @Talon]   with the last action's (or Talon's) rolls, before its =>
   rpg gm say <session> <line> | --file <path>
                                        lines for the log (no dice in them)
   rpg gm consult <words> [--in folder]… [--limit N]
                                        passages of the books that hold the words
   rpg gm shelf <session>               what the vault holds, by folder
+  rpg gm inventory <session> [--grep word]
+                                       what the party carries: sheets, the containers they carry
+                                       (Kowyn's Bag…) and the log's [Inv:] changes; read before you
+                                       say what the party has or lacks
+  rpg gm reactions <session>           each PC's reactions and what triggers them (features,
+                                       prepared spells, opportunity attacks): check after every foe's action
   rpg gm prep <session> <title> [--note text]… [--when text] [--status idea|ready|used|dropped]
                [--attach note]… [--ask encounter|npc|scene|…] [--map note --level N --hex q,r]
                                        a prep draft in the notebook, made or changed
@@ -327,6 +336,17 @@ async function main(): Promise<number> {
           limit: values.limit ? Number(values.limit) : undefined,
         });
         r = { value: found, text: renderPassages(found) };
+        break;
+      }
+      case "inventory":
+      case "items": {
+        const inv = await partyInventory(ctx, session());
+        r = { value: inv, text: renderInventory(inv, values.grep ?? (b || undefined)) };
+        break;
+      }
+      case "reactions": {
+        const rx = await partyReactions(ctx, session());
+        r = { value: rx, text: renderReactions(rx) };
         break;
       }
       case "shelf": {

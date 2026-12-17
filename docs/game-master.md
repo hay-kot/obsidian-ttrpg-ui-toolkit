@@ -20,6 +20,7 @@ rpg gm brief "<session>"      # where play stands
 | **State**         | `rpg gm brief`: the mode, the Chaos Factor and other dials, the Threads and Characters lists, the notebook's standing notes and prep, then all of `rpg log` (party, foes, fight, journey, clock, last lines).                                                                                                                                                                                                                                                                                                                                     |
 | **The GM Screen** | `rpg gm cards [words]` lists the session's GM cards with their slots; `rpg gm play` plays one. The same cards the log's GM drawer holds, loaded by the same code (`lib/services/gm-loader.ts`).                                                                                                                                                                                                                                                                                                                                                   |
 | **The books**     | `rpg gm consult <words> [--in folder]` finds passages by heading across the vault; `rpg gm shelf` shows what is where; `rpg lookup` reads a note; `rpg character`, `rpg map` as before.                                                                                                                                                                                                                                                                                                                                                           |
+| **The party**     | `rpg gm inventory [--grep word]`: what the party carries (each sheet's inventory, the containers they carry such as Kowyn's Bag, the log's `[Inv:]` changes, marked when the note lists them already). `rpg gm reactions`: each PC's reactions with their triggers (opportunity attack, features, prepared reaction spells); in a fight the brief names them.                                                                                                                                                                                     |
 | **Dice**          | `rpg gm roll`. Rolled in the CLI, written in the same step.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | **Its own lines** | `rpg blocks` cuts the log into the prose view's blocks, each with an id (`b12`, a line `b12.3`), raw or `--prose`; `rpg block <id>` shows one and changes it (`--words`, `--replace`, `--tag`, `--untag`, `--after`, `--delete`, `--move-after`…), never a line with dice; `--explain` reads its rolls back (faces, kept dice, natural d20, open effects, totals or outcomes that do not add up); `rpg blocks --grep` finds a name; `rpg time` gives the clock scene by scene; `rpg undo` puts a note back as it was before the CLI's last write. |
 
@@ -32,6 +33,8 @@ rpg gm brief "<session>"      # where play stands
   never written goes in with `rpg gm roll --result N` (faces chosen to reach
   it) or `--faces`, marked "(by hand)" in its label, its required `--why` kept
   in the notebook, and `--after <block>` puts it where it belonged.
+  `--after @` (or `@Talon`) puts a roll with the last action's (or Talon's)
+  rolls, before its `=>`, when the action and its outcome were written first.
 - **A card's conclusion comes after its rolls.** A card that ends in what the
   dice come to (`! {{event}}`, `=> … is named {{result?}}`) is written without
   that line; the command prints it for the model to write once it has read the
@@ -42,6 +45,12 @@ rpg gm brief "<session>"      # where play stands
 - **Only the session is written.** The CLI's vault still refuses writes; the
   log and the notebook are written by `cli/rpg/write.ts`, which copies a note
   to `.rpg-backups/cli/` first (the last 40 are kept).
+
+## Mistakes, and what guards against them
+
+Mistakes a GM model made in play, why they happened, and what in the guide
+or the tools now prevents each, are logged in [GM mistakes](./gm-mistakes.md).
+Add to it when the player corrects one the tools could have caught.
 
 ## Secret or open
 
