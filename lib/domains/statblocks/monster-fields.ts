@@ -60,6 +60,41 @@ function crDisplay(value: unknown): string | undefined {
   return cleaned || undefined;
 }
 
+/** Parse a ToV CR string or number (`"1/8"`, `"1/4"`, `"1/2"`, `5`) into a number, or null if non-numeric (`"—"`). */
+export function parseCrNumeric(value: unknown): number | null {
+  if (typeof value === "number") return Number.isFinite(value) && value >= 0 ? value : null;
+  if (typeof value !== "string") return null;
+  const s = value.replace(/^#?\s*cr[\s-]*/i, "").trim();
+  if (!s) return null;
+  if (s === "1/8") return 0.125;
+  if (s === "1/4") return 0.25;
+  if (s === "1/2") return 0.5;
+  if (/^\d+(\.\d+)?$/.test(s)) return Number(s);
+  return null;
+}
+
+/** Tales of the Valiant Proficiency Bonus by CR (`+2` for CR 0–4 up to `+9` for CR 29–30). */
+export function pbForCrNumeric(cr: number): number {
+  if (cr <= 4) return 2;
+  if (cr <= 8) return 3;
+  if (cr <= 12) return 4;
+  if (cr <= 16) return 5;
+  if (cr <= 20) return 6;
+  if (cr <= 24) return 7;
+  if (cr <= 28) return 8;
+  return 9;
+}
+
+/** True when a fluid statblock feature is active at `crNum` given optional `min_cr` / `max_cr` bounds. */
+export function isFeatureActiveAtCr(entry: { min_cr?: unknown; max_cr?: unknown }, crNum: number | null): boolean {
+  if (crNum === null) return true;
+  const minCr = entry.min_cr !== undefined ? parseCrNumeric(entry.min_cr) : null;
+  if (minCr !== null && crNum < minCr - 1e-6) return false;
+  const maxCr = entry.max_cr !== undefined ? parseCrNumeric(entry.max_cr) : null;
+  if (maxCr !== null && crNum > maxCr + 1e-6) return false;
+  return true;
+}
+
 /** Canonicalize a feature `type` so section grouping and consumers agree. */
 export function normalizeFeatureType(raw: unknown): string | undefined {
   if (typeof raw !== "string") return undefined;
@@ -106,10 +141,15 @@ export function normalizeFeatureEntry(entry: unknown): StatFeatureEntry | null {
     const name = typeof obj.name === "string" ? obj.name.trim() : "";
     const text = typeof obj.text === "string" ? obj.text.replace(/^\n+|\n+$/g, "") : "";
     const type = normalizeFeatureType(obj.type);
+    const minCr = typeof obj.min_cr === "string" || typeof obj.min_cr === "number" ? obj.min_cr : undefined;
+    const maxCr = typeof obj.max_cr === "string" || typeof obj.max_cr === "number" ? obj.max_cr : undefined;
     if (name || text.trim()) {
       return {
+        ...obj,
         ...(name ? { name } : {}),
         ...(type ? { type } : {}),
+        ...(minCr !== undefined ? { min_cr: minCr } : {}),
+        ...(maxCr !== undefined ? { max_cr: maxCr } : {}),
         text,
       };
     }
@@ -117,12 +157,12 @@ export function normalizeFeatureEntry(entry: unknown): StatFeatureEntry | null {
   return null;
 }
 
-export function normalizeFeatures(raw: unknown): StatFeatureEntry[] {
+export function normalizeFeatures(raw: unknown, activeCrNum: number | null = null): StatFeatureEntry[] {
   if (!Array.isArray(raw)) return [];
   const out: StatFeatureEntry[] = [];
   for (const entry of raw) {
     const normalized = normalizeFeatureEntry(entry);
-    if (normalized) out.push(normalized);
+    if (normalized && isFeatureActiveAtCr(normalized, activeCrNum)) out.push(normalized);
   }
   return out;
 }
@@ -184,20 +224,28 @@ export function mapMonster(self: Record<string, unknown>): StatMonsterData {
   const category = stringifyValue(self.category) || stringifyValue(self.group);
   const role = stringifyValue(self.role);
   const subrole = stringifyValue(self.subrole);
+  const source = stringifyValue(self.source);
+  const hasBalance =
+    self.balance !== undefined && self.balance !== null && !(typeof self.balance === "string" && isBlank(self.balance));
+
+  const cr = crDisplay(self.cr);
+  const crNum = parseCrNumeric(cr);
 
   return {
     name: typeof self.name === "string" ? self.name : "",
     type: stringifyValue(self.type),
-    cr: crDisplay(self.cr),
+    cr,
     habitat: isBlank(habitat) ? undefined : habitat,
     treasure: isBlank(treasure) ? undefined : treasure,
     ...(isBlank(role) ? {} : { role }),
     ...(isBlank(subrole) ? {} : { subrole }),
+    ...(hasBalance ? { balance: self.balance } : {}),
+    ...(isBlank(source) ? {} : { source }),
     category: isBlank(category) ? undefined : category,
     stats,
     abilities: normalizeAbilities(abilSrc),
     ...unknownOf(abilSrc),
-    features: normalizeFeatures(self.features),
+    features: normalizeFeatures(self.features, crNum),
     text: typeof self.text === "string" && self.text.trim() ? self.text : undefined,
     image: typeof self.image === "string" && self.image.trim() ? self.image : undefined,
   };

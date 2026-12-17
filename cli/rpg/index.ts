@@ -124,6 +124,8 @@ Encounter simulator (seedable Monte Carlo over party notes and bestiary notes; r
   rpg sim catalog init|draft|add|confirm|remove|check|suggest|list …
                                        a party's catalog of ready encounters, each stamped fit, too-easy or
                                        too-hard for the party (docs/encounter-catalog.md)
+  rpg sim balance [<note>…] [--source official|adapted|wotc|kp5e|third-party]… [--status S]… [--niche K] [--brief]
+                                       statblock balance against ToV CR benchmarks, official peers and niches
 
 Sessions:
   rpg session list                     notes that are sessions

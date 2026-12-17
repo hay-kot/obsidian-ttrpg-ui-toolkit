@@ -472,10 +472,34 @@ function monsterSpells(
 }
 
 /** A bestiary note as a combatant. Throws naming the note (or the note and feature ref) it cannot load. */
-/** "Mage with Void-Blessed": the creature and the template note to apply to it ("Mage" alone has none). */
-function splitTemplate(ref: string): { note: string; template?: string } {
-  const m = ref.match(/^(.+?)\s+with\s+(?:the\s+)?(.+?)(?:\s+template)?$/i);
-  return m ? { note: m[1].trim(), template: m[2].trim() } : { note: ref };
+/** "Mage with Void-Blessed" / "Owlbear at CR 6" / "Goblin@cr=2": optional template and fluid CR override. */
+function splitTemplateAndCr(ref: string): { note: string; template?: string; crSpec?: string } {
+  let rest = ref.trim();
+  let crSpec: string | undefined;
+  let template: string | undefined;
+
+  // Match trailing `@cr=<val>` or `at CR <val>` before or after `with <template>`
+  const extractCr = (s: string): string => {
+    const atTag = s.match(/^(.+?)(?:\s*@cr=([+-]?\d+(?:\/\d+)?))$/i);
+    if (atTag) {
+      crSpec = atTag[2].trim();
+      return atTag[1].trim();
+    }
+    const atWords = s.match(/^(.+?)\s+at\s+CR\s+([+-]?\d+(?:\/\d+)?)$/i);
+    if (atWords) {
+      crSpec = atWords[2].trim();
+      return atWords[1].trim();
+    }
+    return s;
+  };
+
+  rest = extractCr(rest);
+  const m = rest.match(/^(.+?)\s+with\s+(?:the\s+)?(.+?)(?:\s+template)?$/i);
+  if (m) {
+    template = m[2].trim();
+    rest = extractCr(m[1].trim());
+  }
+  return { note: rest, ...(template ? { template } : {}), ...(crSpec ? { crSpec } : {}) };
 }
 
 /** A creature and a template as the one reference the simulator loads: "Mage with Void-Blessed". */
@@ -484,33 +508,56 @@ export function withTemplate(note: string, template: string | undefined): string
 }
 
 export async function loadMonster(ctx: Ctx, ref: string): Promise<LoadedMonster> {
-  const { note: baseRef, template } = splitTemplate(ref);
+  const { note: baseRef, template, crSpec } = splitTemplateAndCr(ref);
   const file = findFile(ctx, baseRef);
   if (!file) throw new Error(`No monster note "${baseRef}"`);
   // A name ("Goblin") reads through readMonsterNote, which looks past a note of the same name that is no monster.
   const state = readMonsterNote(ctx, baseRef.includes("/") ? file.path : baseRef);
   if (state.kind === "non-monster") throw new Error(`"${baseRef}" is not a monster note (no stat.monster block)`);
   if (state.kind === "unresolvable") throw new Error(`"${baseRef}" cannot be read as a monster: ${state.why}`);
-  if (!template) return monsterOf(ctx, state.file, state.yaml);
+
+  let workingYaml = state.yaml;
+  let scaledTag: string | undefined;
+  if (crSpec !== undefined) {
+    const { parseCrOrSteps, scaleNoteInVault } = await import("./scale");
+    const scaled = await scaleNoteInVault(ctx, state.file.path, workingYaml, parseCrOrSteps(crSpec));
+    workingYaml = scaled.data;
+    scaledTag = `CR ${scaled.changes.toCr}`;
+  }
+
+  if (!template) {
+    const loaded = await monsterOf(ctx, state.file, workingYaml);
+    if (!scaledTag) return loaded;
+    const key = `${state.file.path} at ${scaledTag}`;
+    const displayName = `${loaded.name} (${scaledTag})`;
+    return {
+      ...loaded,
+      note: key,
+      name: displayName,
+      actor: { ...loaded.actor, key, name: displayName },
+    };
+  }
 
   // A template: the base creature's features worked into it, as `rpg sim homebrew --template` does.
   // Loaded when asked for: templates.ts reads this module's constants as it loads.
   const { templateNamed, TEMPLATES_FOLDER } = await import("./templates");
   const t = templateNamed(ctx, template);
   if (!t) throw new Error(`No template "${template}" in ${TEMPLATES_FOLDER} (\`rpg sim templates\` lists them)`);
-  const base = await monsterOf(ctx, state.file, state.yaml);
-  const applied = applyTemplateBlock({ ...state.yaml }, t.block, {
+  const base = await monsterOf(ctx, state.file, workingYaml);
+  const applied = applyTemplateBlock({ ...workingYaml }, t.block, {
     baseName: base.name,
     baseFeatures: base.features,
     cr: crNumber(base.cr),
   });
   const monster = await monsterOf(ctx, state.file, applied.data, { templated: true });
-  const key = withTemplate(state.file.path, t.name);
+  const keyBase = scaledTag ? `${state.file.path} at ${scaledTag}` : state.file.path;
+  const key = withTemplate(keyBase, t.name);
+  const suffix = scaledTag ? `${scaledTag}, ${t.name}` : t.name;
   return {
     ...monster,
     note: key,
-    name: `${base.name} (${t.name})`,
-    actor: { ...monster.actor, key, name: `${base.name} (${t.name})` },
+    name: `${base.name} (${suffix})`,
+    actor: { ...monster.actor, key, name: `${base.name} (${suffix})` },
     template: t.name,
   };
 }

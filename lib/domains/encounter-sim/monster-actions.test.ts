@@ -88,6 +88,12 @@ describe("classifyMonsterFeature: attacks", () => {
   it("keeps a flat 'plus' group too, and skips one the engine cannot roll", () => {
     expect(extraDamagesOf("11 (2d8 + 2) slashing damage plus 4 fire damage")).toEqual([{ expr: "4", type: "fire" }]);
     expect(extraDamagesOf("5 (1d6 + 2) piercing damage")).toEqual([]);
+    expect(
+      extraDamagesOf("7 (1d8 + 3) piercing damage plus 13 (3d8) damage of the type determined by Artistic Expression.")
+    ).toEqual([{ expr: "3d8" }]);
+    expect(
+      extraDamagesOf("10 (2d6 + 3) piercing damage plus 18 (4d8) cold, fire, lightning, poison, or thunder damage")
+    ).toEqual([{ expr: "4d8", type: "cold" }]);
   });
 
   it("reads a flat first group even when dice follow it", () => {

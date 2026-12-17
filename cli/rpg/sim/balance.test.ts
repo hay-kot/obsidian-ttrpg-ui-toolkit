@@ -1,0 +1,222 @@
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { boot } from "../app";
+import { simBalance, withBalanceYaml } from "./balance";
+import { simMain } from "./dispatch";
+import { parseSimArgv, validateForSubcommand } from "./flags";
+
+const BESTIARY = "tales-of-the-valiant/worldbuilding/bestiary";
+
+const TRAITS = [
+  "# Traits",
+  "```rpg feature.details",
+  'name: "Multiattack"',
+  "type: action",
+  "---",
+  "The creature makes two Claw attacks.",
+  "```",
+  "```rpg feature.details",
+  'name: "Claw"',
+  "type: action",
+  "---",
+  "*Melee Weapon Attack:* +4 to hit, reach 5 ft., one target. *Hit:* 7 (1d8 + 3) slashing damage.",
+  "```",
+  "```rpg feature.details",
+  'name: "Weak Scratch"',
+  "type: action",
+  "---",
+  "*Melee Weapon Attack:* +3 to hit, reach 5 ft., one target. *Hit:* 4 (1d4 + 2) slashing damage.",
+  "```",
+  "",
+].join("\n");
+
+function monsterNote(args: {
+  name: string;
+  source: string;
+  cr: string;
+  hp: number;
+  ac: number;
+  refs: string[];
+}): string {
+  return [
+    "---",
+    `source: '${args.source}'`,
+    "---",
+    `# ${args.name}`,
+    "```rpg stat.monster",
+    `name: "${args.name}"`,
+    'type: "Medium Beast"',
+    `cr: "${args.cr}"`,
+    'role: "soldier"',
+    'subrole: "brute"',
+    "stats:",
+    `  ac: "${args.ac}"`,
+    `  hp: "${args.hp}"`,
+    '  speed: "30 ft."',
+    "abilities:",
+    "  str: 2",
+    "  dex: 2",
+    "  con: 2",
+    "  int: -4",
+    "  wis: 1",
+    "  cha: -3",
+    "features:",
+    ...args.refs.map((r) => `  - ref: "@[[Traits]]#${r}"`),
+    "```",
+    "",
+  ].join("\n");
+}
+
+function makeVault() {
+  const root = mkdtempSync(join(tmpdir(), "rpg-sim-balance-"));
+  const put = (path: string, text: string) => {
+    mkdirSync(join(root, path, ".."), { recursive: true });
+    writeFileSync(join(root, path), text);
+  };
+  put("Traits.md", TRAITS);
+  put(
+    `${BESTIARY}/families/beasts/Dire Wolf.md`,
+    monsterNote({
+      name: "Dire Wolf",
+      source: 'From **Tales of the Valiant** "Monster Vault" by **Kobold Press**.',
+      cr: "1",
+      hp: 40,
+      ac: 14,
+      refs: ["Multiattack", "Claw"],
+    })
+  );
+  put(
+    `${BESTIARY}/families/beasts/Cave Bear.md`,
+    monsterNote({
+      name: "Cave Bear",
+      source: 'From **Tales of the Valiant** "Monster Vault" by **Kobold Press**.',
+      cr: "1",
+      hp: 42,
+      ac: 13,
+      refs: ["Multiattack", "Claw"],
+    })
+  );
+  put(
+    `${BESTIARY}/families/beasts/Dire Wolf ᴰ.md`,
+    monsterNote({
+      name: "Dire Wolf",
+      source: 'Adapted to **Tales of the Valiant** from **D&D 5e** "Test".',
+      cr: "1",
+      hp: 20,
+      ac: 13,
+      refs: ["Weak Scratch"],
+    })
+  );
+  return { root, ctx: boot(root) };
+}
+
+function opts(...tokens: string[]) {
+  const { subcommand, options } = parseSimArgv(tokens);
+  validateForSubcommand(subcommand!, options);
+  return options;
+}
+
+describe("withBalanceYaml", () => {
+  it("inserts and replaces balance: cleanly after subrole:/role:/cr:", () => {
+    const base = [
+      "# Wolf",
+      "```rpg stat.monster",
+      'name: "Wolf"',
+      'cr: "1"',
+      'role: "soldier"',
+      "stats:",
+      '  ac: "14"',
+      "```",
+    ].join("\n");
+    const step1 = withBalanceYaml(base, "reviewed: custom boss")!;
+    expect(step1).toContain('role: "soldier"\nbalance: "reviewed: custom boss"\nstats:');
+    const step2 = withBalanceYaml(step1, { status: "undertuned", effective_cr: "1/2", dpr: 9 })!;
+    expect(step2).not.toContain("custom boss");
+    expect(step2).toContain("balance:\n  status: undertuned\n  effective_cr: 1/2\n  dpr: 9\nstats:");
+  });
+});
+
+describe("rpg sim balance", () => {
+  it("evaluates official and adapted monsters, cohorts, and duplicate niches", async () => {
+    const { ctx } = makeVault();
+    const res = (await simBalance(ctx, opts("balance"))).doc as {
+      monsters: number;
+      byStatus: Record<string, number>;
+      byNiche: Record<string, number>;
+      list: Array<{ monster: string; status: string; officialCohort?: { peerCount: number } }>;
+    };
+    expect(res.monsters).toBe(3);
+    expect(res.byStatus).toEqual({ undertuned: 1, balanced: 2 });
+    expect(res.byNiche).toEqual({ "duplicate-official": 1 });
+    expect(res.list[0].monster).toBe("Dire Wolf ᴰ");
+    expect(res.list[0].status).toBe("undertuned");
+    expect(res.list[0].officialCohort?.peerCount).toBe(2);
+  });
+
+  it("filters by --source, --status, --niche and --brief", async () => {
+    const { ctx } = makeVault();
+    const adapted = (await simBalance(ctx, opts("balance", "--source", "adapted", "--brief"))).doc as {
+      monsters: number;
+      list: Array<{ monster: string; status: string }>;
+    };
+    expect(adapted.monsters).toBe(1);
+    expect(adapted.list[0].monster).toBe("Dire Wolf ᴰ");
+
+    const dups = (await simBalance(ctx, opts("balance", "--niche", "duplicate"))).doc as { monsters: number };
+    expect(dups.monsters).toBe(1);
+  });
+
+  it("persists balance via --set and --write, respecting reviewed stamps unless --force", async () => {
+    const { root } = makeVault();
+    await simBalance(boot(root), opts("balance", "--set", "Dire Wolf ᴰ=reviewed: keep light"));
+    const afterSet = readFileSync(join(root, `${BESTIARY}/families/beasts/Dire Wolf ᴰ.md`), "utf8");
+    expect(afterSet).toContain('balance: "reviewed: keep light"');
+
+    // --write skips reviewed notes without --force
+    const write1 = (await simBalance(boot(root), opts("balance", "--source", "adapted", "--write"))).doc as {
+      written: number;
+    };
+    expect(write1.written).toBe(0);
+
+    // --write --force overwrites reviewed
+    const write2 = (await simBalance(boot(root), opts("balance", "--source", "adapted", "--write", "--force"))).doc as {
+      written: number;
+    };
+    expect(write2.written).toBe(1);
+    const afterForce = readFileSync(join(root, `${BESTIARY}/families/beasts/Dire Wolf ᴰ.md`), "utf8");
+    expect(afterForce).toContain("status: undertuned");
+  });
+
+  it("dispatches through simMain and rejects invalid flags", async () => {
+    const { root } = makeVault();
+    const out: string[] = [];
+    const err: string[] = [];
+    const code = await simMain(
+      ["balance", "Dire Wolf", "--brief"],
+      { out: (s) => out.push(s), err: (s) => err.push(s) },
+      {
+        context: () => boot(root),
+        run: async () => ({ doc: {} }),
+        suggest: async () => ({ doc: {} }),
+        balance: simBalance,
+      }
+    );
+    expect(code).toBe(0);
+    expect(JSON.parse(out[0]).monsters).toBe(1);
+
+    const bad = await simMain(
+      ["balance", "--trials", "10"],
+      { out: (s) => out.push(s), err: (s) => err.push(s) },
+      {
+        context: () => boot(root),
+        run: async () => ({ doc: {} }),
+        suggest: async () => ({ doc: {} }),
+        balance: simBalance,
+      }
+    );
+    expect(bad).toBe(1);
+    expect(err[0]).toContain("--trials is not a flag of `balance`");
+  });
+});

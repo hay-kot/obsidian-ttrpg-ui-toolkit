@@ -4,6 +4,7 @@
  */
 
 import { boot, findVault } from "../app";
+import { simBalance } from "./balance";
 import { simCatalog } from "./catalog";
 import { simMain, type SimIo } from "./dispatch";
 import { simBuild } from "./build";
@@ -11,6 +12,7 @@ import { simHomebrew } from "./homebrew";
 import { simPlan } from "./plan";
 import { simEquivalents, simRoles } from "./roles";
 import { simRun } from "./run";
+import { simScale } from "./scale";
 import { simSuggest } from "./suggest";
 import { simCalibrate } from "./calibrate";
 import { simLineages } from "./lineages";
@@ -31,9 +33,11 @@ export function simEntry(tokens: string[], io: SimIo): Promise<number> {
     equivalents: simEquivalents,
     build: simBuild,
     homebrew: simHomebrew,
+    scale: simScale,
     templates: simTemplates,
     lineages: simLineages,
     calibrate: simCalibrate,
     spells: simSpells,
+    balance: simBalance,
   });
 }

@@ -87,3 +87,15 @@ node scripts/pdf-import-compare.mjs <out>/<book> ../testing-vault/tales-of-the-v
 
 The figures to beat are in `docs/pdf-import.md`; also run the 5e SRD 5.1 and check its entity counts
 do not change. See `CLAUDE.md` (PDF import) for the books used.
+
+## 5. Adapt and verify imported statblocks
+
+When an imported book adds monster or NPC statblocks under `<system>/worldbuilding/bestiary/` and `<system>/worldbuilding/traits/features/`:
+
+1. Run the vault's automated ToV prose & PDF-artifact pass (`python3 tools/bestiary/adapt_tov_statblocks.py <paths> --check`, then `--write`) to normalize 5e terminology (`DEX save`, `keensense`, `N-circle`, ToV spell links) and catch OCR margin stutters (`*HHHit:*`), heavy-armor `Perception`/`Stealth` spillover, bled `***Subfeature.***` headings, `CR —` summons (`rpg stat.summon`), and generic NPCs (`bestiary/npcs/`).
+2. Assign Monster Vault roles and verify ToV CR balance against the 8 Niche Archetype baselines:
+   ```
+   node cli/dist/rpg.cjs sim roles "<book-bestiary-notes>" --write
+   node cli/dist/rpg.cjs sim balance "<book-bestiary-notes>" --brief
+   ```
+3. Follow `docs/statblock-adaptation-and-scaling.md` (or load the `tov-statblocks` skill) when converting 2014 slotted casters to ToV action `Spellcasting`, tuning HP/DPR, or scaling CR with `rpg sim scale`.

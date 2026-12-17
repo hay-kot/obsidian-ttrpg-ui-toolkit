@@ -170,6 +170,8 @@ export interface DndUIToolkitSettings {
   hexGridLines: boolean;
   /** Monster role chips for roles a statblock does not write: every guess, the fairly sure ones, or none. */
   statblockRoleGuesses: "all" | "sure" | "none";
+  /** ToV statblock balance readout on the CR header: every monster, flagged ones, written `balance:` only, or off. */
+  statblockBalance: "all" | "flagged" | "written" | "none";
   /** Hide a note's title (its `# heading` and the inline title) when the note is only one `rpg` block. */
   hideSingleBlockTitle: boolean;
   /** Links to vocabulary notes read as plain text and show their card on a long hover or a tap. */
@@ -231,6 +233,7 @@ export const DEFAULT_SETTINGS: DndUIToolkitSettings = {
   hexDefaultPack: "basic",
   hexGridLines: false,
   statblockRoleGuesses: "sure",
+  statblockBalance: "all",
   hideSingleBlockTitle: true,
   vocabularyTerms: true,
   vocabularyHoverDelay: 1200,

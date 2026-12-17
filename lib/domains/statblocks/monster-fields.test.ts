@@ -115,4 +115,43 @@ describe("normalizeFeatures — inline and referenced features", () => {
       { ref: "[[Bare Ref]]" },
     ]);
   });
+
+  it("maps balance and source when present and omits blank placeholders", () => {
+    const withBalance = mapMonster({
+      name: "Frost Giant º",
+      cr: "8",
+      source: 'Adapted to **Tales of the Valiant** from **D&D 5e (2024)** "Monster Manual".',
+      balance: { status: "undertuned", effective_cr: "6", dpr: 42 },
+    });
+    expect(withBalance.balance).toEqual({ status: "undertuned", effective_cr: "6", dpr: 42 });
+    expect(withBalance.source).toContain("Monster Manual");
+
+    const blank = mapMonster({ name: "Plain", balance: "__", source: "__" });
+    expect(blank.balance).toBeUndefined();
+    expect(blank.source).toBeUndefined();
+  });
+
+  it("filters fluid statblock features by min_cr and max_cr when cr is numeric", () => {
+    const low = mapMonster({
+      name: "Fluid Bandit",
+      cr: "1/2",
+      features: [
+        { name: "Dagger", type: "action", text: "+4 to hit.", max_cr: "1" },
+        { name: "Multiattack", type: "action", text: "Makes two attacks.", min_cr: 2 },
+        { ref: "@[[Traits]]#Parry", min_cr: "1/2", max_cr: 8 },
+      ],
+    });
+    expect(low.features.map((f) => ("ref" in f ? f.ref : f.name))).toEqual(["Dagger", "@[[Traits]]#Parry"]);
+
+    const high = mapMonster({
+      name: "Fluid Bandit",
+      cr: "5",
+      features: [
+        { name: "Dagger", type: "action", text: "+4 to hit.", max_cr: "1" },
+        { name: "Multiattack", type: "action", text: "Makes two attacks.", min_cr: 2 },
+        { ref: "@[[Traits]]#Parry", min_cr: "1/2", max_cr: 8 },
+      ],
+    });
+    expect(high.features.map((f) => ("ref" in f ? f.ref : f.name))).toEqual(["Multiattack", "@[[Traits]]#Parry"]);
+  });
 });

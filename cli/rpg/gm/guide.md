@@ -406,12 +406,20 @@ rpg sim run --monster "Thug:3" --brief
 words>` fills the Monster Vault's encounter models (a single big monster, a
   boss and lieutenants, a matched set, a horde) with monsters of the right
   roles and says which fit. Name the one you pick and give it a scene.
+- A creature fits the scene, but its CR is too low or too high for this party:
+  `rpg sim scale "<note>" --cr <C|+N|-N> --brief` computes an easier or harder
+  version while keeping its combat archetype (PB, proficient saves, Multiattack
+  swings, spell circles, attack bonus, save DC, damage dice and ToV expected HP),
+  and `rpg sim run --monster "<note> at CR <C>" --brief` measures it on the fly
+  without writing a file. With `--name "<new>" --write` (with the player's
+  leave) it saves a draft in `worldbuilding/bestiary/homebrew/`.
 - A creature the bestiary lacks: `rpg sim homebrew "<base>" --name "<new>"
 [--role R] [--template T] [--cr C]` makes one from a statblock (a role
   template; a creature template such as Zombie, Shadow or Fey Champion, listed
   by `rpg sim templates "<base>"`; a new CR; a new flavour); it is a dry run
   until `--write`, which needs the player's leave like any other write. Read
-  its `byHand` list: what the template leaves to you.
+  its `byHand` list: what the template leaves to you, and check the result with
+  `rpg sim balance "<new>" --brief` (see `docs/statblock-adaptation-and-scaling.md`).
 - Once an encounter from the catalog has been run, `rpg sim catalog use <id>`
   keeps `plan` from offering it again for a few sessions. When the player
   plays in Obsidian, `rpg sim catalog prepare <id>` readies it instead: a

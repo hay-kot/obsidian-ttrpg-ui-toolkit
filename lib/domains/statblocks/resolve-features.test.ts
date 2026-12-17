@@ -307,4 +307,40 @@ describe("resolveStatFeatures — inline features", () => {
       { name: "Beak", type: "action", text: "*Melee Weapon Attack:* +3 to hit." },
     ]);
   });
+
+  it("exposes self.cr_num, self.pb, min_cr/max_cr gates, and CR-band tiers for fluid statblocks", async () => {
+    files["ScalingStrike"] = featureDoc(`name: Scaling Strike
+type: action
+auto: "cr"
+tiers:
+  0-1: { dice: "1d6" }
+  2-8: { dice: "2d8" }
+  9+: { dice: "4d8" }
+---
+*Melee Weapon Attack:* +{{ self.pb + self.abilities.str }} to hit (save DC {{ 8 + self.pb + self.abilities.str }}). *Hit:* {{dice}} slashing damage.`);
+
+    const atCrHalf = await resolveStatFeatures(
+      [
+        { name: "Multiattack", type: "action", min_cr: 2, text: "Makes {{ self.cr_num >= 5 ? 3 : 2 }} attacks." },
+        { ref: "[[ScalingStrike]]" },
+      ],
+      "src.md",
+      { cr: "1/2", abilities: { str: 2 } }
+    );
+    expect(atCrHalf).toHaveLength(1);
+    expect(atCrHalf[0].text).toBe("*Melee Weapon Attack:* +4 to hit (save DC 12). *Hit:* 1d6 slashing damage.");
+
+    const atCr6 = await resolveStatFeatures(
+      [
+        { name: "Multiattack", type: "action", min_cr: 2, text: "Makes {{ self.cr_num >= 5 ? 3 : 2 }} attacks." },
+        { ref: "[[ScalingStrike]]" },
+      ],
+      "src.md",
+      { cr: "6", abilities: { str: 4 } }
+    );
+    expect(atCr6.map((f) => f.text)).toEqual([
+      "Makes 3 attacks.",
+      "*Melee Weapon Attack:* +7 to hit (save DC 15). *Hit:* 2d8 slashing damage.",
+    ]);
+  });
 });

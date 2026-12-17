@@ -53,7 +53,7 @@ Statblocks display a color-coded **role ribbon** (`controller`, `leader`, `soldi
 - If omitted, the plugin scores the statblock's HP, AC, round damage, and features against the CR table and displays a dashed `?` guess chip (controlled by **Settings › Systems & links › Guessed monster roles**: `all`, `sure`, or `none`).
 - Tap or press Enter on the role chip to read what the subrole means in combat—and, for guesses, see the confidence score and the `rpg sim roles --set` command to make it permanent.
 
-See [Encounter Catalog & Simulator](../encounter-catalog.md#monster-roles-and-equivalents) for the full role taxonomy and CLI commands (`rpg sim roles`, `rpg sim equivalents`).
+See [Encounter Catalog & Simulator](../encounter-catalog.md#monster-roles-and-equivalents) for the full role taxonomy and CLI commands (`rpg sim roles`, `rpg sim equivalents`), and [Creating, Adapting & Scaling Statblocks](../statblock-adaptation-and-scaling.md) for ToV conversion rules, the 8 empirical Niche Archetype baselines (`rpg sim balance`), on-the-go CR scaling (`rpg sim scale`, `"<Monster> at CR <C>"`), and fluid CR-gated features (`min_cr` / `max_cr`, `self.pb`, `self.cr_num`).
 
 ## Lore Categories & Vehicles
 

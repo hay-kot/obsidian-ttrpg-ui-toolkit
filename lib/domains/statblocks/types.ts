@@ -27,6 +27,10 @@ export interface StatMonsterData {
   role?: string;
   /** Its subrole under that role (ambusher, healer…). */
   subrole?: string;
+  /** ToV balance status/metrics (`rpg sim balance` writes or overrides it). */
+  balance?: unknown;
+  /** Note `source:` frontmatter, used to distinguish official ToV vs adapted statblocks. */
+  source?: string;
   /** Link to a `stat.category` note (e.g. `[[Bears]]`). When set, the monster
    *  inherits habitat/treasure from the category and renders neither. */
   category?: string;
@@ -69,6 +73,10 @@ export interface AbilityScores {
 
 export interface StatFeatureRef {
   ref: string;
+  /** Optional minimum CR gate for fluid statblocks (e.g. `"5"` or `5`). */
+  min_cr?: string | number;
+  /** Optional maximum CR gate for fluid statblocks (e.g. `"1/2"` or `4`). */
+  max_cr?: string | number;
   [key: string]: unknown;
 }
 
@@ -76,6 +84,10 @@ export interface ResolvedStatFeature {
   name?: string;
   type?: string;
   text: string;
+  /** Optional minimum CR gate for fluid statblocks. */
+  min_cr?: string | number;
+  /** Optional maximum CR gate for fluid statblocks. */
+  max_cr?: string | number;
   /** The values the text was filled from — the chosen tier merged with the
    *  ref's own (`hit`, `damage`, `reach`…), for callers that roll them. */
   params?: Record<string, unknown>;

@@ -7,6 +7,7 @@ import {
 import type { Confidence } from "lib/domains/encounter-catalog/extract-row";
 import type { FitStateName } from "lib/domains/encounter-catalog/fit-state";
 import { parseCr } from "lib/domains/encounter-sim/difficulty";
+import { BALANCE_STATUSES, type BalanceStatus } from "lib/domains/encounter-sim/monster-balance";
 import type { TrialRules } from "lib/domains/encounter-sim/types";
 import {
   MONSTER_ROLES,
@@ -42,6 +43,12 @@ export const CONFIDENCES: readonly Confidence[] = ["high", "medium", "low"];
 export const FIT_STATE_NAMES: readonly FitStateName[] = ["fit", "too-easy", "too-hard"];
 
 export const REVIEW_FLAGS: readonly ReviewFlag[] = ["draft", "confirmed"];
+
+export const BALANCE_SOURCE_FILTERS = ["official", "adapted", "wotc", "kp5e", "third-party", "homebrew"] as const;
+export type BalanceSourceFilter = (typeof BALANCE_SOURCE_FILTERS)[number];
+
+export const BALANCE_NICHE_FILTERS = ["duplicate", "crowded", "gimmick", "summon", "any"] as const;
+export type BalanceNicheFilter = (typeof BALANCE_NICHE_FILTERS)[number];
 
 /** The actions of `rpg sim catalog <action>`. */
 export const CATALOG_ACTIONS = [
@@ -490,6 +497,29 @@ export const SIM_FLAGS: readonly SimFlag[] = [
     description: "`equivalents`: how many steps of the CR ladder (… 1/4, 1/2, 1, 2 …) from the monster's CR to look",
   },
   {
+    name: "source",
+    kind: "string",
+    multiple: true,
+    default: [],
+    value: "official|adapted|wotc|kp5e|third-party|homebrew",
+    description: "`balance`: only monsters from this source group; repeat for each (default: all)",
+  },
+  {
+    name: "status",
+    kind: "string",
+    multiple: true,
+    default: [],
+    value: "balanced|undertuned|overtuned|needs-conversion|broken|non-cr|reviewed",
+    description: "`balance`: only monsters with this balance verdict; repeat for each (default: all)",
+  },
+  {
+    name: "niche",
+    kind: "string",
+    default: undefined,
+    value: "duplicate|crowded|gimmick|summon|any",
+    description: "`balance`: only monsters flagged for bestiary niche overlap or redundancy",
+  },
+  {
     name: "vault",
     kind: "string",
     default: undefined,
@@ -606,6 +636,12 @@ export interface SimOptions {
   pick: number;
   /** `build`: the encounter models to fill. */
   models: string[];
+  /** `balance`: source groups to filter by. */
+  sources: BalanceSourceFilter[];
+  /** `balance`: balance statuses to filter by. */
+  balanceStatuses: BalanceStatus[];
+  /** `balance`: niche overlap filter. */
+  niche?: BalanceNicheFilter;
 }
 
 export interface ParsedSim {
@@ -666,6 +702,8 @@ function defaultOptions(subcommand: string | undefined): SimOptions {
     features: false,
     pick: flagDefault<number>("pick"),
     models: [],
+    sources: [],
+    balanceStatuses: [],
   };
 }
 
@@ -744,10 +782,21 @@ export function parseSimArgv(tokens: string[]): ParsedSim {
     return { subcommand: tokens[0] === "help" ? "help" : undefined, help: true, options: defaultOptions(undefined) };
   }
 
+  // Allow signed step shifts after `--cr` (e.g. `rpg sim scale "Owlbear" --cr -2`) without `parseArgs` reading `-2` as a flag.
+  const normalizedTokens: string[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    if (tokens[i] === "--cr" && i + 1 < tokens.length && /^[+-]\d+$/.test(tokens[i + 1])) {
+      normalizedTokens.push(`--cr=${tokens[i + 1]}`);
+      i++;
+    } else {
+      normalizedTokens.push(tokens[i]);
+    }
+  }
+
   let parsed;
   try {
     parsed = parseArgs({
-      args: tokens,
+      args: normalizedTokens,
       allowPositionals: true,
       strict: true,
       options: parseOptionsTable(),
@@ -766,9 +815,11 @@ export function parseSimArgv(tokens: string[]): ParsedSim {
     subcommand === "equivalents" ||
     subcommand === "build" ||
     subcommand === "homebrew" ||
+    subcommand === "scale" ||
     subcommand === "templates" ||
     subcommand === "calibrate" ||
-    subcommand === "spells";
+    subcommand === "spells" ||
+    subcommand === "balance";
   if (!isCatalog && !takesWords && extra.length) {
     throw new UsageError(`Unexpected argument "${extra[0]}".`);
   }
@@ -970,6 +1021,27 @@ export function parseSimArgv(tokens: string[]): ParsedSim {
     return c as Confidence;
   });
   if (typeof values.steps === "string") options.steps = integer("steps", values.steps, 0, "a non-negative integer");
+  options.sources = ((values.source as string[] | undefined) ?? []).map((raw) => {
+    const s = raw.trim().toLowerCase();
+    if (!(BALANCE_SOURCE_FILTERS as readonly string[]).includes(s)) {
+      throw new UsageError(`--source must be one of ${BALANCE_SOURCE_FILTERS.join(", ")}, got "${raw}".`);
+    }
+    return s as BalanceSourceFilter;
+  });
+  options.balanceStatuses = ((values.status as string[] | undefined) ?? []).map((raw) => {
+    const s = raw.trim().toLowerCase();
+    if (!(BALANCE_STATUSES as readonly string[]).includes(s)) {
+      throw new UsageError(`--status must be one of ${BALANCE_STATUSES.join(", ")}, got "${raw}".`);
+    }
+    return s as BalanceStatus;
+  });
+  if (typeof values.niche === "string") {
+    const n = values.niche.trim().toLowerCase();
+    if (!(BALANCE_NICHE_FILTERS as readonly string[]).includes(n)) {
+      throw new UsageError(`--niche must be one of ${BALANCE_NICHE_FILTERS.join(", ")}, got "${values.niche}".`);
+    }
+    options.niche = n as BalanceNicheFilter;
+  }
 
   return { subcommand, help: false, options };
 }
@@ -1190,6 +1262,24 @@ const ROLES_FLAGS = [
   "help",
 ];
 const EQUIVALENTS_FLAGS = ["role", "steps", "habitat", "type", "limit", "vault", "json", "help"];
+const SCALE_FLAGS = ["cr", "name", "role", "type", "habitat", "write", "brief", "vault", "json", "help"];
+const BALANCE_FLAGS = [
+  "source",
+  "status",
+  "niche",
+  "role",
+  "habitat",
+  "type",
+  "cr",
+  "limit",
+  "brief",
+  "write",
+  "force",
+  "set",
+  "vault",
+  "json",
+  "help",
+];
 
 function validateRoles(subcommand: "roles" | "equivalents", options: SimOptions): void {
   const allowed = subcommand === "roles" ? ROLES_FLAGS : EQUIVALENTS_FLAGS;
@@ -1233,6 +1323,40 @@ export function validateForSubcommand(subcommand: string, options: SimOptions): 
   }
   if (subcommand === "plan") validatePlan(options);
   if (subcommand === "roles" || subcommand === "equivalents") validateRoles(subcommand, options);
+  if (subcommand === "balance") {
+    for (const flag of options.given) {
+      if (!BALANCE_FLAGS.includes(flag)) throw new UsageError(`--${flag} is not a flag of \`balance\`.`);
+    }
+    if (options.set.length && (options.write || options.args.length)) {
+      throw new UsageError("--set writes the balance stamps it names: pass it without --write or notes.");
+    }
+  }
+  if (subcommand === "scale") {
+    for (const flag of options.given) {
+      if (!SCALE_FLAGS.includes(flag)) throw new UsageError(`--${flag} is not a flag of \`scale\`.`);
+    }
+    if (options.args.length !== 1) {
+      throw new UsageError("`scale` needs one monster note to scale (quote a name with spaces).");
+    }
+    if (options.cr === undefined) {
+      throw new UsageError(
+        "--cr is required: pass a target CR (e.g. 5 or 1/2) or a signed step shift (e.g. +2 or -2)."
+      );
+    }
+    if (!/^[+-]\d+$/.test(options.cr.trim())) {
+      try {
+        parseCr(options.cr);
+      } catch {
+        throw new UsageError(
+          `--cr must be a CR (e.g. 1/4, 1/2, 5) or a signed step shift (e.g. +2, -2), got "${options.cr}".`
+        );
+      }
+    }
+    if (options.roles.length > 1) throw new UsageError("`scale` takes at most one --role.");
+    if (options.write && options.name === undefined) {
+      throw new UsageError('--write requires --name "<New Name>" so the base bestiary note is not overwritten.');
+    }
+  }
   if (subcommand === "homebrew") {
     for (const flag of options.given) {
       if (!HOMEBREW_FLAGS.includes(flag)) throw new UsageError(`--${flag} is not a flag of \`homebrew\`.`);
@@ -1339,6 +1463,9 @@ Usage:
   rpg sim homebrew "<base note>" --name "<new name>" [--role R] [--template T [--choose O] [--trait F]...] [--cr C] [--type "<type line>"] [--habitat H] [--write]
     (a new creature from a statblock: reflavoured, a role template, a creature template, a new CR;
      a draft in worldbuilding/bestiary/homebrew/)
+  rpg sim scale "<monster note>" --cr <C|+N|-N> [--name "<new name>" [--write]] [--role R] [--type "<type line>"] [--habitat H] [--brief]
+    (scales a monster up or down preserving its Niche Archetype: PB, proficient saves, Multiattack swings,
+     spell circles, attack bonus, save DC, idiomatic damage dice, and ToV expected HP; --monster "<note> at CR <C>" runs it live)
   rpg sim spells [<spell note or folder>...] [--write] [--limit N]
     (a roll: for each spell note that has none, read from its text, for the sheet, the log's cards and the
      simulator; a dry run lists them, --write puts them in the notes; a note with a roll: is never touched)
@@ -1353,6 +1480,9 @@ Usage:
      --write writes their features note, worldbuilding/traits/features/Monster Template Traits)
   rpg sim equivalents "<note>" [--role R] [--steps N] [--habitat H] [--type T] [--limit N]
     (monsters of the same role near its CR, another family first: to swap it for another setting)
+  rpg sim balance [<note>...] [--source official|adapted|wotc|kp5e|third-party|homebrew]... [--status S]... [--niche K]
+                  [--role R]... [--habitat H] [--type T] [--cr C] [--limit N] [--brief] [--write [--force]] [--set "<note>=<status>[: <note>]"]...
+    (statblock balance against ToV CR benchmarks, role/subrole tolerances, official peers and niche overlap)
   rpg sim help
 
 Flags:
