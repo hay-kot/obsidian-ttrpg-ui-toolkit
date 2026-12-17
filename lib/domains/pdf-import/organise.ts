@@ -8,7 +8,8 @@
  *   worldbuilding/bestiary/creatures/<forms>/  companions: Beasts and Animal-tagged creatures by who can
  *                                              turn into them (druid-forms, shifter-forms, spell-forms)
  *   worldbuilding/bestiary/creatures/steeds/   what the book prices as a mount
- *   worldbuilding/bestiary/families/<types>/   monsters and NPCs, by creature type (humanoids, fiends…)
+ *   worldbuilding/bestiary/families/<types>/   monsters, by creature type (humanoids, fiends…)
+ *   worldbuilding/bestiary/npcs/               nonplayer character humanoids (NPC sections and Any Lineage)
  *   worldbuilding/bestiary/<monsters|npcs>/categories/  an entry's lore, which its stat blocks name as `category`
  *   worldbuilding/bestiary/vehicles/<land|water|air>/
  *   worldbuilding/enchantments/<type>/  magic items, by item type (armor, weapon, wondrous, potion…)
@@ -125,6 +126,9 @@ function namesOf(title: string): string[] {
 const creatureFolder = (info: PlaceInfo, title: string): string => {
   const type = (info.type ?? "").toLowerCase();
   if (info.steed) return "bestiary/creatures/steeds";
+  if (/\bhumanoid\b/.test(type) && (info.npc || /\bany\s+(?:lineage|race)\b/i.test(info.tags ?? ""))) {
+    return "bestiary/npcs";
+  }
   const names = namesOf(title);
   if (!info.legendary) {
     if (names.some((n) => PACT_FAMILIARS.has(n))) return "bestiary/creatures/chain-pacts";

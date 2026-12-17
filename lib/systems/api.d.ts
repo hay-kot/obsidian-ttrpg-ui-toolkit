@@ -1846,6 +1846,10 @@ export interface StatMonsterData {
   /** Monster Vault role and subrole, when written in the statblock. */
   role?: string;
   subrole?: string;
+  /** ToV balance status/metrics (`rpg sim balance` writes or overrides it). */
+  balance?: unknown;
+  /** Note `source:` frontmatter, when present. */
+  source?: string;
   /** Link to a `stat.category` note. Categorized monsters inherit its habitat/
    *  treasure when fetched (own value wins) and hide their own habitat line. */
   category?: string;
@@ -1880,6 +1884,10 @@ export interface StatblockMonsterProps {
   role?: string;
   /** Its subrole as written (`subrole:`), e.g. ambusher, healer, rank-and-file. */
   subrole?: string;
+  /** ToV balance status/metrics (`balance:` in YAML), or computed live from resolved features. */
+  balance?: unknown;
+  /** Note `source:` frontmatter, when present. */
+  source?: string;
   /** No role chip. */
   hideRole?: boolean;
   /** A kind shown in the title bar ("Summon"). */

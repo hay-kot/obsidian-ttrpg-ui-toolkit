@@ -261,16 +261,19 @@ export function inflictOfSave(text: string): Inflict | undefined {
  */
 export function extraDamagesOf(afterHit: string): DamageSpec[] {
   const out: DamageSpec[] = [];
-  for (const m of afterHit.matchAll(/(?:^|,\s*|\s+)plus\s+(?:(\d+)\s+\(([^)]+)\)|(\d+))\s+([a-z]+)\s+damage/gi)) {
+  for (const m of afterHit.matchAll(
+    /(?:^|,\s*|\s+)plus\s+(?:(\d+)\s+\(([^)]+)\)|(\d+))\s+(?:([a-z]+)(?:(?:,\s*[a-z]+)*(?:,?\s+or\s+[a-z]+(?:\s+damage)?))?\s+)?damage/gi
+  )) {
     const expr = m[2] ?? m[3] ?? m[1];
     if (m[2] && !isRollable(m[2])) continue;
-    out.push({ expr, type: m[4].toLowerCase() });
+    const type = m[4]?.toLowerCase();
+    out.push({ expr: expr.replace(/\s+/g, ""), ...(type ? { type } : {}) });
   }
   return out;
 }
 
 function attackFrom(name: string, text: string): WeaponAttackAction | null {
-  const hit = text.match(/([+-]?\d+)\s+to hit/i);
+  const hit = text.match(/([+-]?\d+)(?:\s+to hit|\s*,\s*(?:reach|range)\b)/i);
   if (!hit) return null;
   const afterHit = text.match(/\bHit:\s*(.*)$/i)?.[1];
   if (afterHit === undefined) return null;
@@ -413,7 +416,7 @@ export function classifyMonsterFeature(feature: MonsterFeatureInput): MonsterFea
     if (charge) return { charge };
   }
   if (type !== "action") return UNSUPPORTED;
-  if (/multiattack/i.test(name)) {
+  if (/mul(?:ti|it)attack/i.test(name)) {
     const multiattack = parseMultiattack(text);
     return multiattack ? { multiattack } : UNSUPPORTED;
   }

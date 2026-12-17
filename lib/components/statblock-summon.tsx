@@ -189,11 +189,18 @@ function Filled({
     };
   }, [filled, sourcePath, block, vars, form]);
 
-  const data = mapMonster({ name: block.name, type: block.type, stats: filled.stats, abilities: block.abilities });
+  const data = mapMonster({
+    name: block.name,
+    type: block.type,
+    image: block.image,
+    stats: filled.stats,
+    abilities: block.abilities,
+  });
   return (
     <StatblockMonster
       name={block.name}
       type={block.type}
+      image={data.image}
       kind="Summon"
       controls={controls}
       stats={data.stats}

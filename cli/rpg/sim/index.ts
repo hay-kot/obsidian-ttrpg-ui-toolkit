@@ -4,6 +4,7 @@
  */
 
 import { boot, findVault } from "../app";
+import { simBalance } from "./balance";
 import { simCatalog } from "./catalog";
 import { simMain, type SimIo } from "./dispatch";
 import { simBuild } from "./build";
@@ -35,5 +36,6 @@ export function simEntry(tokens: string[], io: SimIo): Promise<number> {
     lineages: simLineages,
     calibrate: simCalibrate,
     spells: simSpells,
+    balance: simBalance,
   });
 }

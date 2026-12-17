@@ -53,6 +53,7 @@ export interface SummonApply {
 export interface SummonBlock {
   name: string;
   type: string;
+  image?: string;
   /** What calls it ("Summon Leviathan Avatar", "Pack Master"). */
   summoner?: string;
   params: SummonParam[];
@@ -79,6 +80,7 @@ export function parseSummonBlock(raw: Record<string, unknown>): SummonBlock {
   return {
     name: String(raw.name ?? ""),
     type: String(raw.type ?? ""),
+    ...(typeof raw.image === "string" && raw.image.trim() ? { image: raw.image.trim() } : {}),
     ...(raw.summoner ? { summoner: String(raw.summoner) } : {}),
     params: params.filter((p) => p && typeof p.name === "string"),
     forms: arr<SummonForm>(raw.forms).filter((f) => f && typeof f.name === "string"),

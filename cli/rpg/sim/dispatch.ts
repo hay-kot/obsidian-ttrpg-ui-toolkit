@@ -18,9 +18,10 @@ export interface SimDeps {
   catalog?: SimHandler;
   /** `rpg sim plan …` (optional, as catalog). */
   plan?: SimHandler;
-  /** `rpg sim roles …` and `rpg sim equivalents …` (optional, as catalog). */
+  /** `rpg sim roles …`, `rpg sim equivalents …` and `rpg sim balance …` (optional, as catalog). */
   roles?: SimHandler;
   equivalents?: SimHandler;
+  balance?: SimHandler;
   /** `rpg sim build …`. */
   build?: SimHandler;
   /** `rpg sim homebrew …`. */
@@ -79,10 +80,12 @@ export async function simMain(tokens: string[], io: SimIo, deps: SimDeps): Promi
                             ? deps.calibrate
                             : subcommand === "spells"
                               ? deps.spells
-                              : undefined;
+                              : subcommand === "balance"
+                                ? deps.balance
+                                : undefined;
     if (!handler) {
       return usage(
-        `Unknown subcommand "${subcommand}" (use run, suggest, plan, build, homebrew, templates, lineages, calibrate, spells, catalog, roles or equivalents).`
+        `Unknown subcommand "${subcommand}" (use run, suggest, plan, build, homebrew, templates, lineages, calibrate, spells, catalog, roles, equivalents or balance).`
       );
     }
     validateForSubcommand(subcommand, options);

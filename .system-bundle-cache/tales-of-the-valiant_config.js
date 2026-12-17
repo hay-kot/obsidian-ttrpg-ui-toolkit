@@ -6374,7 +6374,9 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
         features: resolved,
         body: data.text,
         role: data.role,
-        subrole: data.subrole
+        subrole: data.subrole,
+        balance: data.balance,
+        source: data.source
       }
     );
   };

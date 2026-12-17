@@ -27,6 +27,10 @@ export interface StatMonsterData {
   role?: string;
   /** Its subrole under that role (ambusher, healer…). */
   subrole?: string;
+  /** ToV balance status/metrics (`rpg sim balance` writes or overrides it). */
+  balance?: unknown;
+  /** Note `source:` frontmatter, used to distinguish official ToV vs adapted statblocks. */
+  source?: string;
   /** Link to a `stat.category` note (e.g. `[[Bears]]`). When set, the monster
    *  inherits habitat/treasure from the category and renders neither. */
   category?: string;

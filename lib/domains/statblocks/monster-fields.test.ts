@@ -115,4 +115,19 @@ describe("normalizeFeatures — inline and referenced features", () => {
       { ref: "[[Bare Ref]]" },
     ]);
   });
+
+  it("maps balance and source when present and omits blank placeholders", () => {
+    const withBalance = mapMonster({
+      name: "Frost Giant º",
+      cr: "8",
+      source: 'Adapted to **Tales of the Valiant** from **D&D 5e (2024)** "Monster Manual".',
+      balance: { status: "undertuned", effective_cr: "6", dpr: 42 },
+    });
+    expect(withBalance.balance).toEqual({ status: "undertuned", effective_cr: "6", dpr: 42 });
+    expect(withBalance.source).toContain("Monster Manual");
+
+    const blank = mapMonster({ name: "Plain", balance: "__", source: "__" });
+    expect(blank.balance).toBeUndefined();
+    expect(blank.source).toBeUndefined();
+  });
 });

@@ -1123,12 +1123,15 @@ describe("styles of other books", () => {
     expect(place("creature", "Pony", { type: "Beast", steed: true }, [])).toBe(
       "tov/worldbuilding/bestiary/creatures/steeds/Pony"
     );
-    // Monsters and NPCs: by type, their entries' lore in category notes.
+    // Monsters by type, humanoid NPCs in bestiary/npcs, their entries' lore in category notes.
     expect(place("creature", "Goblin", { type: "humanoid" }, [])).toBe(
       "tov/worldbuilding/bestiary/families/humanoids/Goblin"
     );
     expect(place("creature", "Guard", { type: "humanoid", npc: true }, [])).toBe(
-      "tov/worldbuilding/bestiary/families/humanoids/Guard"
+      "tov/worldbuilding/bestiary/npcs/Guard"
+    );
+    expect(place("creature", "Archaeologist", { type: "Humanoid", tags: "Any Lineage" }, [])).toBe(
+      "tov/worldbuilding/bestiary/npcs/Archaeologist"
     );
     expect(place("creature", "Lemure", { type: "Fiend" }, [])).toBe(
       "tov/worldbuilding/bestiary/families/fiends/Lemure"
@@ -1239,7 +1242,7 @@ describe("styles of other books", () => {
     );
     const { files } = write(section("Worldbook", 0, [], [npcs]), { place: placer("tov", "Worldbook") });
     const paths = files.map((f) => f.path);
-    expect(paths).toContain("tov/worldbuilding/bestiary/families/humanoids/Merchant.md");
+    expect(paths).toContain("tov/worldbuilding/bestiary/npcs/Merchant.md");
     expect(paths).toContain("tov/worldbuilding/bestiary/families/constructs/Animated Item.md");
     expect(paths.some((p) => /families\/or-/.test(p))).toBe(false);
   });

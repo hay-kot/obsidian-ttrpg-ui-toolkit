@@ -1160,6 +1160,8 @@ function StatblockMonsterCallInline({
     sourcePath,
     role: data.role,
     subrole: data.subrole,
+    balance: data.balance,
+    source: data.source,
   });
 }
 

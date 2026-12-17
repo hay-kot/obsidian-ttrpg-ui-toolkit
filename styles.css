@@ -24202,6 +24202,42 @@ p.rpg-statblock-subtitle {
   color: var(--background-primary, #fff);
   white-space: nowrap;
 }
+.rpg-statblock-monster .rpg-statblock-header button.rpg-statblock-cr-btn {
+  font: inherit;
+  font-weight: 700;
+  font-size: 0.85em;
+  line-height: 1;
+  height: auto;
+  min-height: 0;
+  padding: 2px 4px;
+  margin: -2px -4px;
+  border-radius: 3px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--background-primary, #fff);
+  box-shadow: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+.rpg-statblock-monster .rpg-statblock-header button.rpg-statblock-cr-btn:hover {
+  background: color-mix(in srgb, var(--background-primary, #fff) 14%, transparent);
+}
+.rpg-statblock-monster .rpg-statblock-header button.rpg-statblock-cr-btn:focus-visible {
+  outline: 2px solid var(--background-primary, #fff);
+  outline-offset: 1px;
+}
+.rpg-statblock-cr-badge {
+  font-size: 0.82em;
+  font-weight: 700;
+  line-height: 1;
+  padding: 2px 5px 1px;
+  border-radius: 3px;
+  border: 1px dashed color-mix(in srgb, var(--background-primary, #fff) 75%, transparent);
+  background: color-mix(in srgb, var(--background-primary, #fff) 18%, transparent);
+  color: var(--background-primary, #fff);
+}
 .rpg-statblock-monster {
   --rpg-role-controller: #0f6e69;
   --rpg-role-leader: #95560a;
@@ -24317,6 +24353,36 @@ p.rpg-statblock-subtitle {
   color: var(--text-muted);
   background: color-mix(in srgb, var(--rpg-role-soldier) 6%, transparent);
   border-radius: 4px;
+}
+.rpg-statblock-balance-note {
+  margin: 0 0 6px;
+  padding: 5px 8px;
+  font-size: 0.86em;
+  line-height: 1.4;
+  color: var(--text-muted);
+  background: color-mix(in srgb, var(--rpg-role-soldier) 6%, transparent);
+  border-left: 2px solid color-mix(in srgb, var(--rpg-role-soldier) 45%, transparent);
+  border-radius: 4px;
+}
+.rpg-statblock-balance-note--undertuned,
+.rpg-statblock-balance-note--needs-conversion {
+  background: color-mix(in srgb, var(--rpg-role-leader) 8%, transparent);
+  border-left-color: var(--rpg-role-leader);
+}
+.rpg-statblock-balance-note--overtuned,
+.rpg-statblock-balance-note--broken {
+  background: color-mix(in srgb, var(--rpg-role-striker) 8%, transparent);
+  border-left-color: var(--rpg-role-striker);
+}
+.rpg-statblock-balance-metrics {
+  font-weight: 600;
+  color: var(--text-normal);
+}
+.rpg-statblock-balance-traits {
+  font-size: 0.96em;
+}
+.rpg-statblock-balance-detail {
+  margin-top: 2px;
 }
 .rpg-sr-only {
   position: absolute;

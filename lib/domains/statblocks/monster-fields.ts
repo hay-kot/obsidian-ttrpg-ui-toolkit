@@ -184,6 +184,9 @@ export function mapMonster(self: Record<string, unknown>): StatMonsterData {
   const category = stringifyValue(self.category) || stringifyValue(self.group);
   const role = stringifyValue(self.role);
   const subrole = stringifyValue(self.subrole);
+  const source = stringifyValue(self.source);
+  const hasBalance =
+    self.balance !== undefined && self.balance !== null && !(typeof self.balance === "string" && isBlank(self.balance));
 
   return {
     name: typeof self.name === "string" ? self.name : "",
@@ -193,6 +196,8 @@ export function mapMonster(self: Record<string, unknown>): StatMonsterData {
     treasure: isBlank(treasure) ? undefined : treasure,
     ...(isBlank(role) ? {} : { role }),
     ...(isBlank(subrole) ? {} : { subrole }),
+    ...(hasBalance ? { balance: self.balance } : {}),
+    ...(isBlank(source) ? {} : { source }),
     category: isBlank(category) ? undefined : category,
     stats,
     abilities: normalizeAbilities(abilSrc),

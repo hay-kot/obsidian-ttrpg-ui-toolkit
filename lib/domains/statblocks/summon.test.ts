@@ -4,6 +4,7 @@ import { fillSummon, ordinal, parseSummonBlock, summonVars } from "./summon";
 const LEVIATHAN = parseSummonBlock({
   name: "Leviathan Avatar",
   type: "Huge Monstrosity",
+  image: "![[leviathan.webp|384]]",
   params: {
     circle: { label: "Circle", min: 7, max: 9, default: 7, ordinal: true },
     attack: { label: "Spell attack", default: 9, from: "pb + max(mod_int, mod_wis, mod_cha)" },
@@ -19,7 +20,8 @@ const LEVIATHAN = parseSummonBlock({
 });
 
 describe("stat.summon", () => {
-  it("reads params written as a map, and keeps them in bounds", () => {
+  it("reads params written as a map, preserves image, and keeps values in bounds", () => {
+    expect(LEVIATHAN.image).toBe("![[leviathan.webp|384]]");
     expect(LEVIATHAN.params.map((p) => p.name)).toEqual(["circle", "attack"]);
     expect(summonVars(LEVIATHAN, {})).toMatchObject({ circle: 7, attack: 9 });
     expect(summonVars(LEVIATHAN, { circle: 12 })).toMatchObject({ circle: 9 });

@@ -557,6 +557,23 @@ export class DndSettingsTab extends PluginSettingTab {
           })
       );
     new Setting(containerEl)
+      .setName("Statblock balance")
+      .setDesc(
+        "Tap a monster's CR to inspect its Tales of the Valiant balance metrics (expected HP, AC, 3-round DPR, multiattack, movement and lockdown), with a badge when off-benchmark or unconverted."
+      )
+      .addDropdown((d) =>
+        d
+          .addOption("all", "Every monster (badge when flagged)")
+          .addOption("flagged", "Flagged monsters only")
+          .addOption("written", "Written balance fields only")
+          .addOption("none", "Off")
+          .setValue(this.plugin.settings.statblockBalance)
+          .onChange(async (v) => {
+            this.plugin.settings.statblockBalance = v as "all" | "flagged" | "written" | "none";
+            await this.plugin.saveSettings();
+          })
+      );
+    new Setting(containerEl)
       .setName("Hide the title of single-block notes")
       .setDesc(
         "A note that is only a heading and one rpg block (a statblock, say) shows the block alone: in reading view, in hover previews and where it is embedded. A note with any other text keeps its title."
