@@ -10,7 +10,7 @@ import { unzip, zip } from "../zip";
 import { gmMode, type GmOptions, gmPlay, gmPrep, gmReveal, gmRoll, gmSay, takenAs } from "./commands";
 import { consult } from "./consult";
 import { readNotebook } from "./notebook";
-import { findCard, playCard, rollDice, slotsOf } from "./play";
+import { findCard, playCard, rollDice, slotsOf, withoutPrefix } from "./play";
 import { loadScreen, type Screen } from "./screen";
 
 /** A die that always shows the same share of its faces. */
@@ -127,8 +127,15 @@ describe("a card played", () => {
       },
       { name: "Mark", stack: "Scene", template: "=> Focus: {{thread}}" },
       { name: "Move", stack: "Scene", template: "? [CF{{cf:+1|-1}}] Next?" },
+      { name: "Open", stack: "Scene", template: "=> S{{n}} {{title}}" },
     ],
   };
+  it("takes a scene number with or without its S", () => {
+    expect(playCard(screen, findCard(screen, "Open"), "", { n: "S22", title: "On" }, []).lines).toEqual(["=> S22 On"]);
+    expect(playCard(screen, findCard(screen, "Open"), "", { n: "22", title: "On" }, []).lines).toEqual(["=> S22 On"]);
+    expect(withoutPrefix("=> S{{n}} {{title}}", "title", "Sunrise")).toBe("Sunrise");
+    expect(withoutPrefix("=> S{{n}} {{title}}", "n", "s7a")).toBe("7a");
+  });
   it("keeps a signed option's sign", () => {
     expect(playCard(screen, findCard(screen, "Move"), "", { cf: "-1" }, []).lines).toEqual(["? [CF-1] Next?"]);
     expect(playCard(screen, findCard(screen, "Move"), "", { cf: "+1" }, []).lines).toEqual(["? [CF+1] Next?"]);
@@ -193,6 +200,19 @@ describe("the notebook and the log", () => {
     const text = readFileSync(join(root, "game/binder/One.md"), "utf8");
     expect(text).toMatch(/=> They set out\.\n=> Rain began\.\nd: d20=\d+\n```/);
     expect(existsSync(join(root, ".rpg-backups/cli"))).toBe(true);
+  });
+
+  it("puts a roll with its action's rolls, before the outcome already written", async () => {
+    const root = vault();
+    await gmSay(boot(root), "One", "@(Ana) Climbs the wall\n=> She went up.\n@(Bo) Waits\n=> He waited.", OPTIONS);
+    await gmRoll(boot(root), "One", "d20+2 vs 12", { ...OPTIONS, label: "Ana · Athletics", after: "@Ana" });
+    await gmRoll(boot(root), "One", "d20", { ...OPTIONS, label: "Ana · second", after: "@Ana" });
+    await gmRoll(boot(root), "One", "d20", { ...OPTIONS, label: "Bo · last action", after: "@" });
+    const text = readFileSync(join(root, "game/binder/One.md"), "utf8");
+    expect(text).toMatch(
+      /@\(Ana\) Climbs the wall\nd: Ana · Athletics \| [^\n]+\nd: Ana · second \| [^\n]+\n=> She went up\.\n@\(Bo\) Waits\nd: Bo · last action \| [^\n]+\n=> He waited\./
+    );
+    await expect(gmRoll(boot(root), "One", "d20", { ...OPTIONS, after: "@Cy" })).rejects.toThrow(/No action of Cy/);
   });
 });
 

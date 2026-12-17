@@ -81,6 +81,22 @@ function oneOf(options: string[], typed: string, what: string): string {
   throw new Error(`${what}: "${typed}" is not one of ${options.join(" | ")}`);
 }
 
+/**
+ * A free slot the template writes after letters of its own (`=> S{{n}} …`) takes its value
+ * without them: `--set n=S22` is 22, so the line reads `S22`, not `SS22`. Only a number after the
+ * letters is taken this way; anything else is written as given.
+ */
+export function withoutPrefix(template: string, slot: string, value: string): string {
+  const name = slot.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  for (const m of template.matchAll(new RegExp(`([A-Za-z#]+)\\{\\{${name}(?=[?~@:}])`, "g"))) {
+    const prefix = m[1];
+    const v = value.trim();
+    if (v.toLowerCase().startsWith(prefix.toLowerCase()) && /^\d/.test(v.slice(prefix.length)))
+      return v.slice(prefix.length);
+  }
+  return value;
+}
+
 const CHOICE = /\[([^\][]+?)\s+-\s+([^\][]*?)\]/;
 const optionsIn = (line: string) =>
   (line.match(CHOICE)?.[1] ?? "")
@@ -131,7 +147,7 @@ export function playCard(
         `"${card.name}" has no slot "${k}". Its slots: ${slots.map((s) => s.name).join(", ") || "none"}.`
       );
     const options = slot.dependsOn ? slot.optionsBy?.[given[slot.dependsOn] ?? ""] : slot.options;
-    given[slot.name] = options?.length ? oneOf(options, v, slot.name) : v;
+    given[slot.name] = options?.length ? oneOf(options, v, slot.name) : withoutPrefix(card.template, slot.name, v);
   }
   // A card may end in what the rolls come to (`! {{event}}`, `=> … is named {{result?}}`): that
   // cannot be said before the dice are read, so such a line is held back and handed to the caller.

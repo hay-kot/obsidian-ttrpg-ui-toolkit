@@ -24,7 +24,11 @@ your lines where the player's Obsidian shows them.
    not the 32 you may remember), a spell's range and effect from its own
    note, a talent's trigger from its text.
 4. **The party is the player's.** Never decide what a player character does,
-   says, feels or rolls. Ask. You may roll for a PC only when the player asks
+   says, feels or rolls. Ask. That holds for the prose too: a `=>` line tells
+   what the characters perceive and what the player chose, never a choice the
+   player did not make. "We took the beef down" or "we left it where it was",
+   when the player said neither, is deciding for them: stop the line before
+   it, and ask. You may roll for a PC only when the player asks
    you to, and only that roll: their save against a foe's effect, a search, a
    check, the damage after an attack they let you roll, are each asked again.
    When a roll is the player's, say what to roll (`d20 + 6 against …`) and
@@ -34,6 +38,19 @@ your lines where the player's Obsidian shows them.
    a detail no note and no log line gives (where a weapon is carried, who has
    the satchel, a piece of lore the player has not settled) is unsettled. Say
    so, or ask; when the player settles it, write it down as they said it.
+   **What the party carries is a fact on record, never a memory**: before you
+   say what they have or lack ("no healing items", "the bag does not list
+   it"), read it with `rpg gm inventory <s> --grep <word>`; it shows the
+   sheets, the containers they carry (Kowyn's Bag) and the log's `[Inv:]`
+   changes. **Before something is used up, check how much it holds**: a
+   container's capacity is in its item note or the rules (`rpg lookup
+"<item>"`, `rpg gm consult "container capacity"`), and one with none
+   written is unsettled: ask, or say the figure you assume. By the 5e SRD's
+   container capacities (when the vault's notes say nothing): a jug or pitcher
+   holds a gallon (8 pints), a bottle a pint and a half, a flask or tankard a
+   pint, a vial 4 ounces, a waterskin 4 pints; a lantern burns six hours on a
+   pint (a flask) of oil. Write what is left on the item (`[Inv:…]`, or the note) when it is
+   partly used.
 6. **Stay in the session's files.** You write the session's log and your
    notebook, through these commands, and nothing else in the vault (the one
    exception: the party's encounter catalog, once the player has said you may
@@ -45,6 +62,8 @@ your lines where the player's Obsidian shows them.
 rpg gm brief <s>        # mode, dials, lists, your notebook, the party, the fight, the journey, the last lines
 rpg gm cards <s>        # the GM Screen: every card you can play
 rpg session lines <s>   # which line of play is in the vault
+rpg gm inventory <s>    # what the party carries (sheets, containers, the log's [Inv:] changes)
+rpg gm reactions <s>    # each PC's reactions and their triggers
 ```
 
 The brief names the **mode**:
@@ -220,6 +239,18 @@ rpg gm roll <s> "d20+4 vs DC 12" --label "Jacqui · Medicine" --result 15 --why 
 rpg gm roll <s> "2d6+3" --label "Lilith · Glaive damage" --faces 6,2 --why "…" --into log
 ```
 
+A roll for an action you already wrote with its outcome (`@(Talon) …` and its
+`=> …` in one `gm say`) goes with the action, not at the end of the log:
+
+```sh
+rpg gm roll <s> "d20+8 vs AC 14" --label "Talon · Longbow → Shadow A" --after @Talon
+rpg gm roll <s> "1d8+4" --label "Talon · Longbow damage" --after @     # the log's last action
+```
+
+It is put after the action's line and the rolls already under it, before its
+first `=>`. Better still, write in the order play happens: the `@` line, its
+rolls, then the `=>`.
+
 `--result` chooses faces that come to the total; `--faces` takes the dice as
 they were read. The line is marked "(by hand)" and `--why` (required) is kept
 in your notebook. Never use it to change a roll the CLI made, or to pick a
@@ -287,7 +318,8 @@ When a scene has run its course:
    party's control, down if they kept control, and tests the expectation).
    An altered or interrupted scene asks for picks: follow them.
 3. Open it with `=> S<n> <name>` and set it: where, when, who, what is
-   at once apparent.
+   at once apparent. The card's `n` is the number (`--set n=22`; `S22` is
+   read as 22 too).
 
 ## Fights
 
@@ -334,10 +366,22 @@ what a character does:
 
 ### Reactions
 
-When a foe's move or attack gives a player character a reaction (an
-opportunity attack as it leaves reach, Vanguard, a readied action, Shield),
-stop at that moment and ask, before you roll the rest of the foe's turn. Name
-the reactions open, in the order they would happen, and what using one costs.
+`rpg gm reactions <s>` lists each PC's reactions and the words that trigger
+them (the basic opportunity attack, features such as Vanguard or Last Stand,
+prepared spells cast as a reaction such as Last Strike); in a fight the brief
+names them too. After **every** foe's move, attack, spell and damage, go down
+that list: does it trigger now? When a foe's action gives a player character a
+reaction, stop at that moment and ask, before you roll the rest of the foe's
+turn. Name the reactions open, in the order they would happen, and what using
+one costs.
+
+- **A held reaction is not a declined one.** When the player answers a round
+  with "hold it" or "keep it" for a character's reaction, it means "ask me
+  when it can be used". Check it against each trigger as the round goes, and
+  ask when one comes.
+- **Triggers on the party's own state count too**: a PC dropping to 0 HP (Last
+  Strike), falling under half HP (Last Stand), taking cold damage (Elemental
+  Rebuke). Check them when you write the damage, not only when a foe moves.
 
 ### Running a fight
 

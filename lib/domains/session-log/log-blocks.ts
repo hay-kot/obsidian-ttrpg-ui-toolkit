@@ -323,3 +323,39 @@ export function moveBlock(body: string, id: string, to: string, where: "after" |
     inserted: { at, count: moved.length },
   };
 }
+
+/**
+ * Where a roll made for an action goes: inside its block, after the `@` line
+ * and the rolls already under it, before its first outcome (`=>`), so the
+ * prose view reads the roll with the action. The action is the log's last, or
+ * the last whose actor is `who` (`Talon`, as `@(Talon)` or
+ * `@[[Talon Pallton|Talon]]` names it).
+ */
+export function actionRollSpot(body: string, who?: string): { id: string; where: "after" | "before"; action: string } {
+  const want = who
+    ?.trim()
+    .replace(/^@\(?|\)$/g, "")
+    .toLowerCase();
+  const actorOf = (line: string) =>
+    (line.trim().match(/^@\(([^)]*)\)/)?.[1] ?? line.trim().match(/^@\[\[([^\]]*)\]\]/)?.[1] ?? "")
+      .split("|")
+      .map((s) => s.trim().toLowerCase());
+  const blocks = logBlocksOf(body).filter((b) => b.kind === "action-group" && /^\s*@/.test(b.lines[0] ?? ""));
+  const found = [...blocks]
+    .reverse()
+    .find(
+      (b) =>
+        !want ||
+        actorOf(b.lines[0]).some((name) => name === want || name.split(/\s+/)[0] === want || name.startsWith(want))
+    );
+  if (!found)
+    throw new Error(
+      want
+        ? `No action of ${who} in this log: write its @(${who}) line first (rpg gm say), then roll.`
+        : "No action (@ line) in this log: write it first (rpg gm say), then roll."
+    );
+  const outcome = found.lines.findIndex((l, k) => k > 0 && /^\s*=>/.test(l));
+  return outcome > 0
+    ? { id: `${found.id}.${outcome + 1}`, where: "before", action: found.lines[0].trim() }
+    : { id: `${found.id}.${found.lines.length}`, where: "after", action: found.lines[0].trim() };
+}

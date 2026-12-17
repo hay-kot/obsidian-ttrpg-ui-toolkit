@@ -259,6 +259,9 @@ export function blockCommand(ctx: Ctx, ref: string, id: string, o: BlockOptions 
     if (edits.length) throw new Error("Move a block on its own, not with another change.");
     if (o.moveAfter && o.moveBefore) throw new Error("Give --move-after or --move-before, not both.");
     const r = moveBlock(body, id, moving, o.moveAfter ? "after" : "before");
+    // A move changes where lines stand, never how many there are: refuse to write one that would.
+    const sorted = (b: string) => b.split("\n").sort().join("\n");
+    if (sorted(r.body) !== sorted(body)) throw new Error(`Moving ${id} would add or lose lines; nothing written.`);
     body = r.body;
     changes.push(r.said);
     inserted.push(r.inserted!);
