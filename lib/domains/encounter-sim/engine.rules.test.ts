@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { simulateTrial } from "./engine";
+import { parseVttMapData } from "lib/domains/battlemap/vtt-data";
 import { runMonteCarlo } from "./montecarlo";
 import { createSeededRng } from "./rng";
 import {
@@ -509,6 +510,25 @@ describe("a battle map", () => {
     const mud = fight(Array(11).fill("..~~~~~~~~.."));
     expect(around.avgHpLost).toBeLessThan(open.avgHpLost);
     expect(mud.avgHpLost).toBeLessThan(open.avgHpLost);
+  });
+
+  it("enforces VTT wall segments and closed doors for sight and melee pathing", () => {
+    const starts = { Archer: [{ col: 0, row: 1 }], Bandit: [{ col: 9, row: 1 }] };
+    const open = grid(["..........", "..........", ".........."], starts);
+    const vtt = parseVttMapData({
+      resolution: { map_origin: { x: 0, y: 0 }, map_size: { x: 10, y: 3 }, pixels_per_grid: 100 },
+      line_of_sight: [
+        [
+          { x: 5, y: 0 },
+          { x: 5, y: 3 },
+        ],
+      ],
+      portals: [],
+      lights: [],
+      environment: { baked_lighting: true, ambient_light: "ffffffff" },
+    })!;
+    expect(both(open).stalemateRate).toBe(0);
+    expect(both({ ...open, vtt })).toMatchObject({ stalemateRate: 1, avgHpLost: 0 });
   });
 
   it("catches the enemies nearest the one an area is aimed at", () => {

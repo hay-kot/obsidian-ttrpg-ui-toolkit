@@ -12,6 +12,8 @@ import {
   ChevronRight,
   Check,
   Dices,
+  DoorOpen,
+  Eye,
   Map as MapIcon,
   Move,
   Pause,
@@ -19,6 +21,7 @@ import {
   SkipBack,
   SkipForward,
   Smile,
+  Sun,
   X,
 } from "lucide-react";
 import * as React from "react";
@@ -267,6 +270,19 @@ export function BattlePane({
   const [picked, setPicked] = React.useState<string | null>(null);
   const [mode, setMode] = React.useState<"menu" | "move" | "emoji">("menu");
   const [emoji, setEmoji] = React.useState("");
+  // VTT overlays (walls/doors, light zones, token vision fog of war)
+  const [showWalls, setShowWalls] = React.useState(false);
+  const [showLights, setShowLights] = React.useState(false);
+  const [fogOfWar, setFogOfWar] = React.useState(false);
+  const [toggledPortals, setToggledPortals] = React.useState<Set<number>>(() => new Set());
+  const togglePortal = React.useCallback((portalId: number) => {
+    setToggledPortals((prev) => {
+      const next = new Set(prev);
+      if (next.has(portalId)) next.delete(portalId);
+      else next.add(portalId);
+      return next;
+    });
+  }, []);
   // A token's picture changed (in its note): draw the map again.
   const [, redraw] = React.useReducer((n: number) => n + 1, 0);
   React.useEffect(() => pictures?.watch(redraw), [pictures]);
@@ -608,6 +624,15 @@ export function BattlePane({
         tokens={tokens}
         arrows={arrows}
         cell={24}
+        {...(map.vtt
+          ? {
+              showWalls,
+              showLights,
+              fogOfWar,
+              toggledPortals,
+              onTogglePortal: togglePortal,
+            }
+          : {})}
         {...(pictures ? { onTokenContextMenu: pictures.menu } : {})}
         // Choosing where to start, the whole map — anywhere can be picked.
         {...(zoom && !(token && mode === "move") ? { view: actionView(map, tokens, arrows) } : {})}
@@ -622,6 +647,47 @@ export function BattlePane({
             }
           : {})}
       />
+
+      {map.vtt && (map.vtt.walls.length > 0 || map.vtt.portals.length > 0 || map.vtt.lights.length > 0) && (
+        <div className="lonelog-battle-vtt-controls" role="group" aria-label="VTT overlays">
+          {(map.vtt.walls.length > 0 || map.vtt.portals.length > 0) && (
+            <button
+              type="button"
+              className={`rpg-map-vtt-btn${showWalls ? " is-on" : ""}`}
+              aria-pressed={showWalls}
+              title="Show VTT walls and clickable doors"
+              onClick={() => setShowWalls((v) => !v)}
+            >
+              <DoorOpen size={13} />
+              <span>Walls</span>
+            </button>
+          )}
+          {map.vtt.lights.length > 0 && (
+            <button
+              type="button"
+              className={`rpg-map-vtt-btn${showLights ? " is-on" : ""}`}
+              aria-pressed={showLights}
+              title="Show VTT bright and dim light radii"
+              onClick={() => setShowLights((v) => !v)}
+            >
+              <Sun size={13} />
+              <span>Lights</span>
+            </button>
+          )}
+          {(map.vtt.walls.length > 0 || map.vtt.portals.length > 0) && (
+            <button
+              type="button"
+              className={`rpg-map-vtt-btn${fogOfWar ? " is-on" : ""}`}
+              aria-pressed={fogOfWar}
+              title="Toggle Fog of War from party token vision"
+              onClick={() => setFogOfWar((v) => !v)}
+            >
+              <Eye size={13} />
+              <span>Fog</span>
+            </button>
+          )}
+        </div>
+      )}
 
       {frames.length > 0 && (
         <div className="lonelog-battle-timeline">

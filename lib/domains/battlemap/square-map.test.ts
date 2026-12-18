@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  applyVttToMap,
   colLetters,
   fitToImage,
   parseSquare,
@@ -8,6 +9,7 @@ import {
   squareName,
   terrainColor,
 } from "./square-map";
+import { parseVttMapData } from "./vtt-data";
 
 describe("square names — chessboard style", () => {
   it("reads and writes C4, AA10", () => {
@@ -98,6 +100,27 @@ tokens:
 
   it("needs a square size to use the picture", () => {
     expect(parseSquareMap(src.replace("cell: 33\n", "")).image).toBeUndefined();
+  });
+
+  it("parses a vtt link and applies VTT resolution without manual cell/size", () => {
+    const map = parseSquareMap(`grid: square
+title: "Oakkeep L1"
+image: "[[oakkeep-L1.webp]]"
+vtt: "[[oakkeep-L1.vtt.json]]"
+---`);
+    expect(map.vttLink).toBe("[[oakkeep-L1.vtt.json]]");
+    expect(map.image?.link).toBe("[[oakkeep-L1.webp]]");
+    const vtt = parseVttMapData({
+      resolution: { map_origin: { x: 0, y: 0 }, map_size: { x: 40, y: 40 }, pixels_per_grid: 100 },
+      line_of_sight: [],
+      portals: [],
+      lights: [],
+      environment: { baked_lighting: true, ambient_light: "ffffffff" },
+    })!;
+    const calibrated = applyVttToMap(map, vtt);
+    expect([calibrated.cols, calibrated.rows]).toEqual([40, 40]);
+    expect(calibrated.image?.cell).toBe(100);
+    expect(calibrated.vtt).toBe(vtt);
   });
 });
 

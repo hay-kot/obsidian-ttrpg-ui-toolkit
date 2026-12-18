@@ -34,7 +34,12 @@ import { foldHealth, withTargetAc, withTargetHealth, type Health } from "lib/dom
 import type { MapChoice, MapTools } from "lib/domains/battlemap/map-tools";
 import { combatOpen, squareNow } from "lib/domains/battlemap/movement";
 import { currentContest, foldContests } from "lib/domains/session-log/single-combat";
-import { measureMapImage, resolveMapImage } from "lib/domains/battlemap/render-map-block";
+import {
+  measureMapImage,
+  readPictureVttGrid,
+  resolveMapImage,
+  resolveMapVtt,
+} from "lib/domains/battlemap/render-map-block";
 import { drawHexMap } from "lib/components/hexmap/draw-hex-map";
 import { TravelFullscreen, TravelMinimap } from "lib/components/hexmap/travel-pane";
 import { type TerrainGrid, weatherFromWords } from "lib/domains/hexmap/terrain";
@@ -695,7 +700,12 @@ class SessionLogMarkdown extends ReactMarkdown {
     const block = (await this.baseView.app.vault.read(file)).match(/```rpg map[^\n]*\n([\s\S]*?)\n```/);
     // A hex map is an overworld map, not a battle board: no fight on it yet.
     if (!block || isHexMapSource(block[1])) return null;
-    return measureMapImage(resolveMapImage(parseSquareMap(block[1]), this.baseView.app, file.path));
+    const withVtt = await resolveMapVtt(
+      resolveMapImage(parseSquareMap(block[1]), this.baseView.app, file.path),
+      this.baseView.app,
+      file.path
+    );
+    return measureMapImage(withVtt);
   };
 
   /**
@@ -716,10 +726,14 @@ class SessionLogMarkdown extends ReactMarkdown {
       if (!file) continue;
       const text = await this.baseView.app.vault.read(file);
       const block = text.match(/```rpg map[^\n]*\n([\s\S]*?)\n```/);
-      if (block && !isHexMapSource(block[1]))
-        out[battle.map] = await measureMapImage(
-          resolveMapImage(parseSquareMap(block[1]), this.baseView.app, file.path)
+      if (block && !isHexMapSource(block[1])) {
+        const withVtt = await resolveMapVtt(
+          resolveMapImage(parseSquareMap(block[1]), this.baseView.app, file.path),
+          this.baseView.app,
+          file.path
         );
+        out[battle.map] = await measureMapImage(withVtt);
+      }
     }
     return out;
   }
@@ -833,11 +847,19 @@ class SessionLogMarkdown extends ReactMarkdown {
     },
     detect: async (picture) => {
       const file = this.resolveLink(picture);
-      return file ? detectPictureGrid(this.baseView.app, file) : null;
+      if (!file) return null;
+      const fromVtt = await readPictureVttGrid(this.baseView.app, file);
+      if (fromVtt) return fromVtt.grid;
+      return detectPictureGrid(this.baseView.app, file);
     },
     picture: async (picture, cell, offsetX, offsetY) => {
       const source = `grid: square\nimage: "${picture}"\ncell: ${cell}\noffset: ${offsetX}, ${offsetY}\n---\n`;
-      const map = await measureMapImage(resolveMapImage(parseSquareMap(source), this.baseView.app, this.filePath));
+      const withVtt = await resolveMapVtt(
+        resolveMapImage(parseSquareMap(source), this.baseView.app, this.filePath),
+        this.baseView.app,
+        this.filePath
+      );
+      const map = await measureMapImage(withVtt);
       return map.image?.url ? map : null;
     },
   };
@@ -850,7 +872,11 @@ class SessionLogMarkdown extends ReactMarkdown {
     if (name.includes("[[")) return null;
     const key = Object.keys(this.inlineMaps).find((k) => k.trim().toLowerCase() === name.trim().toLowerCase());
     if (!key) return null;
-    return measureMapImage(resolveMapImage(parseSquareMap(this.inlineMaps[key]), this.baseView.app, this.filePath));
+    return resolveMapVtt(
+      resolveMapImage(parseSquareMap(this.inlineMaps[key]), this.baseView.app, this.filePath),
+      this.baseView.app,
+      this.filePath
+    ).then(measureMapImage);
   }
 
   /** A party member's name as the log knows them — their first (`Talon Pallton`,

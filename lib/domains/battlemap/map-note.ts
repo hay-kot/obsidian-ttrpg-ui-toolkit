@@ -11,6 +11,10 @@ export interface MapNoteSpec {
   title: string;
   /** The picture, as a link (`[[ambush.webp]]`), and its grid when it was found. */
   image?: { link: string; grid?: DetectedGrid | null };
+  /** Optional board dimensions in squares (e.g. from Universal VTT metadata). */
+  size?: { cols: number; rows: number };
+  /** Optional Universal VTT metadata link (`[[ambush.vtt.json]]`). */
+  vtt?: string;
 }
 
 /** A note's file name from its title: no path or link characters. */
@@ -24,15 +28,17 @@ export function mapNoteName(title: string): string {
 const quote = (s: string) => `"${s.replace(/"/g, '\\"')}"`;
 
 /** The note's text. */
-export function mapNoteText({ title, image }: MapNoteSpec): string {
+export function mapNoteText({ title, image, size, vtt }: MapNoteSpec): string {
   const name = mapNoteName(title) || "Battle map";
   const block = image
     ? [
         "grid: square",
         `title: ${quote(name)}`,
         `image: ${quote(image.link)}`,
+        ...(vtt ? [`vtt: ${quote(vtt)}`] : []),
         `cell: ${image.grid ? Math.round(image.grid.cell * 100) / 100 : 33}   # pixels per square in the picture`,
         `offset: ${image.grid ? `${Math.round(image.grid.offsetX)}, ${Math.round(image.grid.offsetY)}` : "0, 0"}   # where the first grid line falls`,
+        ...(size && size.cols > 0 && size.rows > 0 ? [`size: ${size.cols}x${size.rows}`] : []),
         "tokens:   # where each side starts; press Place tokens on the map to move them",
         "---",
       ]

@@ -7,6 +7,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
+import { applyVttToMap, type SquareMap } from "lib/domains/battlemap/square-map";
 import {
   assembleVttBundle,
   detectImageExtension,
@@ -20,6 +21,8 @@ import {
   vttSplitPath,
   vttStem,
 } from "lib/domains/battlemap/vtt-bundle";
+import { parseVttMapData } from "lib/domains/battlemap/vtt-data";
+import type { Ctx } from "../app";
 
 export interface VttMountEntry {
   metadata: string;
@@ -297,4 +300,46 @@ export function renderVttSplit(entries: VttSplitEntry[], target: string): string
       return `Split ${e.source} -> ${e.metadata} (${(e.metadataBytes / 1e3).toFixed(1)} KB) + ${e.imageFile ?? "(no image)"}${extra}`;
     })
     .join("\n");
+}
+
+function cleanWikiLink(raw: string): string {
+  return raw
+    .replace(/^!?\[\[/, "")
+    .replace(/\]\]$/, "")
+    .split("|")[0]
+    .trim();
+}
+
+/**
+ * Resolve and attach Universal VTT metadata (`vtt:` link or sibling
+ * `<image-stem>.vtt.json`) to a parsed `SquareMap` on disk for the headless CLI.
+ */
+export function loadNodeMapVtt(ctx: Ctx, map: SquareMap, notePath: string): SquareMap {
+  let absPath: string | null = null;
+  if (map.vttLink) {
+    const link = cleanWikiLink(map.vttLink);
+    const linked = ctx.vault.resolveLink(link, notePath);
+    if (linked) {
+      absPath = resolve(ctx.root, linked.path);
+    } else {
+      const direct = resolve(ctx.root, link);
+      if (existsSync(direct)) absPath = direct;
+    }
+  } else if (map.image) {
+    const imgLink = cleanWikiLink(map.image.link);
+    const imgFile = ctx.vault.resolveLink(imgLink, notePath);
+    const imgAbs = imgFile ? resolve(ctx.root, imgFile.path) : resolve(ctx.root, imgLink);
+    if (existsSync(imgAbs)) {
+      const ext = extname(imgAbs);
+      const sibling = `${ext ? imgAbs.slice(0, -ext.length) : imgAbs}.vtt.json`;
+      if (existsSync(sibling)) absPath = sibling;
+    }
+  }
+  if (!absPath || !existsSync(absPath)) return map;
+  try {
+    const vtt = parseVttMapData(JSON.parse(readFileSync(absPath, "utf8")) as unknown);
+    return vtt ? applyVttToMap(map, vtt) : map;
+  } catch {
+    return map;
+  }
 }

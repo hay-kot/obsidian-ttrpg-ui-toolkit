@@ -11,6 +11,7 @@ import { parseSquareMap, type SquareMap } from "lib/domains/battlemap/square-map
 import { linkedTokens } from "lib/domains/encounter-catalog/map-source";
 import type { BattleGrid, CombatActor } from "lib/domains/encounter-sim/types";
 import type { Ctx } from "../app";
+import { loadNodeMapVtt } from "../commands/vtt";
 import { fencesOf } from "../fences";
 import { bestiaryNoteNamed } from "./aliases";
 import { UsageError, type MonsterGroup } from "./flags";
@@ -32,7 +33,7 @@ export function loadBattleMap(ctx: Ctx, ref: string): LoadedMap {
   }
   const body = fencesOf(ctx.vault.readSync(file), "map")[0];
   if (body === undefined) throw new UsageError(`--map: "${file.path}" has no rpg map block.`);
-  const map = parseSquareMap(body);
+  const map = loadNodeMapVtt(ctx, parseSquareMap(body), file.path);
   if (Object.keys(map.tokens).length === 0 && map.cols === 0)
     throw new UsageError(`--map: the map of "${file.path}" has no grid and no tokens to place anyone by.`);
   return { note: file.path, title: map.title ?? file.basename, map };
@@ -100,5 +101,14 @@ export function battleGrid(
     );
     if (pc) add(pc.key, square);
   }
-  return { scale: map.scale || 5, cols, rows, blocked, difficult, cover, starts };
+  return {
+    scale: map.scale || 5,
+    cols,
+    rows,
+    blocked,
+    difficult,
+    cover,
+    starts,
+    ...(map.vtt ? { vtt: map.vtt } : {}),
+  };
 }

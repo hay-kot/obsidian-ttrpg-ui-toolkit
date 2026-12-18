@@ -63,6 +63,19 @@ export function MapTokenEditor({
   const [typed, setTyped] = React.useState("");
   const [picked, setPicked] = React.useState<NoteOption | null>(null);
   const [status, setStatus] = React.useState<string | null>(null);
+  const [showWalls, setShowWalls] = React.useState(false);
+  const [showLights, setShowLights] = React.useState(false);
+  const [fogOfWar, setFogOfWar] = React.useState(false);
+  const [toggledPortals, setToggledPortals] = React.useState<Set<number>>(() => new Set());
+
+  const togglePortal = React.useCallback((portalId: number) => {
+    setToggledPortals((prev) => {
+      const next = new Set(prev);
+      if (next.has(portalId)) next.delete(portalId);
+      else next.add(portalId);
+      return next;
+    });
+  }, []);
 
   const dirty = !sameEntries(tokens, saved.current);
   const options = React.useMemo<NoteOption[]>(
@@ -306,11 +319,63 @@ export function MapTokenEditor({
     </section>
   );
 
+  const vtt = measured.vtt;
+  const vttViewProps = vtt
+    ? {
+        showWalls,
+        showLights,
+        fogOfWar,
+        toggledPortals,
+        onTogglePortal: togglePortal,
+      }
+    : {};
+  const vttButtons = vtt ? (
+    <>
+      {(vtt.walls.length > 0 || vtt.portals.length > 0) && (
+        <button
+          type="button"
+          className={`rpg-map-vtt-btn${showWalls ? " is-on" : ""}`}
+          aria-pressed={showWalls}
+          title="Show VTT walls and clickable doors"
+          onClick={() => setShowWalls((v) => !v)}
+        >
+          <LucideIcon name="door-open" size={14} />
+          <span>Walls</span>
+        </button>
+      )}
+      {vtt.lights.length > 0 && (
+        <button
+          type="button"
+          className={`rpg-map-vtt-btn${showLights ? " is-on" : ""}`}
+          aria-pressed={showLights}
+          title="Show VTT bright and dim light radii"
+          onClick={() => setShowLights((v) => !v)}
+        >
+          <LucideIcon name="sun" size={14} />
+          <span>Lights</span>
+        </button>
+      )}
+      {(vtt.walls.length > 0 || vtt.portals.length > 0) && (
+        <button
+          type="button"
+          className={`rpg-map-vtt-btn${fogOfWar ? " is-on" : ""}`}
+          aria-pressed={fogOfWar}
+          title="Toggle Fog of War from party token vision"
+          onClick={() => setFogOfWar((v) => !v)}
+        >
+          <LucideIcon name="eye" size={14} />
+          <span>Fog</span>
+        </button>
+      )}
+    </>
+  ) : null;
+
   return (
     <figure className={`rpg-map-block${editing ? " is-editing" : ""}`} onKeyDown={onKeyDown}>
       <div className="rpg-map-stage">
-        <SquareMapView map={measured} tokens={mapTokens} {...handlers} />
+        <SquareMapView map={measured} tokens={mapTokens} {...handlers} {...vttViewProps} />
         <span className="rpg-map-stage-tools">
+          {vttButtons}
           {!editing && placeButton}
           <button
             type="button"
@@ -332,6 +397,7 @@ export function MapTokenEditor({
             <header>
               <strong>{measured.title ?? "Battle map"}</strong>
               <span className="rpg-map-full-actions">
+                {vttButtons}
                 {!editing && placeButton}
                 <button type="button" className="rpg-map-close" aria-label="Close" onClick={() => setExpanded(false)}>
                   ×
@@ -340,7 +406,13 @@ export function MapTokenEditor({
             </header>
             <MapPanZoom map={measured}>
               {(view: MapView | undefined) => (
-                <SquareMapView map={measured} tokens={mapTokens} {...(view ? { view } : {})} {...handlers} />
+                <SquareMapView
+                  map={measured}
+                  tokens={mapTokens}
+                  {...(view ? { view } : {})}
+                  {...handlers}
+                  {...vttViewProps}
+                />
               )}
             </MapPanZoom>
             {editing && <div className="rpg-map-full-panel">{panel}</div>}

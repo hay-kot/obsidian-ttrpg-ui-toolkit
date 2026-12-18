@@ -42,6 +42,13 @@ export class FuzzySuggestModal {
   constructor(..._args: unknown[]) {}
 }
 
+export function normalizePath(path: string): string {
+  return path
+    .replace(/\\/g, "/")
+    .replace(/\/+/g, "/")
+    .replace(/^\/|\/$/g, "");
+}
+
 /** No phone, no desktop app: a terminal. */
 export const Platform = {
   isMobile: false,

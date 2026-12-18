@@ -4,6 +4,8 @@
  * one trial reports. Pure data, no Obsidian and no I/O.
  */
 
+import type { VttMapData } from "lib/domains/battlemap/vtt-data";
+
 /** The 3-letter ability keys a combatant carries. */
 export const ABILITY_KEYS = ["str", "dex", "con", "int", "wis", "cha"] as const;
 export type AbilityKey = (typeof ABILITY_KEYS)[number];
@@ -252,6 +254,8 @@ export interface BattleGrid {
   difficult: boolean[];
   cover: number[];
   starts: Record<string, Array<{ col: number; row: number }>>;
+  /** Optional Universal VTT wall & portal segments for exact sight and movement blocking. */
+  vtt?: VttMapData;
 }
 
 export type ModelledAction =

@@ -3,7 +3,8 @@ import { parseLonelog } from "lib/domains/lonelog/parser";
 import { groupIntoProse } from "lib/domains/session-log/prose-grouper";
 import { foldBattles } from "./battle";
 import { checkMoves, parseMoveGrant, routeFeet } from "./movement-rules";
-import { parseSquare, parseSquareMap, type Square } from "./square-map";
+import { applyVttToMap, parseSquare, parseSquareMap, type Square } from "./square-map";
+import { parseVttMapData } from "./vtt-data";
 
 const sq = (...names: string[]) => names.map((n) => parseSquare(n) as Square);
 
@@ -167,5 +168,67 @@ describe("a move an effect grants", () => {
     });
     expect(checks[0].offTurn).toBeUndefined();
     expect(checks[0].allowance).toBeUndefined();
+  });
+
+  it("flags moves that cross a VTT wall or closed door while allowing teleports", () => {
+    const vtt = parseVttMapData({
+      resolution: { map_origin: { x: 0, y: 0 }, map_size: { x: 10, y: 10 }, pixels_per_grid: 100 },
+      line_of_sight: [
+        [
+          { x: 5, y: 0 },
+          { x: 5, y: 4 },
+        ],
+      ],
+      portals: [
+        {
+          position: { x: 5, y: 4.5 },
+          bounds: [
+            { x: 5, y: 4 },
+            { x: 5, y: 5 },
+          ],
+          closed: true,
+        },
+      ],
+      lights: [],
+      environment: { baked_lighting: true, ambient_light: "ffffffff" },
+    })!;
+    const map = applyVttToMap(parseSquareMap("grid: square\n---\n"), vtt);
+    const segs = groupIntoProse(
+      parseLonelog(
+        [
+          "[Init: Talon 14 @E2; Lilith 12 @E5]",
+          "[COMBAT: [[Room]]]",
+          "T1",
+          "R(Talon)",
+          "@(Talon) [Mv: F2] Step through wall",
+          "R(Lilith)",
+          "@(Lilith) [Mv: F5] Step through closed door",
+        ].join("\n")
+      )
+    );
+    const [b] = foldBattles(segs);
+    const checks = [
+      ...checkMoves(
+        b,
+        map,
+        () => ({ speed: 30, reach: 5, foe: false }),
+        () => ({ dashed: false, disengaged: false, start: 0, current: true })
+      ).values(),
+    ].flat();
+    expect(checks.find((c) => c.name === "Talon")?.blockedBy).toBe("wall");
+    expect(checks.find((c) => c.name === "Lilith")?.blockedBy).toBe("door");
+
+    // Teleporting across the same wall is allowed without a wall warning
+    const tpChecks = [
+      ...checkMoves(
+        b,
+        map,
+        () => ({ speed: 30, reach: 5, foe: false }),
+        () => ({ dashed: false, disengaged: false, start: 0, current: true }),
+        () => false,
+        () => ({ limit: 30, noProvoke: true, from: "Misty Step", teleportOrForced: true })
+      ).values(),
+    ].flat();
+    expect(tpChecks.every((c) => c.blockedBy === undefined)).toBe(true);
   });
 });
