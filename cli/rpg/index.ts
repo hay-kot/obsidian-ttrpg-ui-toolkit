@@ -18,6 +18,7 @@
  * Options: --vault <path> (else $RPG_VAULT, else the vault the plugin sits in), --json.
  */
 
+import { readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { boot, type Ctx, findVault } from "./app";
 import { blockCommand, listBlocks, renderBlock, renderBlocks } from "./commands/blocks";
@@ -53,6 +54,8 @@ import {
 } from "./gm/commands";
 import { consult, renderPassages, renderShelf, shelf, systemRoot } from "./gm/consult";
 import { partyInventory, renderInventory } from "./gm/inventory";
+import { renderPicksPage } from "./gm/picks-page";
+import { applyOverlay, askSpec, campSpec, type PicksOverlay, turnSpec } from "./gm/picks";
 import { partyReactions, renderReactions } from "./gm/reactions";
 import GUIDE from "./gm/guide.md";
 import { forkLine, listLines, listSessions, packSession, saveLine, switchLine, unpackSession } from "./session/lines";
@@ -124,8 +127,13 @@ Game Master (the session's log and GM notebook are written; rpg gm guide explain
                                        faces chosen to come to N, or the faces given; marked "(by hand)",
                                        the reason kept in the notebook; --after puts it after that block
               [--after @ | --after @Talon]   with the last action's (or Talon's) rolls, before its =>
-  rpg gm say <session> <line> | --file <path>
-                                       lines for the log (no dice in them)
+  rpg gm say <session> <line> | --file <path> [--after b12|b12.3|@|@Talon] [--dry]
+                                       lines for the log (no dice in them); --after puts them after
+                                       that block or line (or with an action's rolls); --dry shows them
+  rpg gm picks <session> camp|turn|ask [--spec picks.json] [--out page.html] [--title "…"]
+                                       a page of each PC's options to pick from, with a Copy picks
+                                       button (camp: rest and Campcraft; turn: a round's actions;
+                                       ask: questions from --spec); --json gives the spec to edit
   rpg gm consult <words> [--in folder]… [--limit N]
                                        passages of the books that hold the words
   rpg gm shelf <session>               what the vault holds, by folder
@@ -263,6 +271,8 @@ async function main(): Promise<number> {
       route: { type: "string" },
       trail: { type: "string" },
       title: { type: "string" },
+      spec: { type: "string" },
+      where: { type: "string" },
       packs: { type: "string" },
       width: { type: "string" },
       "move-after": { type: "string" },
@@ -429,6 +439,34 @@ async function main(): Promise<number> {
       case "reactions": {
         const rx = await partyReactions(ctx, session());
         r = { value: rx, text: renderReactions(rx) };
+        break;
+      }
+      case "picks": {
+        const kind = (b || "ask").toLowerCase();
+        if (!["camp", "turn", "ask"].includes(kind))
+          throw new Error(`rpg gm picks <session> camp|turn|ask (got "${kind}").`);
+        if (values.where && !["wild", "settlement"].includes(values.where))
+          throw new Error("--where takes wild or settlement.");
+        let spec =
+          kind === "camp"
+            ? await campSpec(ctx, session(), { where: values.where as "wild" | "settlement" | undefined })
+            : kind === "turn"
+              ? await turnSpec(ctx, session())
+              : await askSpec(ctx, session());
+        if (values.spec) spec = applyOverlay(spec, JSON.parse(readFileSync(values.spec, "utf8")) as PicksOverlay);
+        if (values.title) spec = { ...spec, title: values.title };
+        if (values.json && !values.out) {
+          r = { value: spec, text: "" };
+          break;
+        }
+        const page = renderPicksPage(spec);
+        const to = values.out ?? `picks-${kind}.html`;
+        writeFileSync(to, page);
+        const fields = spec.pcs.reduce((n, p) => n + p.fields.length, 0) + spec.questions.length;
+        r = {
+          value: { out: to, spec },
+          text: `Wrote ${to}: ${spec.pcs.length} PC card${spec.pcs.length === 1 ? "" : "s"}, ${fields} fields, ${spec.questions.length} party question${spec.questions.length === 1 ? "" : "s"}. Publish it as an artifact; the player pastes back what Copy picks writes.`,
+        };
         break;
       }
       case "shelf": {

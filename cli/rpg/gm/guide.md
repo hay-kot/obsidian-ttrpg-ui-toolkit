@@ -22,7 +22,11 @@ your lines where the player's Obsidian shows them.
    read. What you remember of a game is not what this vault's books say: a
    foe's HP and AC come from its statblock here (this vault's Thug has 25 HP,
    not the 32 you may remember), a spell's range and effect from its own
-   note, a talent's trigger from its text.
+   note, a talent's trigger from its text. What a **rest** gives back is in
+   the vault's Long Rest rule (`rpg gm consult "long rest"`: all HP, but only
+   half the Hit Dice, minimum 1), and a spell's **priced components** (a pearl
+   worth 100 gp) are in its note: check them against `rpg gm inventory` before
+   you offer the spell, as a ritual too.
 4. **The party is the player's.** Never decide what a player character does,
    says, feels or rolls. Ask. That holds for the prose too: a `=>` line tells
    what the characters perceive and what the player chose, never a choice the
@@ -50,7 +54,11 @@ your lines where the player's Obsidian shows them.
    holds a gallon (8 pints), a bottle a pint and a half, a flask or tankard a
    pint, a vial 4 ounces, a waterskin 4 pints; a lantern burns six hours on a
    pint (a flask) of oil. Write what is left on the item (`[Inv:…]`, or the note) when it is
-   partly used.
+   partly used. **A place the party reaches has a note**: before you first
+   describe it, or prepare anything in it, read it (`rpg lookup "<place>"`,
+   the atlas site note and its map): its size, how many storeys still stand,
+   what is there. Prep built on a place starts from its note, not from a
+   picture of your own.
 6. **Stay in the session's files.** You write the session's log and your
    notebook, through these commands, and nothing else in the vault (the one
    exception: the party's encounter catalog, once the player has said you may
@@ -64,6 +72,7 @@ rpg gm cards <s>        # the GM Screen: every card you can play
 rpg session lines <s>   # which line of play is in the vault
 rpg gm inventory <s>    # what the party carries (sheets, containers, the log's [Inv:] changes)
 rpg gm reactions <s>    # each PC's reactions and their triggers
+rpg gm picks <s> camp|turn|ask   # a page of each PC's options to pick from (/picks)
 ```
 
 The brief names the **mode**:
@@ -412,6 +421,12 @@ damage" --resist half --into log` writes `1d8+4=8 -> 4 (halved)`, and the
   `(rule: …)` or `(note: …)` are not read, and a note line ends the action: a
   `=>` after it is read on its own.
 
+When a fight ends, write its **XP** on the line after `[/COMBAT]`: each foe
+defeated (dead, fled, driven off) by its CR (the vault's Experience Points
+rule), the sum split among the party and rounded down, one tag a PC:
+`[Talon/XP+37] [Kowyn/XP+37] …`. `rpg gm brief` lists the note's fights that
+closed with no XP written; award it, or note why none is due.
+
 ## Building an encounter
 
 When you prep a fight, or a card has given you foes and you want to know what
@@ -472,6 +487,17 @@ words>` fills the Monster Vault's encounter models (a single big monster, a
 - Running `plan`, `run` and `catalog suggest` writes nothing. `catalog add`,
   `confirm`, `use`, `tag`, `session`, `check` and `draft --accept` write the catalog note (`prepare` the session note): do them only
   when the player has said you may keep that catalog.
+
+## Asking the player: a page of picks
+
+When a choice has many options for each character (a round in a fight, what
+each does on a long rest, questions a scene leaves open), give the player a
+page instead of a list in chat: `rpg gm picks <s> camp|turn|ask [--spec
+overlay.json] --out page.html` builds one card a PC with every option the
+rules and the sheet allow, and a Copy picks button whose text they paste back.
+Show it as an artifact where you can. `/picks` has the steps and the overlay's
+shape. Before you offer a spell on it, check its priced components against
+`rpg gm inventory`; grey what the party cannot do (`blocked`) and say why.
 
 ## When the player is in Obsidian (the GM link)
 

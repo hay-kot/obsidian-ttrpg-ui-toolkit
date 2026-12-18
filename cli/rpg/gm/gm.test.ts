@@ -2,12 +2,14 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { logBlocksOf } from "lib/domains/session-log/log-blocks";
 import { boot, type Ctx } from "../app";
+import { logBody } from "../commands/blocks";
 import { forkLine, listLines, packSession, switchLine, unpackSession } from "../session/lines";
 import { manifest } from "../session/manifest";
 import { appendToFence, setFrontmatter } from "../write";
 import { unzip, zip } from "../zip";
-import { gmMode, type GmOptions, gmPlay, gmPrep, gmReveal, gmRoll, gmSay, takenAs } from "./commands";
+import { fightsWithoutXp, gmMode, type GmOptions, gmPlay, gmPrep, gmReveal, gmRoll, gmSay, takenAs } from "./commands";
 import { consult } from "./consult";
 import { readNotebook } from "./notebook";
 import { findCard, playCard, rollDice, slotsOf, withoutPrefix } from "./play";
@@ -213,6 +215,20 @@ describe("the notebook and the log", () => {
       /@\(Ana\) Climbs the wall\nd: Ana · Athletics \| [^\n]+\nd: Ana · second \| [^\n]+\n=> She went up\.\n@\(Bo\) Waits\nd: Bo · last action \| [^\n]+\n=> He waited\./
     );
     await expect(gmRoll(boot(root), "One", "d20", { ...OPTIONS, after: "@Cy" })).rejects.toThrow(/No action of Cy/);
+  });
+
+  it("say --dry writes nothing; say --after puts the lines after that block or line", async () => {
+    const root = vault();
+    const note = () => readFileSync(join(root, "game/binder/One.md"), "utf8");
+    await gmSay(boot(root), "One", "@(Ana) Climbs the wall\n=> She went up.\n=> The top was bare.", OPTIONS);
+    const before = note();
+    const dry = await gmSay(boot(root), "One", "=> Not this.", { ...OPTIONS, dry: true, after: "b2.2" });
+    expect(dry.text).toMatch(/Not written \(--dry\); they would go after b2\.2/);
+    expect(note()).toBe(before);
+    const climb = logBlocksOf(logBody(boot(root), "game/binder/One.md").body).find((b) => /Climbs/.test(b.lines[0]));
+    expect(climb).toBeTruthy();
+    await gmSay(boot(root), "One", "=> Halfway, a stone gave.", { ...OPTIONS, after: `${climb!.id}.2` });
+    expect(note()).toMatch(/=> She went up\.\n=> Halfway, a stone gave\.\n=> The top was bare\./);
   });
 });
 
@@ -444,5 +460,26 @@ describe("seededRng", () => {
     const b = seededRng(42);
     expect([a(), a(), a()]).toEqual([b(), b(), b()]);
     expect(rollDice("1d10", undefined, seededRng(7))).toBe(rollDice("1d10", undefined, seededRng(7)));
+  });
+});
+
+describe("fightsWithoutXp", () => {
+  it("names each closed fight with no XP tag before the next fight or scene", () => {
+    const text = [
+      "```rpg log",
+      "[COMBAT: Ford]",
+      "@(Ana) Hits",
+      "[/COMBAT]",
+      "=> Done. [Ana/XP+50]",
+      "=> S02 Road",
+      "[COMBAT: Bridge]",
+      "[/COMBAT]",
+      "=> Quiet.",
+      "=> S03 Hill",
+      "=> Later. [Ana/XP+25]",
+      "[COMBAT: Still going]",
+      "```",
+    ].join("\n");
+    expect(fightsWithoutXp(text)).toEqual(["Bridge"]);
   });
 });

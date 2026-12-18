@@ -421,8 +421,31 @@ export async function gmSay(
   if (lines.every((l) => !l.trim()))
     throw new Error("Nothing to write. Give the lines, or --file <path> (or --file - for stdin).");
   checkSaid(lines, o.dice);
-  const where = write(ctx, s, s.nth, o.into ?? "log", lines);
-  return { value: { lines, written: where }, text: `${lines.length} line${lines.length === 1 ? "" : "s"}. ${where}` };
+  const count = `${lines.length} line${lines.length === 1 ? "" : "s"}.`;
+  // A line put after a block goes to the log.
+  if (o.after && !o.into) o = { ...o, into: "log" };
+  if (o.after && !("log" in destination(o.into)))
+    throw new Error("--after puts lines in the log: leave --into as log.");
+  if (o.dry) {
+    const at = o.after
+      ? ` after ${o.after.trim()}`
+      : ` at the end of ${o.into && o.into !== "log" ? `the draft "${o.into}"` : "the log"}`;
+    return {
+      value: { lines, written: null, dry: true },
+      text: [`${count} Not written (--dry); they would go${at}:`, ...lines].join("\n"),
+    };
+  }
+  let where: string;
+  if (o.after?.trim().startsWith("@")) {
+    // `--after @` / `--after @Talon`: with that action's rolls, before its outcome.
+    const spot = actionRollSpot(logBody(ctx, s.file.path, s.nth).body, o.after.trim().slice(1) || undefined);
+    blockCommand(ctx, s.file.path, spot.id, { nth: s.nth, [spot.where]: lines.join("\n"), dice: o.dice });
+    where = `Written to the log of ${s.file.path}, with the action \`${spot.action.slice(0, 80)}\` (${spot.where} ${spot.id}).`;
+  } else if (o.after) {
+    const placed = blockCommand(ctx, s.file.path, o.after, { nth: s.nth, after: lines.join("\n"), dice: o.dice });
+    where = `Written to the log of ${s.file.path}, after ${o.after.trim()}${placed.added[0] ? ` (now ${placed.added[0].id}; ids after it have moved)` : ""}.`;
+  } else where = write(ctx, s, s.nth, o.into ?? "log", lines);
+  return { value: { lines, written: where }, text: `${count} ${where}` };
 }
 
 export async function gmPrep(
@@ -555,6 +578,28 @@ export async function gmReveal(
   };
 }
 
+/**
+ * The fights a note's logs closed with no XP tag after them: `[COMBAT: name]`
+ * to `[/COMBAT]`, then the lines up to the next fight or scene, looked at for
+ * an `/XP+` tag. A fight still open is not counted.
+ */
+export function fightsWithoutXp(text: string): string[] {
+  const bare: string[] = [];
+  for (const body of fencesOf(text, "log")) {
+    const lines = body.split("\n");
+    for (let i = 0; i < lines.length; i++) {
+      const m = lines[i].match(/^\s*\[COMBAT:\s*([^\]]+)\]/);
+      if (!m) continue;
+      const close = lines.findIndex((l, j) => j > i && /^\s*\[\/COMBAT\]/.test(l));
+      if (close < 0) continue;
+      let end = lines.findIndex((l, j) => j > close && (/^\s*\[COMBAT:/.test(l) || /^\s*=> S\d+\b/.test(l)));
+      if (end < 0) end = lines.length;
+      if (!lines.slice(i, end).some((l) => /\/XP\+\d+/.test(l))) bare.push(m[1].trim());
+    }
+  }
+  return bare;
+}
+
 export async function gmBrief(ctx: Ctx, ref: string, o: GmOptions): Promise<{ value: unknown; text: string }> {
   const s = await open(ctx, ref, o.nth);
   const state = await logState(ctx, ref, s.nth);
@@ -597,6 +642,16 @@ export async function gmBrief(ctx: Ctx, ref: string, o: GmOptions): Promise<{ va
         ]
       : []),
     ...(state.combat?.open ? await reactionsBrief(ctx, ref) : []),
+    ...(() => {
+      const bare = fightsWithoutXp(ctx.vault.readSync(s.file));
+      return bare.length
+        ? [
+            "## Fights with no XP written",
+            `Each closed fight in this note's logs with no \`[Name/XP+N]\` tag between its [COMBAT] and the next one: ${bare.join("; ")}. Award the XP by the foes' CR (the vault's Experience Points rule), split among the party, as tags on the line after [/COMBAT]; or note why none is due.`,
+            "",
+          ]
+        : [];
+    })(),
     "## What the party carries",
     `Not listed here: read it with \`rpg gm inventory "${s.file.basename}" [--grep word]\` before you say what the party has or lacks.`,
     "",

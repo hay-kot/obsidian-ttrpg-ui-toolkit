@@ -109,3 +109,65 @@ to the GM is not one; a fact that was in the notes and was not read is.
   the container item notes should carry their capacity, so `rpg lookup` and
   `rpg gm inventory` can show it; that is a change to the vault's notes, not
   to the plugin.
+
+### 7. A place described from imagination
+
+- **What happened.** The party reached Oakkeep Ruins. The GM described it as a
+  tower of four storeys with a roof garden and a glass window, and prepared a
+  dungeon in it, without reading the vault's site note
+  (`atlas/slitters/caulkin/sites/Oakkeep Ruins.md`): a cracked tower against a
+  mountain wall, two storeys standing, roofless, its basement joined to a
+  passage into the mountain, with a map. The player corrected it; the line
+  was rewritten and the prep dropped.
+- **Why.** The guide told the GM to look up rules and statblocks, not places;
+  the site was attached to no prep, so nothing put its note in front of the
+  GM.
+- **Now.** The guide's contract (item 5) says a place the party reaches has a
+  note, to read before its first description or any prep in it. **Guide
+  only.**
+
+### 8. A whole log's fights given no XP
+
+- **What happened.** In the session's second log three fights (Bram's Rock,
+  the Gully Haze, Under the Oaks) closed with no XP written, though every
+  fight of the first log had its tags. The player asked whether XP tracking
+  was lost.
+- **Why.** Nothing reminded the GM: the guide's "Running a fight" ended at the
+  last blow, and the brief did not look back at closed fights.
+- **Now.** `rpg gm brief` lists the note's fights that closed with no
+  `[Name/XP+N]` tag before the next fight or scene (`fightsWithoutXp` in
+  `cli/rpg/gm/commands.ts`), and the guide says how to award it. **Fixed.**
+
+### 9. A spell offered without its priced components
+
+- **What happened.** The GM offered Kowyn _Identify_ on the oak-leaf brooch.
+  The spell needs a pearl worth 100 gp and an owl feather, cast as a ritual
+  or not; nobody in the party has either. The player had to be told after.
+- **Why.** The GM read the spell's effect, not its components, and did not
+  hold them against what the party carries.
+- **Now.** The guide's contract (item 3) says to check a spell's priced
+  components against `rpg gm inventory` before offering it, and `/picks`
+  says to grey an option the party cannot afford, with the reason. **Guide
+  only.** **Open:** the picks page could read each spell's `components` and
+  mark a priced one the party's inventory lacks.
+
+### 10. A rest's recovery said from memory
+
+- **What happened.** Planning the long rest at Oakkeep, the GM said every PC
+  gets all their Hit Dice back. The vault's Long Rest rule
+  (`topics/life-and-death/Healing.md`) gives back half the maximum, minimum
+  one.
+- **Why.** The GM searched the rules folders for the rest rules, did not find
+  them there, and filled the gap from memory instead of searching the vault.
+- **Now.** The guide's contract (item 3) names the Long Rest rule and the
+  search for it, and `rpg gm picks <s> camp` states it on the page. **Guide
+  only.**
+
+### 11. `rpg gm say` ignored `--dry` and `--after`
+
+- **What happened.** `rpg gm say <s> --file lines.txt --after b726.11 --dry`
+  wrote the lines, and at the end of the log rather than after that line:
+  `say` read neither option, though `rpg gm roll` takes `--after`.
+- **Now.** `say` honours both: `--dry` prints the lines and where they would
+  go and writes nothing; `--after b12`, `b12.3`, `@` or `@Talon` puts them
+  where `roll --after` would. A test covers each. **Fixed.**

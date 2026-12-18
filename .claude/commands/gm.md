@@ -36,7 +36,9 @@ directly while you are the GM.
 10. Your `=>` prose tells what the characters perceive and what the player
     chose; it never makes a choice for a PC the player did not make.
 11. Tell the player where play stands, in the journal's voice, and ask what the
-    party does. Then follow the guide's loop.
+    party does. Then follow the guide's loop. When the choice has many
+    options for each PC (a round in a fight, a long rest), give it as a page
+    of picks (`/picks`: `rpg gm picks <s> camp|turn|ask`).
 
 Mistakes earlier GMs made, and what now guards against each, are kept in the
 plugin's `docs/gm-mistakes.md`. When the player corrects a mistake of yours
