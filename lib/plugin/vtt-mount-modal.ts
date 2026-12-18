@@ -7,8 +7,10 @@
  */
 
 import { App, Modal, Notice, Setting, normalizePath } from "obsidian";
+import { buildVttArtifactHtml, type VttArtifactLevel } from "lib/domains/battlemap/vtt-artifact";
 import {
   assembleVttBundle,
+  bytesToBase64,
   detectImageExtension,
   imageMimeType,
   isVttBundlePath,
@@ -21,6 +23,7 @@ import {
   vttSplitPath,
   vttStem,
 } from "lib/domains/battlemap/vtt-bundle";
+import { parseVttMapData } from "lib/domains/battlemap/vtt-data";
 
 interface VttFolderGroup {
   folder: string;
@@ -194,6 +197,44 @@ async function scanVttGroups(app: App): Promise<VttFolderGroup[]> {
     .sort((a, b) => a.folder.localeCompare(b.folder));
 }
 
+/** Export an interactive self-contained HTML artifact for all `.vtt.json` levels in a folder. */
+export async function exportVttArtifactInVault(app: App, group: VttFolderGroup): Promise<string> {
+  const adapter = app.vault.adapter;
+  const levels: VttArtifactLevel[] = [];
+  for (const metaPath of group.metaPaths) {
+    const parsed = JSON.parse(await adapter.read(metaPath)) as VttSplitDocument;
+    const vtt = parseVttMapData(parsed);
+    if (!vtt) continue;
+    const candidates = resolveVttImageCandidates(metaPath, parsed).map((c) => normalizePath(c));
+    let imageDataUrl = "";
+    for (const cand of candidates) {
+      if (await adapter.exists(cand)) {
+        const bytes = new Uint8Array(await adapter.readBinary(cand));
+        const ext = detectImageExtension(bytes);
+        imageDataUrl = `data:${imageMimeType(ext)};base64,${bytesToBase64(bytes)}`;
+        break;
+      }
+    }
+    const stem = vttStem(fileName(metaPath));
+    levels.push({
+      id: stem,
+      name: stem.replace(/[-_]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
+      cols: vtt.cols,
+      rows: vtt.rows,
+      scale: 5,
+      imageDataUrl,
+      vtt,
+    });
+  }
+  if (levels.length === 0) throw new Error("No valid .vtt.json files found to export.");
+  const folderName = group.folder ? (group.folder.split("/").pop() ?? "battlemap") : "battlemap";
+  const title = folderName.replace(/[-_]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  const outPath = normalizePath(group.folder ? `${group.folder}/${folderName}-vtt.html` : `${folderName}-vtt.html`);
+  const html = buildVttArtifactHtml({ title, levels });
+  await adapter.write(outPath, html);
+  return outPath;
+}
+
 /** Unmount every mounted `.dd2vtt` file in the vault that has a sibling `.vtt.json`. */
 export async function unmountAllVttInVault(app: App): Promise<number> {
   const groups = await scanVttGroups(app);
@@ -269,6 +310,17 @@ export class VttMountModal extends Modal {
                   await mountVttInVault(this.app, p, this.asPng);
                 }
                 new Notice(`Mounted ${group.metaPaths.length} .dd2vtt file(s) in ${label}.`);
+              });
+            })
+        );
+        row.addButton((b) =>
+          b
+            .setButtonText("Export HTML")
+            .setDisabled(this.busy)
+            .onClick(() => {
+              void this.runAction(async () => {
+                const out = await exportVttArtifactInVault(this.app, group);
+                new Notice(`Exported interactive VTT artifact: ${out}`);
               });
             })
         );

@@ -29,6 +29,8 @@ import { lookupNote, renderLookup, searchNotes } from "./commands/lookup";
 import { mapState, renderMap } from "./commands/map";
 import { parseMark, parseRoute, renderRoute, routeReport, writeMapRender } from "./commands/map-render";
 import {
+  buildBattleMapArtifactFromNote,
+  buildVttArtifactCommand,
   mountVttCommand,
   renderVttMount,
   renderVttSplit,
@@ -82,6 +84,10 @@ Usage:
                                        delete mounted .dd2vtt bundle(s) that have a sibling .vtt.json
   rpg vtt split <path> [--image file] [--no-extract-image] [--remove] [--recursive]
                                        split .dd2vtt bundle(s) into lightweight .vtt.json + image
+  rpg vtt artifact <path> [--out file.html] [--title "…"] [--token "[pc:|foe:]Name@C4"]…
+                  [--view player|gm] [--vision 60] [--recursive]
+                                       build a self-contained interactive HTML map with token movement,
+                                       wall/door collision, clickable doors, and live Fog of War
   rpg lookup <note> [--full]           a note's blocks and text, as the compendium has it
   rpg search <words>                   notes whose names match
   rpg blocks <note> [--prose [--story]] [--scene S18] [--kind dialogue] [--last N] [--from b200] [--log N]
@@ -268,6 +274,9 @@ async function main(): Promise<number> {
       image: { type: "string" },
       "no-extract-image": { type: "boolean", default: false },
       remove: { type: "boolean", default: false },
+      token: { type: "string", multiple: true },
+      view: { type: "string" },
+      vision: { type: "string" },
       help: { type: "boolean", short: "h", default: false },
     },
   });
@@ -318,6 +327,23 @@ async function main(): Promise<number> {
           recursive: values.recursive,
         });
         out(split, () => renderVttSplit(split, vttTarget));
+        return 0;
+      }
+      case "artifact": {
+        const view = values.view === "gm" ? "gm" : "player";
+        const art = buildVttArtifactCommand(vaultRoot, vttTarget, {
+          out: values.out,
+          title: values.title,
+          tokens: values.token ?? [],
+          view,
+          vision: values.vision !== undefined ? Number(values.vision) : undefined,
+          recursive: values.recursive,
+        });
+        out(
+          art,
+          () =>
+            `Built interactive VTT artifact "${art.title}" (${art.levels} level${art.levels === 1 ? "" : "s"}, ${(art.bytes / 1e6).toFixed(2)} MB)\nWritten to ${art.output}`
+        );
         return 0;
       }
       default:
@@ -540,7 +566,23 @@ async function main(): Promise<number> {
     case "map": {
       const around = values.around?.split(",").map((n) => parseInt(n, 10)) as [number, number] | undefined;
       if (values.render) {
-        const drawn = await writeMapRender(ctx, need(target, "a note with a map"), values.render, {
+        const mapRef = need(target, "a note with a map");
+        if (/\.html?$/i.test(values.render)) {
+          const battleArt = buildBattleMapArtifactFromNote(ctx, mapRef, values.render, {
+            title: values.title,
+            view: values.view === "gm" ? "gm" : "player",
+            vision: values.vision !== undefined ? Number(values.vision) : undefined,
+          });
+          if (battleArt) {
+            out(
+              battleArt,
+              () =>
+                `Built interactive battle-map artifact "${battleArt.title}" (${(battleArt.bytes / 1e6).toFixed(2)} MB)\nWritten to ${battleArt.output}`
+            );
+            return 0;
+          }
+        }
+        const drawn = await writeMapRender(ctx, mapRef, values.render, {
           level: values.level !== undefined ? Number(values.level) : undefined,
           around: around && around.length === 2 && around.every(Number.isFinite) ? around : undefined,
           radius: values.radius !== undefined ? Number(values.radius) : undefined,
