@@ -22,6 +22,7 @@ import { JsonDataStore } from "./lib/services/kv/local-file-store";
 import { DEFAULT_IMAGE_STUDIO, DEFAULT_SETTINGS, DndUIToolkitSettings } from "settings";
 import { ImageStudioModal, setImageStudioSettings } from "lib/plugin/image-studio-modal";
 import { NewMapModal } from "lib/plugin/new-map-modal";
+import { VttMountModal, unmountAllVttInVault } from "lib/plugin/vtt-mount-modal";
 import { DdbImportModal } from "lib/plugin/ddb-import-modal";
 import { PdfImportModal } from "lib/plugin/pdf-import-modal";
 import { relinkFrames, retargetFrames, setCardFrameSource } from "lib/services/card-frame-config";
@@ -951,6 +952,21 @@ export default class DndUIToolkitPlugin extends Plugin {
       id: "rpg-ui-new-battle-map",
       name: "New battle map note",
       callback: () => new NewMapModal(this.app).open(),
+    });
+
+    // Assemble or clean up Universal VTT (.dd2vtt) bundles from lightweight *.vtt.json metadata + map artwork.
+    this.addCommand({
+      id: "rpg-ui-vtt-mount",
+      name: "Mount / unmount Universal VTT (.dd2vtt)",
+      callback: () => new VttMountModal(this.app).open(),
+    });
+    this.addCommand({
+      id: "rpg-ui-vtt-unmount-all",
+      name: "Unmount all Universal VTT (.dd2vtt) bundles",
+      callback: async () => {
+        const count = await unmountAllVttInVault(this.app);
+        new Notice(count > 0 ? `Unmounted ${count} .dd2vtt bundle(s).` : "No mounted .dd2vtt bundles to remove.");
+      },
     });
 
     // A PDF book read into the vault: a note a chapter, tabs, rpg tables, entries in folders.
