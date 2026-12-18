@@ -13,6 +13,12 @@ import {
   type Square,
   type SquareMap,
 } from "../../domains/battlemap/square-map";
+import {
+  blockingSegments,
+  computeVisibilityPolygon,
+  isPortalClosed,
+  type VttMapData,
+} from "../../domains/battlemap/vtt-data";
 
 export interface MapToken {
   /** As the log writes it (`Talon`, `Fat [[Kobold, A]]`). */
@@ -76,6 +82,16 @@ interface SquareMapViewProps {
   onTokenContextMenu?: (name: string, event: MouseEvent) => void;
   /** Tokens can be dragged to a square (editing a map's start): called with the token's name and where it was dropped. */
   onTokenMove?: (name: string, to: Square) => void;
+  /** Overlay VTT walls and clickable door portals (when `map.vtt` is present). */
+  showWalls?: boolean;
+  /** Overlay VTT light source radii (bright & dim zones). */
+  showLights?: boolean;
+  /** Mask unseen areas using token vision against VTT walls & closed doors. */
+  fogOfWar?: boolean;
+  /** Portal ids toggled from their default open/closed VTT state. */
+  toggledPortals?: ReadonlySet<number>;
+  /** Click handler for toggling a VTT door portal open/closed. */
+  onTogglePortal?: (portalId: number) => void;
 }
 
 interface Box {
@@ -254,6 +270,115 @@ const GridLayer = React.memo(function GridLayer({
   );
 });
 
+/** VTT light source rings (bright + dim radius, tinted by each light's color). */
+const VttLightsLayer = React.memo(function VttLightsLayer({
+  vtt,
+  cell,
+  clipId,
+}: {
+  vtt: VttMapData;
+  cell: number;
+  clipId: string;
+}) {
+  if (vtt.lights.length === 0) return null;
+  return (
+    <g className="rpg-battlemap-lights" clipPath={`url(#${clipId})`} aria-hidden="true">
+      {vtt.lights.map((light, i) => {
+        const cx = GUTTER + light.x * cell;
+        const cy = GUTTER + light.y * cell;
+        const brightR = light.range * cell;
+        const dimR = brightR * 2;
+        return (
+          <g key={i}>
+            <circle
+              cx={cx}
+              cy={cy}
+              r={dimR}
+              className="rpg-battlemap-light-dim"
+              fill={light.color}
+              stroke={light.color}
+            />
+            <circle
+              cx={cx}
+              cy={cy}
+              r={brightR}
+              className="rpg-battlemap-light-bright"
+              fill={light.color}
+              stroke={light.color}
+            />
+            <circle
+              cx={cx}
+              cy={cy}
+              r={Math.max(2, cell * 0.12)}
+              className="rpg-battlemap-light-core"
+              fill={light.color}
+            />
+          </g>
+        );
+      })}
+    </g>
+  );
+});
+
+/** VTT walls and interactive door portals. */
+const VttWallsLayer = React.memo(function VttWallsLayer({
+  vtt,
+  cell,
+  clipId,
+  toggledPortals,
+  onTogglePortal,
+}: {
+  vtt: VttMapData;
+  cell: number;
+  clipId: string;
+  toggledPortals?: ReadonlySet<number>;
+  onTogglePortal?: (portalId: number) => void;
+}) {
+  const gx = (x: number) => GUTTER + x * cell;
+  const gy = (y: number) => GUTTER + y * cell;
+  return (
+    <g className="rpg-battlemap-vtt-walls" clipPath={`url(#${clipId})`}>
+      <g className="rpg-battlemap-walls" aria-hidden="true">
+        {vtt.walls.map((w, i) => (
+          <line key={i} x1={gx(w.ax)} y1={gy(w.ay)} x2={gx(w.bx)} y2={gy(w.by)} />
+        ))}
+      </g>
+      {vtt.portals.map((p) => {
+        const closed = isPortalClosed(p, toggledPortals);
+        return (
+          <g
+            key={p.id}
+            className={`rpg-battlemap-portal${closed ? " is-closed" : " is-open"}${onTogglePortal ? " is-interactive" : ""}`}
+            {...(onTogglePortal
+              ? {
+                  role: "button",
+                  tabIndex: 0,
+                  "aria-label": `Door ${p.id + 1} (${closed ? "closed" : "open"}) — click to ${closed ? "open" : "close"}`,
+                  onClick: (e: React.MouseEvent) => {
+                    e.stopPropagation();
+                    onTogglePortal(p.id);
+                  },
+                  onKeyDown: (e: React.KeyboardEvent) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      onTogglePortal(p.id);
+                    }
+                  },
+                }
+              : {})}
+          >
+            <title>{`Door (${closed ? "closed" : "open"})${onTogglePortal ? " — click to toggle" : ""}`}</title>
+            {onTogglePortal && (
+              <line className="rpg-battlemap-portal-hit" x1={gx(p.ax)} y1={gy(p.ay)} x2={gx(p.bx)} y2={gy(p.by)} />
+            )}
+            <line className="rpg-battlemap-portal-line" x1={gx(p.ax)} y1={gy(p.ay)} x2={gx(p.bx)} y2={gy(p.by)} />
+          </g>
+        );
+      })}
+    </g>
+  );
+});
+
 export function SquareMapView({
   map: written,
   tokens = [],
@@ -266,6 +391,11 @@ export function SquareMapView({
   selected,
   onTokenContextMenu,
   onTokenMove,
+  showWalls = false,
+  showLights = false,
+  fogOfWar = false,
+  toggledPortals,
+  onTogglePortal,
 }: SquareMapViewProps) {
   const uid = React.useId().replace(/[^a-zA-Z0-9-]/g, "");
   const picture = written.image?.url ? written.image : undefined;
@@ -310,6 +440,28 @@ export function SquareMapView({
   const width = GUTTER + map.cols * cell;
   const height = GUTTER + map.rows * cell;
   const center = (sq: Square) => ({ x: GUTTER + sq.col * cell + cell / 2, y: GUTTER + sq.row * cell + cell / 2 });
+  const boardClipId = `rpg-bm-board-${uid}`;
+  const fogMaskId = `rpg-bm-fog-${uid}`;
+
+  // Visibility polygons for Fog of War: cast from selected token, else all living PC tokens, else board center.
+  const fogPolygons = React.useMemo(() => {
+    if (!fogOfWar || !map.vtt || map.cols === 0 || map.rows === 0) return null;
+    const segments = blockingSegments(map.vtt, toggledPortals);
+    const bounds = { cols: map.cols, rows: map.rows };
+    const picked = selected ? tokens.filter((t) => t.name === selected) : [];
+    const livingPcs = tokens.filter((t) => t.side === "pc" && !t.down);
+    const viewers =
+      picked.length > 0 ? picked : livingPcs.length > 0 ? livingPcs : tokens.length > 0 ? [tokens[0]] : [];
+    const origins =
+      viewers.length > 0
+        ? viewers.map((t) => ({ x: t.at.col + 0.5, y: t.at.row + 0.5 }))
+        : [{ x: map.cols / 2, y: map.rows / 2 }];
+    return origins.map((o) =>
+      computeVisibilityPolygon(o, segments, bounds)
+        .map((p) => `${GUTTER + p.x * cell},${GUTTER + p.y * cell}`)
+        .join(" ")
+    );
+  }, [fogOfWar, map.vtt, map.cols, map.rows, tokens, selected, toggledPortals, cell]);
 
   // Dragging a token: it follows the pointer, and a square under it shows where it will land.
   const toMap = (e: { clientX: number; clientY: number }) => {
@@ -364,6 +516,17 @@ export function SquareMapView({
       aria-label={map.title ? `Battle map: ${map.title}` : "Battle map"}
     >
       <defs>
+        <clipPath id={boardClipId}>
+          <rect x={GUTTER} y={GUTTER} width={map.cols * cell} height={map.rows * cell} />
+        </clipPath>
+        {fogPolygons && (
+          <mask id={fogMaskId}>
+            <rect x={GUTTER} y={GUTTER} width={map.cols * cell} height={map.rows * cell} fill="white" />
+            {fogPolygons.map((pts, i) => (
+              <polygon key={i} points={pts} fill="black" />
+            ))}
+          </mask>
+        )}
         {/* One head per kind: a marker doesn't take its line's colour. */}
         {(["move", "after", "attack", "miss"] as const).map((kind) => (
           <marker
@@ -402,6 +565,26 @@ export function SquareMapView({
       <TerrainLayer map={map} cell={cell} painted={!picture} onSquareClick={onSquareClick} />
       <MarksLayer map={map} cell={cell} />
       <GridLayer cols={map.cols} rows={map.rows} cell={cell} width={width} height={height} />
+      {showLights && map.vtt && <VttLightsLayer vtt={map.vtt} cell={cell} clipId={boardClipId} />}
+      {fogPolygons && (
+        <rect
+          className="rpg-battlemap-fog"
+          x={GUTTER}
+          y={GUTTER}
+          width={map.cols * cell}
+          height={map.rows * cell}
+          mask={`url(#${fogMaskId})`}
+        />
+      )}
+      {showWalls && map.vtt && (
+        <VttWallsLayer
+          vtt={map.vtt}
+          cell={cell}
+          clipId={boardClipId}
+          toggledPortals={toggledPortals}
+          onTogglePortal={onTogglePortal}
+        />
+      )}
 
       {/* Where a dragged token will land */}
       {dropSquare && (

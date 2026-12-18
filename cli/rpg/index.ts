@@ -29,6 +29,14 @@ import { lookupNote, renderLookup, searchNotes } from "./commands/lookup";
 import { mapState, renderMap } from "./commands/map";
 import { parseMark, parseRoute, renderRoute, routeReport, writeMapRender } from "./commands/map-render";
 import {
+  mountVttCommand,
+  renderVttMount,
+  renderVttSplit,
+  renderVttUnmount,
+  splitVttCommand,
+  unmountVttCommand,
+} from "./commands/vtt";
+import {
   gmBrief,
   gmCards,
   gmMode,
@@ -68,6 +76,12 @@ Usage:
                                        the route hex by hex, along the roads where they join two
                                        moves: terrain, height, road, what stands there, places
                                        near, and its six neighbours, to tell the journey truly
+  rpg vtt mount <path> [--out file] [--png] [--recursive]
+                                       assemble .dd2vtt bundle(s) on demand from .vtt.json + image
+  rpg vtt unmount <path> [--force] [--recursive]
+                                       delete mounted .dd2vtt bundle(s) that have a sibling .vtt.json
+  rpg vtt split <path> [--image file] [--no-extract-image] [--remove] [--recursive]
+                                       split .dd2vtt bundle(s) into lightweight .vtt.json + image
   rpg lookup <note> [--full]           a note's blocks and text, as the compendium has it
   rpg search <words>                   notes whose names match
   rpg blocks <note> [--prose [--story]] [--scene S18] [--kind dialogue] [--last N] [--from b200] [--log N]
@@ -249,6 +263,11 @@ async function main(): Promise<number> {
       "move-before": { type: "string" },
       list: { type: "boolean", default: false },
       to: { type: "string" },
+      png: { type: "boolean", default: false },
+      recursive: { type: "boolean", short: "r", default: false },
+      image: { type: "string" },
+      "no-extract-image": { type: "boolean", default: false },
+      remove: { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
     },
   });
@@ -268,6 +287,43 @@ async function main(): Promise<number> {
   if (command === "gm" && (rest[0] === "guide" || rest[0] === "help")) {
     log(GUIDE);
     return 0;
+  }
+  if (command === "vtt") {
+    const [sub, ...more] = rest;
+    const vttTarget = need(more.join(" ").trim(), "a file or folder");
+    const vaultRoot = findVault(values.vault);
+    switch (sub) {
+      case "mount": {
+        const mounted = mountVttCommand(vaultRoot, vttTarget, {
+          out: values.out,
+          png: values.png,
+          recursive: values.recursive,
+        });
+        out(mounted, () => renderVttMount(mounted, vttTarget));
+        return 0;
+      }
+      case "unmount": {
+        const unmounted = unmountVttCommand(vaultRoot, vttTarget, {
+          force: values.force,
+          recursive: values.recursive,
+        });
+        out(unmounted, () => renderVttUnmount(unmounted, vttTarget));
+        return 0;
+      }
+      case "split": {
+        const split = splitVttCommand(vaultRoot, vttTarget, {
+          image: values.image,
+          noExtractImage: values["no-extract-image"],
+          remove: values.remove,
+          recursive: values.recursive,
+        });
+        out(split, () => renderVttSplit(split, vttTarget));
+        return 0;
+      }
+      default:
+        process.stderr.write(`Unknown: rpg vtt ${sub ?? ""}\n\n${HELP}`);
+        return 1;
+    }
   }
   const ctx: Ctx = boot(findVault(values.vault));
   if (command === "gm") {

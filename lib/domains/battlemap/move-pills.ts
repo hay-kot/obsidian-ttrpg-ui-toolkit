@@ -22,6 +22,7 @@ export function moveWarnings(check: MoveCheck): SidebarPill[] {
   if (check.offTurn) out.push({ name: "outside its round", kind: "warn" });
   if (check.provokes.length > 0)
     out.push({ name: "provokes", value: check.provokes.map(shown).join(", "), kind: "warn" });
+  if (check.blockedBy) out.push({ name: check.blockedBy === "door" ? "closed door" : "crosses wall", kind: "warn" });
   return out;
 }
 

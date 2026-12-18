@@ -6,6 +6,7 @@
 
 import { App, Modal, Notice, Setting, TFile, normalizePath } from "obsidian";
 import { mapNoteName, mapNoteText } from "lib/domains/battlemap/map-note";
+import { readPictureVttGrid } from "lib/domains/battlemap/render-map-block";
 import { detectPictureGrid } from "lib/services/map-picture-grid";
 
 const IMAGE = /^(png|jpe?g|webp|gif|avif)$/i;
@@ -85,6 +86,8 @@ export class NewMapModal extends Modal {
       return;
     }
     let image: { link: string; grid: Awaited<ReturnType<typeof detectPictureGrid>> } | undefined;
+    let size: { cols: number; rows: number } | undefined;
+    let vttLink: string | undefined;
     const pic = this.picture.trim();
     if (pic) {
       const file =
@@ -94,12 +97,31 @@ export class NewMapModal extends Modal {
         new Notice(`No picture called ${pic} in the vault.`);
         return;
       }
-      const grid = await detectPictureGrid(this.app, file);
-      image = { link: `[[${file.name}]]`, grid };
-      if (!grid) new Notice("Couldn't find the grid in that picture: set cell and offset in the block.");
+      const fromVtt = await readPictureVttGrid(this.app, file);
+      if (fromVtt) {
+        image = { link: `[[${file.name}]]`, grid: fromVtt.grid };
+        size = { cols: fromVtt.vtt.cols, rows: fromVtt.vtt.rows };
+        const vttName = fromVtt.vttPath.split("/").pop() ?? fromVtt.vttPath;
+        vttLink = `[[${vttName}]]`;
+        new Notice(
+          `Calibrated from ${vttName} (${fromVtt.vtt.cols}×${fromVtt.vtt.rows}, ${fromVtt.vtt.pixelsPerGrid} px/sq).`
+        );
+      } else {
+        const grid = await detectPictureGrid(this.app, file);
+        image = { link: `[[${file.name}]]`, grid };
+        if (!grid) new Notice("Couldn't find the grid in that picture: set cell and offset in the block.");
+      }
     }
     if (folder && !this.app.vault.getAbstractFileByPath(folder)) await this.app.vault.createFolder(folder);
-    const file = await this.app.vault.create(path, mapNoteText({ title: name, ...(image ? { image } : {}) }));
+    const file = await this.app.vault.create(
+      path,
+      mapNoteText({
+        title: name,
+        ...(image ? { image } : {}),
+        ...(size ? { size } : {}),
+        ...(vttLink ? { vtt: vttLink } : {}),
+      })
+    );
     this.close();
     const leaf = this.app.workspace.getLeaf("tab");
     await leaf.openFile(file, { state: { mode: "preview" } });

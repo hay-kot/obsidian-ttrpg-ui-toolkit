@@ -6,13 +6,14 @@
  * (`forest[lush][conifer-0]`: a lush conifer forest).
  */
 
-import { parseSquareMap } from "lib/domains/battlemap/square-map";
+import { parseSquareMap, squareName, type SquareMap } from "lib/domains/battlemap/square-map";
 import { axialDistance } from "./axial-distance";
 import { loadImports, mergeImports } from "lib/domains/hexmap/imports";
 import { importsAtLevel, levelScale, levelSections, levelView } from "lib/domains/hexmap/levels";
 import { isHexMapSource, parseHexMap } from "lib/domains/hexmap/parse-hex-map";
 import type { Ctx } from "../app";
 import { fencesOf } from "../fences";
+import { loadNodeMapVtt } from "./vtt";
 
 export interface HexRow {
   q: number;
@@ -54,7 +55,7 @@ export async function mapState(
   if (bodies.length === 0) throw new Error(`${file.path} has no rpg map block.`);
   const body = bodies.find(isHexMapSource) ?? bodies[0];
   if (!isHexMapSource(body)) {
-    const battle = parseSquareMap(body);
+    const battle = loadNodeMapVtt(ctx, parseSquareMap(body), file.path);
     return { note: file.path, kind: "battle", battle, problems: [] };
   }
   const top = parseHexMap(body);
@@ -138,7 +139,56 @@ export async function mapState(
 }
 
 export function renderMap(s: MapState): string {
-  if (s.kind === "battle") return `# Battle map: ${s.note}\n\n\`\`\`json\n${JSON.stringify(s.battle, null, 1)}\n\`\`\``;
+  if (s.kind === "battle") {
+    const map = s.battle as SquareMap | undefined;
+    const vtt = map?.vtt;
+    const summary: string[] = [`# Battle map: ${map?.title ?? s.note}`, `(${s.note})`, ""];
+    if (vtt) {
+      const scale = map.scale || 5;
+      summary.push(
+        `Grid: ${map.cols}×${map.rows} squares (${map.cols * scale}×${map.rows * scale} ft, ${vtt.pixelsPerGrid} px/sq) · VTT: ${vtt.walls.length} wall segments, ${vtt.portals.length} portals, ${vtt.lights.length} lights (${vtt.environment.dark ? "dark" : "lit"} ambient).`
+      );
+      if (vtt.portals.length > 0) {
+        summary.push(
+          "",
+          "## Portals (doors / openings)",
+          ...vtt.portals.map(
+            (p) =>
+              `- #${p.id} at ${squareName({ col: Math.max(0, Math.floor(p.x)), row: Math.max(0, Math.floor(p.y)) })} (${p.closed ? "closed" : "open"})`
+          )
+        );
+      }
+      if (vtt.lights.length > 0) {
+        summary.push(
+          "",
+          "## Lights",
+          ...vtt.lights.map(
+            (l) =>
+              `- ${squareName({ col: Math.max(0, Math.floor(l.x)), row: Math.max(0, Math.floor(l.y)) })}: bright ${Math.round(l.range * scale)} ft / dim ${Math.round(l.range * 2 * scale)} ft (${l.color})`
+          )
+        );
+      }
+      summary.push("");
+    }
+    const compact = map
+      ? {
+          ...map,
+          ...(map.vtt
+            ? {
+                vtt: {
+                  walls: map.vtt.walls.length,
+                  portals: map.vtt.portals.length,
+                  lights: map.vtt.lights.length,
+                  pixelsPerGrid: map.vtt.pixelsPerGrid,
+                  dark: map.vtt.environment.dark,
+                },
+              }
+            : {}),
+        }
+      : s.battle;
+    summary.push(`\`\`\`json\n${JSON.stringify(compact, null, 1)}\n\`\`\``);
+    return summary.join("\n");
+  }
   const out: string[] = [`# Map: ${s.title ?? s.note}`, `(${s.note})`, ""];
   out.push(
     `Level ${s.level} of ${(s.levels ?? []).join(", ")} · 1 hex = ${s.scale ?? "?"} · axial coordinates (q,r): q runs east, r south-east; neighbours are (q±1,r), (q,r±1), (q+1,r−1), (q−1,r+1).`

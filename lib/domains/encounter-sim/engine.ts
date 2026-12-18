@@ -1,3 +1,4 @@
+import { hasLineOfSight, stepBlockedByWall } from "lib/domains/battlemap/vtt-data";
 import { applyDefences, immuneTo } from "./defences";
 import { averageOf, d20, rollExpr, type Rng } from "./rng";
 import type {
@@ -554,14 +555,19 @@ export function simulateTrial(
     }
     return out;
   };
-  /** A clear line between them: no square that blocks sight in between (one above the ground sees over). */
+  /** A clear line between them: no square or VTT wall/closed door that blocks sight in between (one above the ground sees over). */
   const sight = (a: Combatant, b: Combatant) =>
     !grid ||
     a.z > 0 ||
     b.z > 0 ||
-    squaresBetween(cellOf(a), cellOf(b)).every((q) => !grid.blocked[indexOf(q.col, q.row)]);
+    (squaresBetween(cellOf(a), cellOf(b)).every((q) => !grid.blocked[indexOf(q.col, q.row)]) &&
+      (!grid.vtt || hasLineOfSight(cellOf(a), cellOf(b), grid.vtt)));
   const sightFrom = (q: { col: number; row: number }, t: Combatant, z = 0) =>
-    !grid || z > 0 || t.z > 0 || squaresBetween(q, cellOf(t)).every((p) => !grid.blocked[indexOf(p.col, p.row)]);
+    !grid ||
+    z > 0 ||
+    t.z > 0 ||
+    (squaresBetween(q, cellOf(t)).every((p) => !grid.blocked[indexOf(p.col, p.row)]) &&
+      (!grid.vtt || hasLineOfSight(q, cellOf(t), grid.vtt)));
   /** Who stands on each square now (the living, on the ground or not). */
   const occupied = () => {
     const at = new Map<number, Combatant>();
@@ -601,6 +607,7 @@ export function simulateTrial(
           if (!inside(nc, nr)) continue;
           const i = indexOf(nc, nr);
           if (g.blocked[i] && !flies) continue;
+          if (g.vtt && !flies && stepBlockedByWall({ col, row }, { col: nc, row: nr }, g.vtt)) continue;
           const there = at.get(i);
           if (there && there.actor.side !== c.actor.side) continue;
           const step = g.scale * (!flies && (g.difficult[i] || rules.difficult) ? 2 : 1);

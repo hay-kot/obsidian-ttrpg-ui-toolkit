@@ -32,6 +32,7 @@
  */
 
 import { parse as parseYaml } from "yaml";
+import type { VttMapData } from "./vtt-data";
 
 export interface Terrain {
   terrain?: string;
@@ -67,6 +68,10 @@ export interface SquareMap {
   title?: string;
   /** A picture to play on instead of painted terrain. */
   image?: MapImage;
+  /** Optional Universal VTT metadata link (`[[map.vtt.json]]` or `[[map.dd2vtt]]`). */
+  vttLink?: string;
+  /** Loaded Universal VTT walls, doors, lights, and exact grid geometry. */
+  vtt?: VttMapData;
   cols: number;
   rows: number;
   /** One terrain key per square, row by row (`.` → the legend's grass). */
@@ -126,10 +131,10 @@ function rowCells(line: string): string[] {
 }
 
 /** `image:` with its `cell:` and `offset:` — the picture a map is played on. */
-function parseImage(meta: Record<string, unknown>): MapImage | undefined {
+function parseImage(meta: Record<string, unknown>, hasVtt: boolean): MapImage | undefined {
   if (typeof meta.image !== "string" || !meta.image.trim()) return undefined;
   const cell = typeof meta.cell === "number" && meta.cell > 0 ? meta.cell : 0;
-  if (!cell) return undefined;
+  if (!cell && !hasVtt) return undefined;
   const raw = meta.offset;
   const nums = (
     Array.isArray(raw) ? raw : typeof raw === "string" ? raw.split(/[\s,]+/) : typeof raw === "number" ? [raw, raw] : []
@@ -137,6 +142,32 @@ function parseImage(meta: Record<string, unknown>): MapImage | undefined {
     .map((n) => Number(n))
     .filter((n) => Number.isFinite(n));
   return { link: meta.image.trim(), cell, offsetX: nums[0] ?? 0, offsetY: nums[1] ?? nums[0] ?? 0 };
+}
+
+/** Attach loaded Universal VTT metadata, filling missing grid calibration & board size. */
+export function applyVttToMap(map: SquareMap, vtt: VttMapData): SquareMap {
+  const cols = map.cols || vtt.cols;
+  const rows = map.rows || vtt.rows;
+  const cells =
+    cols === map.cols && rows === map.rows
+      ? map.cells
+      : Array.from({ length: rows }, (_, r) => Array.from({ length: cols }, (_, c) => map.cells[r]?.[c] ?? ""));
+  const image = map.image
+    ? {
+        ...map.image,
+        cell: map.image.cell || vtt.pixelsPerGrid,
+      }
+    : vtt.imageFile
+      ? { link: `[[${vtt.imageFile}]]`, cell: vtt.pixelsPerGrid, offsetX: 0, offsetY: 0 }
+      : undefined;
+  return {
+    ...map,
+    ...(image ? { image } : {}),
+    cols,
+    rows,
+    cells,
+    vtt,
+  };
 }
 
 /**
@@ -171,7 +202,8 @@ export function parseSquareMap(source: string): SquareMap {
     .split("\n")
     .filter((l) => l.trim() !== "")
     .map(rowCells);
-  const image = parseImage(meta);
+  const vttLink = typeof meta.vtt === "string" && meta.vtt.trim() ? meta.vtt.trim() : undefined;
+  const image = parseImage(meta, Boolean(vttLink));
   const size = typeof meta.size === "string" ? meta.size.match(/^\s*(\d+)\s*[x×]\s*(\d+)\s*$/) : null;
   const cols = size ? parseInt(size[1], 10) : Math.max(0, ...cells.map((r) => r.length));
   const rows = size ? parseInt(size[2], 10) : cells.length;
@@ -191,6 +223,7 @@ export function parseSquareMap(source: string): SquareMap {
   return {
     ...(typeof meta.title === "string" ? { title: meta.title } : {}),
     ...(image ? { image } : {}),
+    ...(vttLink ? { vttLink } : {}),
     cols,
     rows,
     cells: cells.slice(0, rows).map((r) => [...r.slice(0, cols), ...Array(Math.max(0, cols - r.length)).fill("")]),

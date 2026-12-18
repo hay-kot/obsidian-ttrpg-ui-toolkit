@@ -25,6 +25,7 @@
 
 import type { Battle, BattlePlacement } from "./battle";
 import { squareDistance, type Square, type SquareMap } from "./square-map";
+import { pathCrossesWall } from "./vtt-data";
 import { combatantKey } from "lib/domains/session-log/initiative";
 
 /** Conditions that leave a creature no speed at all. */
@@ -107,6 +108,8 @@ export interface MoveCheck {
   granted?: string;
   /** A plain move outside the creature's own round, nothing granting it. */
   offTurn?: boolean;
+  /** The route crosses a VTT wall or closed door. */
+  blockedBy?: "wall" | "door";
 }
 
 /** Feet a route costs, square by square. */
@@ -213,6 +216,7 @@ export function checkMoves(
         : own && me.speed != null
           ? me.speed * (round?.dashed ? 2 : 1)
           : undefined;
+      const blocked = map?.vtt && !grant?.teleportOrForced ? pathCrossesWall(move.path, map.vtt)?.kind : undefined;
       const last = move.path[move.path.length - 1];
       if (last) at.set(key, { name: move.name, at: last });
       checks.push({
@@ -224,6 +228,7 @@ export function checkMoves(
         provokes,
         ...(grant ? { granted: grant.from } : {}),
         ...(!grant && round && !round.current ? { offTurn: true } : {}),
+        ...(blocked ? { blockedBy: blocked } : {}),
       });
     }
     if (checks.length > 0) out.set(frame.id, checks);
