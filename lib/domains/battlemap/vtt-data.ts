@@ -288,6 +288,85 @@ export function pathCrossesWall(
   return null;
 }
 
+/**
+ * Shortest 8-way path between two squares that respects VTT walls and closed
+ * doors (preventing diagonal corner-clipping past orthogonal walls). Returns
+ * the inclusive list of squares from `from` to `to`, or `null` when unreachable.
+ */
+export function findVttPath(
+  from: Square,
+  to: Square,
+  vtt: VttMapData,
+  toggledPortals?: ReadonlySet<number>,
+  bounds?: { cols: number; rows: number }
+): Square[] | null {
+  const cols = bounds?.cols ?? vtt.cols;
+  const rows = bounds?.rows ?? vtt.rows;
+  if (from.col < 0 || from.row < 0 || from.col >= cols || from.row >= rows) return null;
+  if (to.col < 0 || to.row < 0 || to.col >= cols || to.row >= rows) return null;
+  if (from.col === to.col && from.row === to.row) return [from];
+
+  const total = cols * rows;
+  const idx = (c: number, r: number) => r * cols + c;
+  const startIdx = idx(from.col, from.row);
+  const goalIdx = idx(to.col, to.row);
+  const parent = new Int32Array(total).fill(-1);
+  const visited = new Uint8Array(total);
+  const queue = new Int32Array(total);
+  let head = 0;
+  let tail = 0;
+
+  visited[startIdx] = 1;
+  queue[tail++] = startIdx;
+
+  const dirs: ReadonlyArray<[number, number]> = [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+    [1, 1],
+    [1, -1],
+    [-1, 1],
+    [-1, -1],
+  ];
+
+  while (head < tail) {
+    const cur = queue[head++];
+    if (cur === goalIdx) break;
+    const col = cur % cols;
+    const row = Math.floor(cur / cols);
+    const curSq: Square = { col, row };
+
+    for (const [dc, dr] of dirs) {
+      const nc = col + dc;
+      const nr = row + dr;
+      if (nc < 0 || nr < 0 || nc >= cols || nr >= rows) continue;
+      const nextIdx = idx(nc, nr);
+      if (visited[nextIdx]) continue;
+      const nextSq: Square = { col: nc, row: nr };
+      if (stepBlockedByWall(curSq, nextSq, vtt, toggledPortals)) continue;
+      if (dc !== 0 && dr !== 0) {
+        const flankA = stepBlockedByWall(curSq, { col: nc, row }, vtt, toggledPortals);
+        const flankB = stepBlockedByWall(curSq, { col, row: nr }, vtt, toggledPortals);
+        if (flankA && flankB) continue;
+      }
+      visited[nextIdx] = 1;
+      parent[nextIdx] = cur;
+      queue[tail++] = nextIdx;
+    }
+  }
+
+  if (!visited[goalIdx]) return null;
+  const rev: Square[] = [];
+  let cur = goalIdx;
+  while (cur !== -1) {
+    rev.push({ col: cur % cols, row: Math.floor(cur / cols) });
+    if (cur === startIdx) break;
+    cur = parent[cur];
+  }
+  return rev.reverse();
+}
+
 /** Lighting level at a square center from VTT ambient light and light sources. */
 export function lightLevelAt(
   sq: Square,

@@ -7,10 +7,12 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
-import { applyVttToMap, type SquareMap } from "lib/domains/battlemap/square-map";
+import { applyVttToMap, parseSquare, parseSquareMap, type SquareMap } from "lib/domains/battlemap/square-map";
 import {
   assembleVttBundle,
+  bytesToBase64,
   detectImageExtension,
+  imageMimeType,
   isVttBundlePath,
   isVttMetaPath,
   resolveVttImageCandidates,
@@ -21,8 +23,11 @@ import {
   vttSplitPath,
   vttStem,
 } from "lib/domains/battlemap/vtt-bundle";
+import { buildVttArtifactHtml, type VttArtifactLevel, type VttArtifactToken } from "lib/domains/battlemap/vtt-artifact";
 import { parseVttMapData } from "lib/domains/battlemap/vtt-data";
+import { isHexMapSource } from "lib/domains/hexmap/parse-hex-map";
 import type { Ctx } from "../app";
+import { fencesOf } from "../fences";
 
 export interface VttMountEntry {
   metadata: string;
@@ -342,4 +347,181 @@ export function loadNodeMapVtt(ctx: Ctx, map: SquareMap, notePath: string): Squa
   } catch {
     return map;
   }
+}
+
+export interface VttArtifactResult {
+  output: string;
+  title: string;
+  levels: number;
+  bytes: number;
+}
+
+/** Parse `"Talon@E4"` or `"foe:Goblin@H8"` into a starting artifact token. */
+export function parseArtifactToken(spec: string): VttArtifactToken {
+  const m = spec.trim().match(/^(?:(pc|foe):)?([^@]+)@([A-Za-z]{1,2}\d{1,3})$/i);
+  if (!m) throw new Error(`A token is "[pc:|foe:]Name@C4" (got "${spec}").`);
+  const sq = parseSquare(m[3]);
+  if (!sq) throw new Error(`Invalid square "${m[3]}" in token "${spec}".`);
+  const side = m[1]?.toLowerCase() === "foe" ? "foe" : "pc";
+  return { name: m[2].trim(), col: sq.col, row: sq.row, side };
+}
+
+function prettyLevelName(stem: string): string {
+  return stem
+    .replace(/[-_]+/g, " ")
+    .replace(/\b\w/g, (c) => c.toUpperCase())
+    .trim();
+}
+
+function dataUrlFromFile(filePath: string): string {
+  const bytes = new Uint8Array(readFileSync(filePath));
+  const ext = detectImageExtension(bytes);
+  return `data:${imageMimeType(ext)};base64,${bytesToBase64(bytes)}`;
+}
+
+/** Build a standalone interactive HTML battle-map artifact from a `.vtt.json`, `.dd2vtt`, or folder. */
+export function buildVttArtifactCommand(
+  vaultRoot: string,
+  target: string,
+  opts: {
+    out?: string;
+    title?: string;
+    tokens?: string[];
+    view?: "player" | "gm";
+    vision?: number;
+    recursive?: boolean;
+  } = {}
+): VttArtifactResult {
+  const absTarget = resolveTarget(vaultRoot, target);
+  const st = statSync(absTarget);
+  const metaFiles = st.isFile()
+    ? [absTarget]
+    : collectFiles(absTarget, (name) => isVttMetaPath(name) || isVttBundlePath(name), Boolean(opts.recursive));
+
+  // Prefer .vtt.json over sibling .dd2vtt when both sit in the same folder
+  const byStem = new Map<string, string>();
+  for (const f of metaFiles) {
+    const key = join(dirname(f), vttStem(basename(f)));
+    if (!byStem.has(key) || isVttMetaPath(f)) byStem.set(key, f);
+  }
+  const chosen = [...byStem.values()].sort((a, b) => a.localeCompare(b));
+  if (chosen.length === 0) {
+    throw new Error(`No .vtt.json or .dd2vtt files found in ${target}.`);
+  }
+
+  const extraTokens = (opts.tokens ?? []).map(parseArtifactToken);
+  const levels: VttArtifactLevel[] = [];
+
+  for (const filePath of chosen) {
+    const raw = JSON.parse(readFileSync(filePath, "utf8")) as Record<string, unknown>;
+    const vtt = parseVttMapData(raw);
+    if (!vtt) throw new Error(`Invalid VTT resolution metadata in ${basename(filePath)}.`);
+
+    let imageDataUrl = "";
+    if (isVttBundlePath(filePath) && typeof raw.image === "string" && raw.image.length > 0) {
+      const split = splitVttBundle(raw);
+      if (split.imageBytes && split.detectedExt) {
+        imageDataUrl = `data:${imageMimeType(split.detectedExt)};base64,${bytesToBase64(split.imageBytes)}`;
+      }
+    } else {
+      const candidates = resolveVttImageCandidates(basename(filePath), raw as VttSplitDocument);
+      const imgPath = candidates.map((c) => resolve(dirname(filePath), c)).find((p) => existsSync(p));
+      if (imgPath) imageDataUrl = dataUrlFromFile(imgPath);
+    }
+
+    const stem = vttStem(basename(filePath));
+    levels.push({
+      id: stem,
+      name: prettyLevelName(stem),
+      cols: vtt.cols,
+      rows: vtt.rows,
+      scale: 5,
+      imageDataUrl,
+      vtt,
+      tokens: levels.length === 0 ? extraTokens : [],
+    });
+  }
+
+  const defaultStem = st.isDirectory() ? basename(absTarget) : vttStem(basename(absTarget));
+  const title = opts.title ?? prettyLevelName(defaultStem);
+  const outPath = opts.out ? resolve(opts.out) : resolve(dirname(absTarget), `${defaultStem}-vtt.html`);
+  mkdirSync(dirname(outPath), { recursive: true });
+
+  const html = buildVttArtifactHtml({
+    title,
+    levels,
+    initialView: opts.view ?? "player",
+    initialVisionFeet: opts.vision ?? 60,
+  });
+  writeFileSync(outPath, html, "utf8");
+  return {
+    output: displayPath(vaultRoot, outPath),
+    title,
+    levels: levels.length,
+    bytes: Buffer.byteLength(html, "utf8"),
+  };
+}
+
+/**
+ * Render a square battle-map note (`rpg map`) as a standalone interactive HTML
+ * artifact, embedding its image, starting tokens, and explicit/sibling VTT data.
+ * Returns `null` if the note's map is a hex map (so the caller falls back to hex render).
+ */
+export function buildBattleMapArtifactFromNote(
+  ctx: Ctx,
+  ref: string,
+  outPath: string,
+  opts: { title?: string; view?: "player" | "gm"; vision?: number } = {}
+): VttArtifactResult | null {
+  const file = ctx.note(ref);
+  const bodies = fencesOf(ctx.vault.readSync(file), "map");
+  if (bodies.length === 0) return null;
+  const body = bodies.find((b) => !isHexMapSource(b));
+  if (!body || bodies.some(isHexMapSource)) return null;
+
+  const map = loadNodeMapVtt(ctx, parseSquareMap(body), file.path);
+  let imageDataUrl = "";
+  if (map.image) {
+    const imgLink = cleanWikiLink(map.image.link);
+    const imgFile = ctx.vault.resolveLink(imgLink, file.path);
+    const imgAbs = imgFile ? resolve(ctx.root, imgFile.path) : resolve(ctx.root, imgLink);
+    if (existsSync(imgAbs)) imageDataUrl = dataUrlFromFile(imgAbs);
+  }
+
+  const tokens: VttArtifactToken[] = Object.entries(map.tokens).map(([name, sq]) => ({
+    name: name.replace(/\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]/g, (_m, t: string, a?: string) => a ?? t).trim(),
+    col: sq.col,
+    row: sq.row,
+    side: name.includes("[[") ? "foe" : "pc",
+  }));
+
+  const cols = map.cols || map.vtt?.cols || 20;
+  const rows = map.rows || map.vtt?.rows || 20;
+  const title = opts.title ?? map.title ?? file.basename;
+  const dest = resolve(outPath);
+  mkdirSync(dirname(dest), { recursive: true });
+  const html = buildVttArtifactHtml({
+    title,
+    levels: [
+      {
+        id: file.basename,
+        name: title,
+        cols,
+        rows,
+        scale: map.scale || 5,
+        imageDataUrl,
+        vtt: map.vtt ?? null,
+        tokens,
+      },
+    ],
+    initialView: opts.view ?? "player",
+    initialVisionFeet: opts.vision ?? 60,
+  });
+  writeFileSync(dest, html, "utf8");
+  return {
+    output: displayPath(ctx.root, dest),
+    title,
+    levels: 1,
+    bytes: Buffer.byteLength(html, "utf8"),
+  };
 }

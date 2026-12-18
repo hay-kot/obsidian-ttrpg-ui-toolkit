@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   blockingSegments,
   computeVisibilityPolygon,
+  findVttPath,
   hasLineOfSight,
   lightLevelAt,
   normalizeVttColor,
@@ -147,5 +148,23 @@ describe("vtt-data", () => {
       rows: vtt.rows,
     });
     expect(openPoly.some((p) => p.x > 6)).toBe(true);
+  });
+
+  it("finds shortest wall-respecting paths and unblocks them when a door opens", () => {
+    const vtt = parseVttMapData(SAMPLE_VTT)!;
+    // Closed door seals x = 5 from y = 0..10: east half is completely unreachable
+    expect(findVttPath({ col: 3, row: 2 }, { col: 6, row: 2 }, vtt)).toBeNull();
+
+    // Open portal 0 (y = 4..5): path routes down to row 4, through the doorway, and up to (6, 2)
+    const opened = new Set([0]);
+    const path = findVttPath({ col: 3, row: 2 }, { col: 6, row: 2 }, vtt, opened);
+    expect(path).not.toBeNull();
+    expect(path![0]).toEqual({ col: 3, row: 2 });
+    expect(path![path!.length - 1]).toEqual({ col: 6, row: 2 });
+    expect(pathCrossesWall(path!, vtt, opened)).toBeNull();
+    // Must pass through the doorway at row 4
+    expect(path!.some((sq) => sq.col === 4 && sq.row === 4) || path!.some((sq) => sq.col === 5 && sq.row === 4)).toBe(
+      true
+    );
   });
 });
