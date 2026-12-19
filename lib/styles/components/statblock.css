@@ -291,6 +291,22 @@ p.rpg-statblock-subtitle {
   font-size: 0.96em;
 }
 
+.rpg-statblock-balance-rotation {
+  margin-top: 3px;
+  color: var(--text-normal);
+}
+
+.rpg-statblock-balance-guardrails {
+  margin-top: 2px;
+  font-size: 0.95em;
+}
+
+.rpg-statblock-balance-flagged {
+  margin-top: 3px;
+  font-weight: 500;
+  color: var(--rpg-role-striker);
+}
+
 .rpg-statblock-balance-detail {
   margin-top: 2px;
 }

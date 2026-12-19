@@ -7,6 +7,11 @@
 
 import { parse as parseYaml } from "yaml";
 import { defencesOf, noDefences } from "lib/domains/encounter-sim/defences";
+import {
+  evaluateActionGuidance,
+  type SpellGuidanceMeta,
+  type StatblockActionGuidance,
+} from "lib/domains/encounter-sim/action-guidance";
 import { averageOf } from "lib/domains/encounter-sim/rng";
 import {
   classifyMonsterFeature,
@@ -79,6 +84,10 @@ export interface LoadedMonster {
   subrole?: Subrole;
   /** The template note applied to it ("Mage with Void-Blessed"), when one was. */
   template?: string;
+  /** CR + role/subrole/archetype baseline action & spellcasting guidance. */
+  guidance?: StatblockActionGuidance;
+  /** Resolved vault spell metadata keyed by normalized spell name, when the monster has Spellcasting. */
+  resolvedSpells?: ReadonlyMap<string, SpellGuidanceMeta>;
 }
 
 /** Every markdown note under the bestiary, in the vault's order. */
@@ -394,10 +403,27 @@ const spellKey = (name: string) =>
   name
     .toLowerCase()
     .replace(/[\u2019']/g, "'")
-    .replace(/\s*ᴷ$/, "")
+    .replace(/\s*[ᴷᴰº]+$/g, "")
     .trim();
 
-/** The spell note of a name as a monster's list writes it ("hold person" is `Hold Person`), or undefined. */
+const SPELL_ALIASES: Record<string, string> = {
+  light: "lux",
+  "hold person": "hold",
+  "hold monster": "greater hold",
+  "charm person": "charm",
+  "lesser restoration": "restoration",
+  "locate creature": "locate",
+  "locate object": "locate",
+  "dominate person": "dominate",
+  "dominate monster": "greater dominate",
+  "tasha's hideous laughter": "hideous laughter",
+  "otiluke's resilient sphere": "resilient sphere",
+  "evard's black tentacles": "black tentacles",
+  "blindness/deafness": "blindness deafness",
+  "antipathy/sympathy": "antipathy sympathy",
+};
+
+/** The spell note of a name as a monster's list writes it ("hold person" is `Hold`, "light" is `Lux`), or undefined. */
 function spellNoteNamed(ctx: Ctx, name: string): string | undefined {
   let index = spellIndexes.get(ctx);
   if (!index) {
@@ -407,7 +433,8 @@ function spellNoteNamed(ctx: Ctx, name: string): string | undefined {
     }
     spellIndexes.set(ctx, index);
   }
-  return index.get(spellKey(name));
+  const k = spellKey(name);
+  return index.get(k) ?? (SPELL_ALIASES[k] ? index.get(SPELL_ALIASES[k]) : undefined);
 }
 
 /**
@@ -421,13 +448,19 @@ function monsterSpells(
   abilities: CombatActor["abilities"],
   cr: number,
   owner: string
-): { actions: ModelledAction[]; fidelity: FidelityRecord[]; reaction?: CombatActor["reaction"] } {
+): {
+  actions: ModelledAction[];
+  fidelity: FidelityRecord[];
+  reaction?: CombatActor["reaction"];
+  resolvedSpells: Map<string, SpellGuidanceMeta>;
+} {
   const pb = pbOfCr(cr);
   const castingModifier =
     casting.dc !== undefined ? casting.dc - 8 - pb : casting.ability ? abilities[casting.ability].modifier : 0;
   const numbers: SpellNumbers = { proficiencyBonus: pb, castingModifier, characterLevel: Math.max(1, Math.round(cr)) };
   const actions: ModelledAction[] = [];
   const fidelity: FidelityRecord[] = [];
+  const resolvedSpells = new Map<string, SpellGuidanceMeta>();
   let reaction: CombatActor["reaction"];
   for (const list of casting.lists) {
     for (const spell of list.spells) {
@@ -443,14 +476,47 @@ function monsterSpells(
         fidelity.push({ name: spell, owner, status: "skipped", reason: "monster-spellcasting" });
         continue;
       }
+      const meta: SpellGuidanceMeta = {
+        name: input.name,
+        circle: input.circle ?? 0,
+        ...(input.summary ? { summary: input.summary } : input.text ? { summary: input.text.slice(0, 240) } : {}),
+        ...(input.casting ? { castingTime: input.casting } : {}),
+        ...(input.duration && /concentration/i.test(input.duration) ? { concentration: true } : {}),
+      };
       const asReaction = reactionOfSpell(input);
       if (asReaction) {
+        meta.isBuff = true;
+        meta.buffTarget = "self";
+        resolvedSpells.set(spellKey(spell), meta);
+        resolvedSpells.set(spellKey(input.name), meta);
         reaction ??= { ...asReaction, circle: 0 };
         fidelity.push({ name: input.name, owner, status: "modelled" });
         continue;
       }
       const result = resolveSpellOption(input, numbers, owner);
       fidelity.push(result.fidelity);
+      if (result.action) {
+        if (result.action.kind === "save") {
+          meta.singleDamage = averageOf(result.action.damage.expr);
+          meta.isArea = result.action.area;
+          meta.smallArea = result.action.area && (result.action.targets ?? 3) <= 2;
+          meta.halfOnSave = result.action.onSuccess === "half";
+          if (result.action.inflicts) {
+            meta.inflictsCondition = result.action.inflicts.condition;
+            meta.hardLock = ["stunned", "paralyzed", "incapacitated"].includes(result.action.inflicts.condition);
+          }
+        } else if (result.action.kind === "spell-attack" || result.action.kind === "weapon") {
+          meta.singleDamage = averageOf(result.action.damage.expr);
+          if (result.action.inflicts) meta.inflictsCondition = result.action.inflicts.condition;
+        } else if (result.action.kind === "heal") {
+          meta.healAvg = averageOf(result.action.expr);
+        } else if (result.action.kind === "buff") {
+          meta.isBuff = true;
+          meta.buffTarget = result.action.on;
+        }
+      }
+      resolvedSpells.set(spellKey(spell), meta);
+      resolvedSpells.set(spellKey(input.name), meta);
       if (!result.action) continue;
       const action = { ...result.action, circle: 0 } as ModelledAction;
       if (list.perDay !== undefined && (action.kind === "save" || action.kind === "weapon" || action.kind === "heal")) {
@@ -468,7 +534,7 @@ function monsterSpells(
       } else actions.push(action);
     }
   }
-  return { actions, fidelity, ...(reaction ? { reaction } : {}) };
+  return { actions, fidelity, ...(reaction ? { reaction } : {}), resolvedSpells };
 }
 
 /** A bestiary note as a combatant. Throws naming the note (or the note and feature ref) it cannot load. */
@@ -620,6 +686,7 @@ async function monsterOf(
     });
   }
   let spellReaction: CombatActor["reaction"];
+  const resolvedSpells = new Map<string, SpellGuidanceMeta>();
   // Spellcasting: each spell of its lists read from the vault's spell notes, at its uses a day.
   const crNum = crNumber(data.cr ?? "0");
   for (const f of resolved) {
@@ -631,6 +698,7 @@ async function monsterOf(
     if (!spellcasting) continue;
     const cast = monsterSpells(ctx, spellcasting, abilitiesOf(data), crNum, file.path);
     actions.push(...cast.actions);
+    for (const [k, v] of cast.resolvedSpells) resolvedSpells.set(k, v);
     spellReaction ??= cast.reaction;
     // The Spellcasting feature's own skip is replaced by a record per spell.
     const at = fidelity.findIndex((r) => r.reason === "monster-spellcasting");
@@ -691,6 +759,26 @@ async function monsterOf(
     actor.lair = lair;
     for (const a of lair) fidelity.push({ name: `Lair: ${a.name}`, owner: file.path, status: "modelled" });
   }
+  const plainFeatures = resolved.map((f, i) => ({ name: f.name?.trim() || labels[i], type: f.type, text: f.text }));
+  const monsterType = plainType(data.type);
+  const parsedRole = parseRole(yaml.role);
+  const parsedSubrole = parseSubrole(yaml.subrole);
+  const guidance = evaluateActionGuidance({
+    name,
+    type: monsterType,
+    cr,
+    role: parsedRole,
+    subrole: parsedSubrole,
+    stats: data.stats,
+    abilities: data.abilities,
+    features: plainFeatures,
+    modelledActions: actions,
+    legendaryActions: actor.legendary?.actions,
+    legendaryPoints: actor.legendary?.points,
+    resolvedSpells: resolvedSpells.size > 0 ? resolvedSpells : undefined,
+  });
+  if (guidance.actorBaseline) actor.baseline = guidance.actorBaseline;
+
   return {
     note: file.path,
     name,
@@ -698,11 +786,13 @@ async function monsterOf(
     cr,
     speed: leadingInt(data.stats.speed) ?? 0,
     habitat: linkNames(data.habitat ?? categoryHabitat(ctx, data.category, file.path)),
-    monsterType: plainType(data.type),
+    monsterType,
     fidelity,
-    features: resolved.map((f, i) => ({ name: f.name?.trim() || labels[i], type: f.type, text: f.text })),
+    features: plainFeatures,
     speedText: data.stats.speed ?? "",
-    ...(parseRole(yaml.role) ? { role: parseRole(yaml.role) } : {}),
-    ...(parseSubrole(yaml.subrole) ? { subrole: parseSubrole(yaml.subrole) } : {}),
+    ...(parsedRole ? { role: parsedRole } : {}),
+    ...(parsedSubrole ? { subrole: parsedSubrole } : {}),
+    guidance,
+    ...(resolvedSpells.size > 0 ? { resolvedSpells } : {}),
   };
 }

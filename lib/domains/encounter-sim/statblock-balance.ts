@@ -5,6 +5,7 @@
  */
 
 import type { AbilityScores } from "../statblocks/types";
+import { evaluateActionGuidance, type StatblockActionGuidance } from "./action-guidance";
 import { BALANCE_STATUSES, evaluateMonsterBalance, type BalanceStatus, type MonsterBalance } from "./monster-balance";
 
 export interface WrittenBalance {
@@ -36,12 +37,20 @@ export interface StatblockBalance {
   written: boolean;
   note?: string;
   computed?: MonsterBalance;
+  /** CR + role/subrole/archetype action pacing & spellcasting roleplay guidance. */
+  guidance?: StatblockActionGuidance;
   /** Short badge text when flagged (e.g. "~CR 6", "!", "✓"), empty when balanced. */
   badge: string;
   /** Compact one-line metrics summary for the expanded statblock panel. */
   metricsLine: string;
   /** Compact capabilities summary (movement, multiattack, lockdown). */
   traitsLine: string;
+  /** 3-round baseline roleplay rotation line for the GM. */
+  rotationLine: string;
+  /** Spellcasting / legendary pacing guardrails when present. */
+  guardrailLine?: string;
+  /** Actions flagged for surpassing the CR baseline or spell circle cap. */
+  flaggedActionsLine?: string;
   /** Explanation of flags or author note. */
   detailLine: string;
 }
@@ -122,6 +131,7 @@ export function statblockBalance(input: StatblockBalanceInput): StatblockBalance
   const hasFeatures = input.features.length > 0;
   if (!written && !hasFeatures) return undefined;
 
+  const normalizedFeatures = input.features.map((f) => ({ name: f.name?.trim() || "", type: f.type, text: f.text }));
   const computed = hasFeatures
     ? evaluateMonsterBalance({
         name: input.name,
@@ -132,11 +142,27 @@ export function statblockBalance(input: StatblockBalanceInput): StatblockBalance
         source: input.source,
         stats: input.stats,
         abilities: input.abilities,
-        features: input.features.map((f) => ({ name: f.name?.trim() || "", type: f.type, text: f.text })),
+        features: normalizedFeatures,
       })
     : undefined;
 
   if (computed?.status === "non-cr" && !written) return undefined;
+
+  const guidance =
+    computed && computed.cr.numeric !== null
+      ? evaluateActionGuidance({
+          name: input.name,
+          type: input.type,
+          cr: input.cr,
+          role: input.role,
+          subrole: input.subrole,
+          source: input.source,
+          stats: input.stats,
+          abilities: input.abilities,
+          features: normalizedFeatures,
+          balance: computed,
+        })
+      : undefined;
 
   const status: BalanceStatus =
     written?.status === "reviewed" ? "reviewed" : (computed?.status ?? written?.status ?? "balanced");
@@ -192,6 +218,23 @@ export function statblockBalance(input: StatblockBalanceInput): StatblockBalance
     metricsLine = parts.join(" · ");
   }
 
+  const rotationLine = guidance ? guidance.rotation.summaryLine : "";
+  const guardrailParts: string[] = [];
+  if (guidance?.spellcasting) {
+    if (guidance.spellcasting.preCombatSetup.length > 0) {
+      guardrailParts.push(`Pre-combat: ${guidance.spellcasting.preCombatSetup.join(", ")}.`);
+    }
+    for (const g of guidance.spellcasting.guardrails) guardrailParts.push(g);
+  }
+  if (guidance?.legendary && guidance.legendary.recommendedDpr < guidance.legendary.unpacedMaxDpr) {
+    guardrailParts.push(guidance.legendary.plan);
+  }
+  const guardrailLine = guardrailParts.length > 0 ? guardrailParts.join(" ") : undefined;
+  const flaggedActionsLine =
+    guidance && guidance.flaggedActions.length > 0
+      ? `Flagged actions: ${guidance.flaggedActions.map((f) => `${f.name} (${f.reason} ${f.adjustment})`).join(" · ")}`
+      : undefined;
+
   const detailLine =
     written?.note ??
     (computed && computed.flags.length > 0
@@ -205,9 +248,13 @@ export function statblockBalance(input: StatblockBalanceInput): StatblockBalance
     written: !!written,
     ...(written?.note ? { note: written.note } : {}),
     ...(computed ? { computed } : {}),
+    ...(guidance ? { guidance } : {}),
     badge,
     metricsLine,
     traitsLine,
+    rotationLine,
+    ...(guardrailLine ? { guardrailLine } : {}),
+    ...(flaggedActionsLine ? { flaggedActionsLine } : {}),
     detailLine,
   };
 }

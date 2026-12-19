@@ -5,18 +5,24 @@
  */
 
 import { parse as parseYaml } from "yaml";
+import type { StatblockActionGuidance } from "lib/domains/encounter-sim/action-guidance";
 import type { Ctx } from "../app";
+import { loadMonster } from "../sim/monsters";
 
 export interface LookupResult {
   note: string;
   frontmatter?: Record<string, unknown>;
   blocks: Array<{ meta: string; data: unknown; text?: string }>;
+  /** Resolved features when the note carries a `stat.monster` block with `@[[…]]` refs. */
+  resolvedFeatures?: Array<{ name: string; type?: string; text: string }>;
+  /** CR + role/subrole/archetype baseline & turn-by-turn GM roleplay guidance for monster notes. */
+  roleplayBaseline?: StatblockActionGuidance;
   prose: string;
 }
 
 const FENCE = /^(`{3,})\s*rpg\s+([\w.-]+)[^\n]*\n(?:([\s\S]*?)\n)??\1\s*$/gm;
 
-export function lookupNote(ctx: Ctx, ref: string, full = false): LookupResult {
+export async function lookupNote(ctx: Ctx, ref: string, full = false): Promise<LookupResult> {
   const file = ctx.note(ref);
   const raw = ctx.vault.readSync(file).replace(/^---\n[\s\S]*?\n---\n?/, "");
   const blocks: LookupResult["blocks"] = [];
@@ -46,7 +52,27 @@ export function lookupNote(ctx: Ctx, ref: string, full = false): LookupResult {
     .replace(/\n{3,}/g, "\n\n")
     .trim();
   if (!full && prose.length > 6000) prose = `${prose.slice(0, 6000)} … (more with --full)`;
-  return { note: file.path, frontmatter: ctx.metadataCache.frontmatterOf(file), blocks, prose };
+
+  let resolvedFeatures: LookupResult["resolvedFeatures"];
+  let roleplayBaseline: LookupResult["roleplayBaseline"];
+  if (blocks.some((b) => b.meta === "stat.monster")) {
+    try {
+      const loaded = await loadMonster(ctx, file.path);
+      if (loaded.features.length > 0) resolvedFeatures = loaded.features;
+      if (loaded.guidance) roleplayBaseline = loaded.guidance;
+    } catch {
+      // Partial or malformed statblocks fall back cleanly to raw block data.
+    }
+  }
+
+  return {
+    note: file.path,
+    frontmatter: ctx.metadataCache.frontmatterOf(file),
+    blocks,
+    ...(resolvedFeatures ? { resolvedFeatures } : {}),
+    ...(roleplayBaseline ? { roleplayBaseline } : {}),
+    prose,
+  };
 }
 
 export function renderLookup(r: LookupResult): string {
@@ -56,6 +82,52 @@ export function renderLookup(r: LookupResult): string {
   for (const b of r.blocks) {
     out.push(`## rpg ${b.meta}`, "```json", JSON.stringify(b.data, null, 1), "```");
     if (b.text) out.push(b.text);
+    out.push("");
+  }
+  if (r.resolvedFeatures?.length) {
+    out.push("## Resolved Features");
+    for (const f of r.resolvedFeatures) {
+      out.push(`- **${f.name}** (${f.type ?? "trait"}): ${f.text}`);
+    }
+    out.push("");
+  }
+  if (r.roleplayBaseline && r.roleplayBaseline.status !== "non-cr") {
+    const g = r.roleplayBaseline;
+    const b = g.baseline;
+    out.push(
+      "## Roleplay & CR Baseline",
+      `- **Archetype & Role**: CR ${b.cr} ${b.role}/${b.subrole} (${b.archetypeLabel}) — ${b.subroleMeaning}`,
+      `- **CR Baseline Window**: ${b.floorDpr}–${b.ceilingDpr} DPR (target ~${b.targetDpr} DPR, single-round cap ${b.singleRoundCap}, GMG table ${b.tableDprRange[0]}–${b.tableDprRange[1]})`,
+      `- **Recommended 3-Round Rotation**: ${g.rotation.summaryLine}`
+    );
+    if (g.spellcasting) {
+      const sc = g.spellcasting;
+      if (sc.preCombatSetup.length) out.push(`- **Pre-Combat Spells**: ${sc.preCombatSetup.join("; ")}`);
+      if (sc.combatRotationSpells.length) {
+        out.push(
+          `- **Combat Spells (<=Circle ${sc.maxAllowedCircle}${sc.dc ? `, DC ${sc.dc}` : ""})**: ` +
+            sc.combatRotationSpells
+              .map(
+                (s) =>
+                  `${s.name} [${s.frequency}, C${s.circle}, ${s.role}, ${s.rawDpr > 0 ? `${s.rawDpr} dmg` : `~${s.effectiveDpr} eff`}${s.status !== "within-baseline" ? `, ${s.status}: ${s.note}` : ""}]`
+              )
+              .join("; ")
+        );
+      }
+      if (sc.nonCombatSpells.length) {
+        out.push(`- **Non-Combat / Utility Spells (skip in combat)**: ${sc.nonCombatSpells.join(", ")}`);
+      }
+      for (const gr of sc.guardrails) out.push(`- **Spell Guardrail**: ${gr}`);
+    }
+    if (g.legendary) {
+      out.push(`- **Legendary Pacing (${g.legendary.pointsPerRound} pts/round)**: ${g.legendary.plan}`);
+    }
+    if (g.flaggedActions.length) {
+      out.push("- **Flagged Actions (Exceed Baseline / Cause for Adjustment)**:");
+      for (const fa of g.flaggedActions) {
+        out.push(`  - \`${fa.name}\` [${fa.cause}]: ${fa.reason} -> ${fa.adjustment}`);
+      }
+    }
     out.push("");
   }
   if (r.prose) out.push("## Text", r.prose);

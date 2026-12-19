@@ -670,7 +670,7 @@ async function main(): Promise<number> {
     }
     case "lookup":
     case "show": {
-      const note = lookupNote(ctx, need(target, "a note"), values.full);
+      const note = await lookupNote(ctx, need(target, "a note"), values.full);
       out(note, () => renderLookup(note));
       return 0;
     }

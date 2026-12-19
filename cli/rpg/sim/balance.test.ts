@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { boot } from "../app";
+import { lookupNote, renderLookup } from "../commands/lookup";
 import { simBalance, withBalanceYaml } from "./balance";
 import { simMain } from "./dispatch";
 import { parseSimArgv, validateForSubcommand } from "./flags";
@@ -218,5 +219,22 @@ describe("rpg sim balance", () => {
     );
     expect(bad).toBe(1);
     expect(err[0]).toContain("--trials is not a flag of `balance`");
+  });
+
+  it("exposes CR action guidance in both rpg sim balance and rpg lookup", async () => {
+    const { ctx } = makeVault();
+    const full = (await simBalance(ctx, opts("balance", "Dire Wolf"))).doc as {
+      list: Array<{ actionGuidance?: { baseline: { cr: string }; rotation: { rounds: string[] } } }>;
+    };
+    expect(full.list[0].actionGuidance?.baseline.cr).toBe("1");
+    expect(full.list[0].actionGuidance?.rotation.rounds).toHaveLength(3);
+
+    const lookedUp = await lookupNote(ctx, `${BESTIARY}/families/beasts/Dire Wolf.md`);
+    expect(lookedUp.resolvedFeatures?.map((f) => f.name)).toEqual(["Multiattack", "Claw"]);
+    expect(lookedUp.roleplayBaseline?.baseline.cr).toBe("1");
+    const rendered = renderLookup(lookedUp);
+    expect(rendered).toContain("## Resolved Features");
+    expect(rendered).toContain("## Roleplay & CR Baseline");
+    expect(rendered).toContain("Recommended 3-Round Rotation");
   });
 });

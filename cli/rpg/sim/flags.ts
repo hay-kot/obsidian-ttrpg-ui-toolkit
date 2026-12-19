@@ -8,7 +8,7 @@ import type { Confidence } from "lib/domains/encounter-catalog/extract-row";
 import type { FitStateName } from "lib/domains/encounter-catalog/fit-state";
 import { parseCr } from "lib/domains/encounter-sim/difficulty";
 import { BALANCE_STATUSES, type BalanceStatus } from "lib/domains/encounter-sim/monster-balance";
-import type { TrialRules } from "lib/domains/encounter-sim/types";
+import type { PacingMode, TrialRules } from "lib/domains/encounter-sim/types";
 import {
   MONSTER_ROLES,
   parseRole,
@@ -32,6 +32,8 @@ export const DIFFICULTIES: readonly Difficulty[] = ["easy", "challenging", "dead
 export type Rank = "cr" | "outcome";
 
 export const RANKS: readonly Rank[] = ["cr", "outcome"];
+
+export const PACING_MODES: readonly PacingMode[] = ["baseline", "max"];
 
 /** Which tiers of play an encounter may be from: the party's own, it and lower ones, or any. */
 export type TierScope = "same" | "lower" | "all";
@@ -193,6 +195,14 @@ export const SIM_FLAGS: readonly SimFlag[] = [
     value: "<share>",
     description:
       "the party starts at this share of its hit points and spell slots (0.75 for a day that already cost a quarter); the spent share counts into the HP lost",
+  },
+  {
+    name: "pacing",
+    kind: "string",
+    default: "max",
+    value: "baseline|max",
+    description:
+      "monster action pacing: roleplay actions, AoE target caps, spells and legendary points within each statblock's CR + subtype baseline (baseline), or greedy max output (max)",
   },
   {
     name: "difficulty",
@@ -576,6 +586,8 @@ export interface SimOptions {
   morale: boolean;
   /** The share of its hit points and spell slots the party starts with (the day so far); absent or 1: full. */
   resources?: number;
+  /** Monster action pacing: `"baseline"` paces output to CR + subtype baseline, `"max"` plays greedily. */
+  pacing: PacingMode;
   difficulty: Difficulty;
   rank: Rank;
   tiers: TierScope;
@@ -670,6 +682,7 @@ function defaultOptions(subcommand: string | undefined): SimOptions {
     lair: false,
     difficult: false,
     morale: false,
+    pacing: flagDefault<PacingMode>("pacing"),
     cover: {},
     difficulty: flagDefault<Difficulty>("difficulty"),
     rank: flagDefault<Rank>("rank"),
@@ -918,6 +931,13 @@ export function parseSimArgv(tokens: string[]): ParsedSim {
     options.resources = n;
   }
   options.morale = values.morale === true;
+  if (typeof values.pacing === "string") {
+    const p = values.pacing.trim().toLowerCase();
+    if (!(PACING_MODES as readonly string[]).includes(p)) {
+      throw new UsageError(`--pacing must be one of ${PACING_MODES.join(", ")}, got "${values.pacing}".`);
+    }
+    options.pacing = p as PacingMode;
+  }
   options.fits = ((values.fit as string[] | undefined) ?? []).map((raw) => {
     const fit = raw.trim().toLowerCase();
     if (!(FIT_STATE_NAMES as readonly string[]).includes(fit)) {
@@ -1072,6 +1092,7 @@ const CATALOG_FLAGS: Record<CatalogAction, readonly string[]> = {
     "surprise",
     "morale",
     "resources",
+    "pacing",
     "session",
   ],
   session: ["session"],
@@ -1088,6 +1109,7 @@ const CATALOG_FLAGS: Record<CatalogAction, readonly string[]> = {
     "surprise",
     "morale",
     "resources",
+    "pacing",
     "force",
     "limit",
     "tiers",
@@ -1109,6 +1131,7 @@ const CATALOG_FLAGS: Record<CatalogAction, readonly string[]> = {
     "terrain",
     "cover",
     "high-ground",
+    "pacing",
     "brief",
     "include-used",
     "tiers",
@@ -1181,6 +1204,7 @@ const PLAN_FLAGS = [
   "terrain",
   "cover",
   "high-ground",
+  "pacing",
   "vault",
   "json",
   "help",
@@ -1212,6 +1236,7 @@ const CALIBRATE_FLAGS = [
   "terrain",
   "cover",
   "high-ground",
+  "pacing",
   "difficulty",
   "vault",
   "json",
@@ -1240,6 +1265,7 @@ const BUILD_FLAGS = [
   "terrain",
   "cover",
   "high-ground",
+  "pacing",
   "vault",
   "json",
   "help",
@@ -1496,7 +1522,7 @@ ${helpLines()}
  */
 export function rulesOf(
   options: Pick<SimOptions, "distance" | "lair"> &
-    Partial<Pick<SimOptions, "difficult" | "cover" | "highGround" | "surprise" | "resources" | "morale">>
+    Partial<Pick<SimOptions, "difficult" | "cover" | "highGround" | "surprise" | "resources" | "morale" | "pacing">>
 ): TrialRules {
   return {
     distance: options.distance,
@@ -1508,5 +1534,6 @@ export function rulesOf(
     ...(options.surprise ? { surprised: options.surprise } : {}),
     ...(options.resources !== undefined ? { resources: options.resources } : {}),
     ...(options.morale ? { morale: true } : {}),
+    ...(options.pacing === "baseline" ? { pacing: "baseline" } : {}),
   };
 }
