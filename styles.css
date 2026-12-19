@@ -13162,6 +13162,97 @@ button.lonelog-battle-title-link:hover {
   gap: 6px;
   align-items: baseline;
 }
+.rpg-battlemap-walls line {
+  stroke: #5cc8ff;
+  stroke-opacity: 0.72;
+  stroke-width: 2;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+.rpg-battlemap-portal-line {
+  stroke-width: 3;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+  transition: stroke-opacity 120ms ease;
+}
+.rpg-battlemap-portal.is-closed .rpg-battlemap-portal-line {
+  stroke: #f59e0b;
+  stroke-opacity: 0.92;
+}
+.rpg-battlemap-portal.is-open .rpg-battlemap-portal-line {
+  stroke: #34d399;
+  stroke-opacity: 0.85;
+  stroke-dasharray: 4 3;
+}
+.rpg-battlemap-portal.is-interactive {
+  cursor: pointer;
+}
+.rpg-battlemap-portal-hit {
+  stroke: transparent;
+  stroke-width: 14;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.rpg-battlemap-portal.is-interactive:hover .rpg-battlemap-portal-line,
+.rpg-battlemap-portal.is-interactive:focus-visible .rpg-battlemap-portal-line {
+  stroke-width: 4.5;
+  stroke-opacity: 1;
+}
+.rpg-battlemap-lights {
+  pointer-events: none;
+}
+.rpg-battlemap-light-dim {
+  fill-opacity: 0.08;
+  stroke-opacity: 0.35;
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+  vector-effect: non-scaling-stroke;
+}
+.rpg-battlemap-light-bright {
+  fill-opacity: 0.16;
+  stroke-opacity: 0.65;
+  stroke-width: 1.2;
+  vector-effect: non-scaling-stroke;
+}
+.rpg-battlemap-light-core {
+  fill-opacity: 0.9;
+  stroke: rgba(0, 0, 0, 0.5);
+  stroke-width: 0.8;
+  vector-effect: non-scaling-stroke;
+}
+.rpg-battlemap-fog {
+  fill: rgba(8, 10, 16, 0.82);
+  pointer-events: none;
+}
+button.rpg-map-vtt-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  height: auto;
+  padding: 0.25rem 0.55rem;
+  font-size: var(--font-ui-smaller);
+  border-radius: var(--radius-s);
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+button.rpg-map-vtt-btn:hover {
+  color: var(--text-normal);
+  border-color: var(--interactive-accent);
+}
+button.rpg-map-vtt-btn.is-on {
+  background: var(--interactive-accent);
+  border-color: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+.lonelog-battle-vtt-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding: 0.3rem 0.5rem 0;
+}
 
 /* lib/styles/components/hex-map.css */
 .rpg-hexmap {

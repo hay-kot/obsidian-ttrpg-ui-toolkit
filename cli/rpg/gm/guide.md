@@ -348,7 +348,11 @@ what a character does:
   range ("roll the extra dice"). A critical hit doubles the damage dice: roll
   them with `gm roll`. Never rely on remembering an effect; if it is not an
   `(effect:)` line it will be forgotten. A character's carried-over effects go
-  into a new log block with the rest of the carry-over lines.
+  into a new log block with the rest of the carry-over lines. Carry over what
+  the brief reads from the last log only (the dials, bonds, Threads and
+  Characters, each PC's net XP, coins, Hit Dice and other spent resources the
+  sheet does not hold), never `[Inv:]` tags: `rpg gm inventory` adds those up
+  across every log, so a carried one counts twice.
   Every `rpg gm` command reads and writes the note's last log block, where
   play goes on; `--log N` picks an earlier one (from 1).
 - **What is already spent this turn.** Read the turn's log lines: a character

@@ -95,7 +95,7 @@ export async function mountVttInVault(app: App, vttJsonPath: string, asPng = fal
   }
 
   const bin = await adapter.readBinary(imagePath);
-  let bytes = new Uint8Array(bin);
+  let bytes: Uint8Array = new Uint8Array(bin);
   if (asPng) bytes = await transcodeImageToPng(bytes);
 
   const bundle = assembleVttBundle(parsed, bytes);
