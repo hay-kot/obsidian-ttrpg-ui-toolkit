@@ -291,6 +291,15 @@ export function StatblockMonster({
             <div className="rpg-statblock-balance-metrics">{balanceInfo.metricsLine}</div>
           ) : null}
           {balanceInfo.traitsLine ? <div className="rpg-statblock-balance-traits">{balanceInfo.traitsLine}</div> : null}
+          {balanceInfo.rotationLine ? (
+            <div className="rpg-statblock-balance-rotation">{balanceInfo.rotationLine}</div>
+          ) : null}
+          {balanceInfo.guardrailLine ? (
+            <div className="rpg-statblock-balance-guardrails">{balanceInfo.guardrailLine}</div>
+          ) : null}
+          {balanceInfo.flaggedActionsLine ? (
+            <div className="rpg-statblock-balance-flagged">{balanceInfo.flaggedActionsLine}</div>
+          ) : null}
           {balanceInfo.detailLine ? (
             <div className="rpg-statblock-balance-detail">
               {balanceInfo.detailLine}

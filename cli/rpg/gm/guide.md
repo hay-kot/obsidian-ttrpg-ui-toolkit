@@ -405,6 +405,30 @@ the earlier fights in this log are written, and roll with
 `rpg gm roll <s> "d20+4" --label "Attack" --into log`. The brief shows who
 stands where, the round, and who is next.
 
+**Roleplay each foe on its CR + subtype baseline** (`rpg lookup "<monster>"` ->
+`## Roleplay & CR Baseline`):
+
+- **Stay under the ceiling, then aim for the target.** Pick actions that do not
+  surpass the statblock's CR + role/subrole/archetype window (`floorDpr`–`ceilingDpr`
+  and `singleRoundCap`), then follow its recommended 3-round rotation so the
+  creature plays at the strength its printed CR promises.
+- **Pace spellcasters deliberately.** Treat `Pre-Combat Spells` (_mage armor_,
+  _barkskin_, _false life_) as already cast when the caster expected trouble.
+  Skip `Non-Combat / Utility Spells` (_light_, _detect magic_, _zone of truth_,
+  _speak with animals_) on combat turns. When `Multiattack` replaces one attack
+  with `Spellcasting`, pair the remaining attacks with a control, defense or
+  support spell—never combine weapon swings with an AoE blast in the same turn
+  if the spike exceeds `ceilingDpr`. Aim high-damage AoEs at no more than the
+  baseline target cap unless running a Deadly climax, and hold back spells
+  flagged as `over-circle-spell` or `save-or-die`.
+- **Pace legendary points.** Follow `Legendary Pacing` so 3 legendary points do
+  not stack full heavy attacks above the CR ceiling; spend leftover points on
+  movement, positioning or non-damaging options.
+- **When staying under baseline is impossible (`Flagged Actions`).** Use the
+  lowest-overshoot combat action in play, record the flagged action in your
+  prep draft (and mention any statblock outlier in `Avisos:`), and adjust the
+  encounter count or scale the creature (`rpg sim scale`) when prepping.
+
 The log keeps everyone's hit points from what you write; `rpg log <note>`
 shows where they stand. Write so it can:
 
@@ -439,11 +463,18 @@ the bestiary to find candidates. `rpg sim` simulates the party against the
 foes many times and answers in a few lines:
 
 ```sh
-rpg sim plan [<theme words>] [--habitat forest] [--tag <tag>]…
+rpg sim plan [<theme words>] [--habitat forest] [--tag <tag>]… [--pacing baseline]
             # three options that fit: the party's catalog first, then the bestiary swept
-rpg sim run --monster "Thug:3" --brief
+rpg sim run --monster "Thug:3" --pacing baseline --brief
             # one group you made by hand: win and TPK rates, HP lost, and its fit for easy, challenging and deadly
 ```
+
+- `--pacing baseline` runs foes on the same CR + subtype baseline rotation you
+  roleplay at the table (capping AoE target spikes, over-circle spells and
+  unpaced legendary attacks); omit it (or pass `--pacing max`) when you want
+  worst-case greedy output. Because foes stay on their CR curve when roleplayed
+  by `rpg lookup`'s baseline guidance, ToV's CR benchmarks also hold directly
+  when building encounters by role and CR without a full sweep.
 
 - `plan` reads the party's **encounter catalog** when there is one (its party,
   its difficulty); with no catalog it uses the stock party, so pass the

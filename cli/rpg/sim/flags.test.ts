@@ -259,6 +259,7 @@ describe("SIM_HELP", () => {
       "surprise",
       "morale",
       "resources",
+      "pacing",
       "difficulty",
       "tiers",
       "rank",
@@ -493,11 +494,18 @@ describe("the rules of a fight from the flags", () => {
       cover: { party: 2, monsters: 5 },
       highGround: { side: "monsters", height: 15 },
     });
+    const paced = parseSimArgv(["run", "--monster", "Wolf", "--pacing", "baseline"]);
+    expect(rulesOf(paced.options)).toEqual({
+      distance: 30,
+      deathSaves: true,
+      pacing: "baseline",
+    });
   });
 
-  it("refuses a cover, terrain or high ground it cannot read", () => {
+  it("refuses a cover, terrain, high ground or pacing it cannot read", () => {
     expect(() => parseSimArgv(["run", "--monster", "Wolf", "--cover", "party:lots"])).toThrow(/--cover/);
     expect(() => parseSimArgv(["run", "--monster", "Wolf", "--terrain", "swamp"])).toThrow(/--terrain/);
     expect(() => parseSimArgv(["run", "--monster", "Wolf", "--high-ground", "up"])).toThrow(/--high-ground/);
+    expect(() => parseSimArgv(["run", "--monster", "Wolf", "--pacing", "wild"])).toThrow(/--pacing/);
   });
 });

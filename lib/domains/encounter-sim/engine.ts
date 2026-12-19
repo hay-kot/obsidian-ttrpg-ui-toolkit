@@ -140,6 +140,10 @@ interface Combatant {
   lastLair?: ModelledAction;
   /** It fled the fight on a morale check (`rules.morale`): out of the fight, not down. */
   fled: boolean;
+  /** Expected raw DPR of each main turn taken so far (`rules.pacing === "baseline"`). */
+  turnDprHistory: number[];
+  /** Expected damaging legendary DPR spent since its last turn (`rules.pacing === "baseline"`). */
+  legendaryDprThisRound: number;
 }
 
 /** A buff as it rests on a creature: the spell's effects, and its repeated save (Slow). */
@@ -469,6 +473,8 @@ export function simulateTrial(
     deathSuccesses: 0,
     dead: false,
     fled: false,
+    turnDprHistory: [],
+    legendaryDprThisRound: 0,
   }));
 
   // Positions: the party at 0 facing the monsters at `distance`; who would rather act at range stands 10 back.
@@ -1173,14 +1179,27 @@ export function simulateTrial(
   /** A ward of Sanctuary on it, if any (one buff carries it). */
   const wardedBy = (t: Combatant) => [...t.buffs.values()].find((b) => b.ward)?.ward;
 
+  const isBaselinePaced = (c: Combatant): boolean =>
+    rules.pacing === "baseline" && c.actor.side === "monsters" && c.actor.baseline !== undefined;
+
+  /** Max targets an AoE save catches when baseline pacing caps single-round spikes. */
+  const maxAreaTargetsFor = (caster: Combatant, action: SaveAction): number => {
+    const baseCap = action.targets ?? Infinity;
+    if (!isBaselinePaced(caster)) return baseCap;
+    const singleAvg = averageOf(action.damage.expr);
+    if (singleAvg <= 0) return baseCap;
+    const perTarget = singleAvg * (action.onSuccess === "half" ? 0.75 : 0.65);
+    const baselineCap = Math.max(1, Math.floor((caster.actor.baseline!.singleRoundCap + 0.5) / Math.max(1, perTarget)));
+    return Math.min(baseCap, baselineCap);
+  };
+
   const castSave = (caster: Combatant, action: SaveAction): void => {
     const inRange = (t: Combatant) => canReach(caster, action, t, 0);
+    const targetCap = action.area ? maxAreaTargetsFor(caster, action) : 1;
     const targets = action.area
       ? grid
-        ? areaOnGrid(caster, action, inRange)
-        : enemiesOf(caster)
-            .filter(inRange)
-            .slice(0, action.targets ?? Infinity)
+        ? areaOnGrid(caster, action, inRange, targetCap)
+        : enemiesOf(caster).filter(inRange).slice(0, targetCap)
       : (() => {
           const first = pickTarget(caster, inRange);
           if (!first) return [];
@@ -1221,13 +1240,18 @@ export function simulateTrial(
   };
 
   /** On a map, an area catches the enemies nearest the one it is aimed at (its size's worth), in range and sight. */
-  const areaOnGrid = (caster: Combatant, action: SaveAction, inRange: (t: Combatant) => boolean) => {
+  const areaOnGrid = (
+    caster: Combatant,
+    action: SaveAction,
+    inRange: (t: Combatant) => boolean,
+    targetCap = action.targets ?? Infinity
+  ) => {
     const aim = pickTarget(caster, inRange);
     if (!aim) return [];
     return enemiesOf(caster)
       .filter(inRange)
       .sort((a, b) => gap(a, aim) - gap(b, aim))
-      .slice(0, action.targets ?? Infinity);
+      .slice(0, targetCap);
   };
 
   /** Who a buff would land on now: allies or enemies without it, the most hurt (allies) or the first (enemies). */
@@ -1719,13 +1743,166 @@ export function simulateTrial(
 
     let best: ModelledAction | undefined;
     let bestPlan: ReturnType<typeof planFor> | undefined;
-    for (const action of c.actor.actions) {
-      if (action.kind === "heal" || !isAvailable(c, action)) continue;
-      const plan = planFor(c, action);
-      if (plan.value === -Infinity) continue;
-      if (!bestPlan || plan.value > bestPlan.value) {
-        best = action;
-        bestPlan = plan;
+
+    if (isBaselinePaced(c)) {
+      const bl = c.actor.baseline!;
+      const flagged = new Set(bl.flaggedActions ?? []);
+      const normName = (s: string) =>
+        s
+          .toLowerCase()
+          .replace(/[\u2019']/g, "'")
+          .replace(/[ᴷᴰº]/g, "")
+          .replace(/\s+/g, " ")
+          .trim();
+      const livingEnemies = enemiesOf(c).length;
+      const bonusExpected = (c.actor.bonusActions ?? []).reduce(
+        (mx, ba) => (isAvailable(c, ba) ? Math.max(mx, damageValueOf(ba, livingEnemies)) : mx),
+        0
+      );
+      const legExpected = bl.legendaryDprCap ?? 0;
+      const passiveTurnExtra = bonusExpected + legExpected;
+
+      interface PacedCandidate {
+        action: ModelledAction;
+        plan: ReturnType<typeof planFor>;
+        rawTurnDpr: number;
+        effectiveTurnDpr: number;
+        isFlagged: boolean;
+        isRepeatable: boolean;
+      }
+      const candidates: PacedCandidate[] = [];
+      for (const action of c.actor.actions) {
+        if (action.kind === "heal" || !isAvailable(c, action)) continue;
+        const plan = planFor(c, action);
+        if (plan.value === -Infinity) continue;
+        let rawOnly = damageValueOf(action, livingEnemies);
+        if (action.kind === "save" && action.area) {
+          const cap = maxAreaTargetsFor(c, action);
+          const single = averageOf(action.damage.expr) * (action.onSuccess === "half" ? 0.75 : 0.65);
+          rawOnly = single * Math.min(livingEnemies, cap);
+        } else if (action.kind === "save" && !action.area) {
+          rawOnly = averageOf(action.damage.expr) * (action.onSuccess === "half" ? 0.75 : 0.65);
+        } else if (isAttack(action)) {
+          // ~65% standard ToV hit expectation so rawTurnDpr compares apples-to-apples with ToV CR DPR benchmarks
+          rawOnly = damageValueOf(action, livingEnemies);
+        }
+        const rawTurnDpr = rawOnly + passiveTurnExtra;
+        let effectiveTurnDpr = rawTurnDpr;
+        if (rawOnly === 0) {
+          if (action.kind === "buff") {
+            const nTargets =
+              action.attackedWithDisadvantage && action.on === "self"
+                ? c.hp < c.actor.maxHp && buffTargets(c, action).length > 0
+                  ? 1
+                  : 0
+                : buffTargets(c, action).length;
+            effectiveTurnDpr = nTargets > 0 ? bl.targetDpr * 0.8 + passiveTurnExtra : 0;
+          } else if ("inflicts" in action && action.inflicts) {
+            const uninflicted = enemiesOf(c).some((e) => !e.conditions.has(action.inflicts!.condition));
+            effectiveTurnDpr = uninflicted ? bl.targetDpr * 0.85 + passiveTurnExtra : 0;
+          }
+        } else if ("inflicts" in action && action.inflicts) {
+          effectiveTurnDpr = rawTurnDpr + CONDITION_WORTH[action.inflicts.condition] * 0.4;
+        }
+        const lim = limitOf(action);
+        candidates.push({
+          action,
+          plan,
+          rawTurnDpr,
+          effectiveTurnDpr,
+          isFlagged: flagged.has(normName(action.name)),
+          isRepeatable: !lim?.perDay && !lim?.recharge,
+        });
+      }
+
+      if (candidates.length > 0) {
+        const damagingCands = candidates.filter((x) => x.rawTurnDpr > passiveTurnExtra);
+        const minRepeatable = candidates
+          .filter((x) => x.isRepeatable && (x.rawTurnDpr > passiveTurnExtra || damagingCands.length === 0))
+          .reduce((mn, x) => Math.min(mn, x.rawTurnDpr), Infinity);
+        const sustainFloor = Number.isFinite(minRepeatable)
+          ? minRepeatable
+          : damagingCands.reduce((mn, x) => Math.min(mn, x.rawTurnDpr), passiveTurnExtra);
+
+        const hist = c.turnDprHistory;
+        const projectedRaw3 = (candDpr: number): number => {
+          if (hist.length === 0) return (candDpr + 2 * sustainFloor) / 3;
+          if (hist.length === 1) return (hist[0] + candDpr + sustainFloor) / 3;
+          return (hist[hist.length - 2] + hist[hist.length - 1] + candDpr) / 3;
+        };
+        const projectedEff3 = (candEff: number): number => {
+          if (hist.length === 0) return (candEff + 2 * sustainFloor) / 3;
+          if (hist.length === 1) return (hist[0] + candEff + sustainFloor) / 3;
+          return (hist[hist.length - 2] + hist[hist.length - 1] + candEff) / 3;
+        };
+
+        const lastWasZeroDmg = hist.length > 0 && hist[hist.length - 1] <= passiveTurnExtra + 0.01;
+        const fitsBaseline = (x: PacedCandidate) =>
+          !x.isFlagged &&
+          x.rawTurnDpr <= bl.singleRoundCap + 0.5 &&
+          projectedRaw3(x.rawTurnDpr) <= bl.ceilingDpr + 0.5 &&
+          !(lastWasZeroDmg && x.rawTurnDpr <= passiveTurnExtra + 0.01 && damagingCands.length > 0) &&
+          x.effectiveTurnDpr > 0;
+
+        let safePool = candidates.filter(fitsBaseline);
+        if (safePool.length === 0) {
+          // Relax zero-damage consecutive rule if needed before declaring impossible
+          safePool = candidates.filter(
+            (x) =>
+              !x.isFlagged &&
+              x.rawTurnDpr <= bl.singleRoundCap + 0.5 &&
+              projectedRaw3(x.rawTurnDpr) <= bl.ceilingDpr + 0.5 &&
+              x.effectiveTurnDpr > 0
+          );
+        }
+
+        if (safePool.length > 0) {
+          const tacticalRole = bl.role === "controller" || bl.role === "leader";
+          let bestScore = Infinity;
+          for (const cand of safePool) {
+            const pRaw = projectedRaw3(cand.rawTurnDpr);
+            const pEff = projectedEff3(cand.effectiveTurnDpr);
+            const metric = tacticalRole ? pEff : pRaw;
+            let score = Math.abs(metric - bl.targetDpr);
+            if (pRaw < bl.floorDpr) score += (bl.floorDpr - pRaw) * 1.4;
+            if (
+              tacticalRole &&
+              hist.length === 0 &&
+              cand.rawTurnDpr <= passiveTurnExtra + 0.01 &&
+              cand.effectiveTurnDpr > 0
+            ) {
+              score -= 2.0;
+            }
+            if (score < bestScore) {
+              bestScore = score;
+              best = cand.action;
+              bestPlan = cand.plan;
+            }
+          }
+        } else {
+          // Impossible to stay under baseline: pick the lowest-overshoot combat action (non-flagged first)
+          const nonZero = damagingCands.length > 0 ? damagingCands : candidates;
+          const unflaggedPool = nonZero.filter((x) => !x.isFlagged);
+          const fallbackPool = unflaggedPool.length > 0 ? unflaggedPool : nonZero;
+          const lowest = fallbackPool.reduce((a, b) => (b.rawTurnDpr < a.rawTurnDpr ? b : a), fallbackPool[0]);
+          best = lowest.action;
+          bestPlan = lowest.plan;
+        }
+
+        if (best) {
+          const picked = candidates.find((x) => x.action === best);
+          c.turnDprHistory.push(picked ? picked.rawTurnDpr : passiveTurnExtra);
+        }
+      }
+    } else {
+      for (const action of c.actor.actions) {
+        if (action.kind === "heal" || !isAvailable(c, action)) continue;
+        const plan = planFor(c, action);
+        if (plan.value === -Infinity) continue;
+        if (!bestPlan || plan.value > bestPlan.value) {
+          best = action;
+          bestPlan = plan;
+        }
       }
     }
     if (!best || !bestPlan) {
@@ -1774,6 +1951,7 @@ export function simulateTrial(
     c.charged = false;
     c.pounce = undefined;
     c.legendaryLeft = c.actor.legendary?.points ?? 0;
+    c.legendaryDprThisRound = 0;
     c.reactionUsed = false;
     c.bonusUsed = false;
     c.disengaged = false;
@@ -1806,11 +1984,14 @@ export function simulateTrial(
     for (const m of legends) {
       if (m === just || !living(m) || m.legendaryLeft <= 0 || has(m, NO_TURN)) continue;
       const livingEnemies = enemiesOf(m).length;
+      const legCap = isBaselinePaced(m) ? m.actor.baseline?.legendaryDprCap : undefined;
       let best: { action: ModelledAction; cost: number } | undefined;
       let bestRate = 0;
       for (const option of m.actor.legendary!.actions) {
         if (option.cost > m.legendaryLeft || !isAvailable(m, option.action)) continue;
         if (positions && !enemiesOf(m).some((t) => canReach(m, option.action, t, 0))) continue;
+        const dmgVal = damageValueOf(option.action, livingEnemies);
+        if (legCap !== undefined && dmgVal > 0 && m.legendaryDprThisRound + dmgVal > legCap + 1.5) continue;
         const rate = valueOf(option.action, livingEnemies) / option.cost;
         if (rate > bestRate) {
           best = option;
@@ -1819,6 +2000,7 @@ export function simulateTrial(
       }
       if (!best) continue;
       m.legendaryLeft -= best.cost;
+      m.legendaryDprThisRound += damageValueOf(best.action, livingEnemies);
       const target = positions ? pickTarget(m, (t) => canReach(m, best!.action, t, 0)) : undefined;
       useDamaging(m, best.action, target);
       acted = true;

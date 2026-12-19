@@ -9,6 +9,7 @@
  */
 
 import { stringify as stringifyYaml } from "yaml";
+import { evaluateActionGuidance, type StatblockActionGuidance } from "lib/domains/encounter-sim/action-guidance";
 import {
   analyzeBestiaryNiches,
   BALANCE_STATUSES,
@@ -33,6 +34,7 @@ interface LoadedForBalance extends NicheCandidate {
   source: string;
   computedStatus: BalanceStatus;
   writtenBalance?: WrittenBalance;
+  guidance: StatblockActionGuidance;
 }
 
 const STATUS_PRIORITY: Record<BalanceStatus, number> = {
@@ -46,6 +48,8 @@ const STATUS_PRIORITY: Record<BalanceStatus, number> = {
 };
 
 function noteOf(ctx: Ctx, ref: string): string {
+  const st = readMonsterNote(ctx, ref);
+  if (st.kind === "monster") return st.file.path;
   try {
     return ctx.note(ref).path;
   } catch {
@@ -182,6 +186,7 @@ function formatEntry(
   brief: boolean
 ) {
   const b = item.balance;
+  const g = item.guidance;
   if (brief) {
     return {
       monster: noteRef(ctx, item.note),
@@ -194,11 +199,18 @@ function formatEntry(
       hp: `${b.stats.hp.value}/~${b.stats.hp.expected}`,
       ac: b.stats.ac.value,
       dpr3: b.offense.dpr3Round,
+      pacedDpr3: g.rotation.rawDpr3Round,
       dprTarget: `${b.offense.dprRange[0]}-${b.offense.dprRange[1]}`,
+      baselineBand: `${g.baseline.floorDpr}-${g.baseline.ceilingDpr}`,
+      rotation: g.rotation.rounds.join(" -> "),
+      ...(g.impossibleToStayUnderBaseline ? { impossibleUnderBaseline: true } : {}),
       attacks: b.offense.attackCount,
       ...(b.control.canLock ? { lock: b.control.hardConditions.join(",") } : {}),
       ...(cohort
         ? { vsOfficialMedian: { hp: cohort.hpVsCohortRatio, dpr: cohort.dprVsCohortRatio, peers: cohort.peerCount } }
+        : {}),
+      ...(g.flaggedActions.length
+        ? { flaggedActions: g.flaggedActions.map((fa) => `${fa.name} [${fa.cause}]: ${fa.adjustment}`) }
         : {}),
       ...(b.flags.length ? { flags: b.flags.map((f) => f.message) } : {}),
       ...(niches.length ? { niche: niches.map((n) => `${n.kind}: ${n.reason}`) } : {}),
@@ -220,6 +232,7 @@ function formatEntry(
     movement: b.movement,
     offense: b.offense,
     control: b.control,
+    actionGuidance: g,
     ...(cohort ? { officialCohort: cohort } : {}),
     flags: b.flags,
     ...(niches.length ? { nicheFlags: niches } : {}),
@@ -299,6 +312,23 @@ export async function simBalance(ctx: Ctx, options: SimOptions): Promise<{ doc: 
     const effectiveBalance: MonsterBalance =
       writtenBalance?.status === "reviewed" ? { ...computed, status: "reviewed" } : computed;
 
+    const guidance = evaluateActionGuidance({
+      name: m.name,
+      type: m.monsterType,
+      cr: state.data.cr,
+      role: state.data.role,
+      subrole: state.data.subrole,
+      source,
+      stats: state.data.stats,
+      abilities: state.data.abilities,
+      features: m.features,
+      modelledActions: m.actor.actions,
+      legendaryActions: m.actor.legendary?.actions,
+      legendaryPoints: m.actor.legendary?.points,
+      balance: computed,
+      resolvedSpells: m.resolvedSpells,
+    });
+
     const where = linkNames(state.data.habitat ?? categoryHabitat(ctx, state.data.category, state.file.path));
 
     loaded.push({
@@ -312,6 +342,7 @@ export async function simBalance(ctx: Ctx, options: SimOptions): Promise<{ doc: 
       balance: effectiveBalance,
       computedStatus: computed.status,
       ...(writtenBalance ? { writtenBalance } : {}),
+      guidance,
     });
   }
 

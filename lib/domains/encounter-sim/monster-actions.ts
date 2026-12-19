@@ -163,7 +163,7 @@ export function parseMonsterSpellcasting(text: string): MonsterSpellcasting | un
   for (const m of flat.matchAll(/(At will|(\d+)\s*\/\s*day(?: each)?)\s*:\s*([^\n]+)/gi)) {
     const spells = m[3]
       .replace(/\([^)]*\)/g, "")
-      .replace(/\[\[([^\]|]*)(?:\|([^\]]*))?\]\]/g, (_m, target: string, shown?: string) => shown ?? target)
+      .replace(/\[\[([^\]|]*)(?:\|([^\]]*))?\]\]/g, (_m, target: string, shown?: string) => target || shown || "")
       .replace(/[*_]/g, "")
       .split(/,/)
       .map((n) => n.trim().toLowerCase())
@@ -273,7 +273,7 @@ export function extraDamagesOf(afterHit: string): DamageSpec[] {
 }
 
 function attackFrom(name: string, text: string): WeaponAttackAction | null {
-  const hit = text.match(/([+-]?\d+)(?:\s+to hit|\s*,\s*(?:reach|range)\b)/i);
+  const hit = text.match(/([+-]?\d+)(?:\s+(?:to\s+)?hit\b|\s*,\s*(?:reach|range)\b)/i);
   if (!hit) return null;
   const afterHit = text.match(/\bHit:\s*(.*)$/i)?.[1];
   if (afterHit === undefined) return null;
@@ -365,13 +365,15 @@ export function areaTargets(text: string): { targets?: number } {
   return { targets: Math.max(1, Math.ceil(size / per)) };
 }
 
-/** "(Recharge 5-6)", "(Recharge 6)", "(2/Day)" in a feature's name or its first words. */
+/** "(Recharge 5-6)", "(Recharge 6)", "(2/Day)", or multi-charge expenditure in a feature's name or first words. */
 export function useLimitOf(name: string, text: string): UseLimit | undefined {
-  const where = `${name} ${text.slice(0, 40)}`;
+  const where = `${name} ${text.slice(0, 80)}`;
   const recharge = where.match(/\(Recharge (\d)(?:\s*[-\u2013]\s*\d)?\)/i);
   if (recharge) return { recharge: parseInt(recharge[1], 10) };
   const perDay = where.match(/\((\d+)\/Day\)/i);
   if (perDay) return { perDay: parseInt(perDay[1], 10) };
+  const charges = where.match(/\bexpends?\s+([2-9]|\d{2,})\s+charges?\b/i);
+  if (charges) return { perDay: 1 };
   return undefined;
 }
 
@@ -383,7 +385,12 @@ export function useLimitOf(name: string, text: string): UseLimit | undefined {
 export function classifyMonsterFeature(feature: MonsterFeatureInput): MonsterFeatureClass {
   const name = feature.name.trim();
   const text = plain(feature.text);
-  if (/^(innate )?spellcasting$/i.test(name) || /casts one of the following spells/i.test(text)) {
+  const ftype = feature.type?.trim().toLowerCase();
+  if (
+    ftype !== "legendary" &&
+    (/^(?:[\w\u2019' -]+:\s*)?(?:innate\s+)?spellcasting(?:\s*\([^)]*\))?$/i.test(name) ||
+      /\bcasts? one of the following spells\b/i.test(text))
+  ) {
     const spellcasting = parseMonsterSpellcasting(feature.text);
     return spellcasting ? { spellcasting, skip: "monster-spellcasting" } : { skip: "monster-spellcasting" };
   }

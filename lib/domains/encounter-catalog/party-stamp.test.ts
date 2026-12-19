@@ -186,5 +186,6 @@ describe("partyStamp: the rules", () => {
     expect(spaced).not.toBe(plain);
     expect(partyStamp(party, { distance: 60, deathSaves: true })).not.toBe(spaced);
     expect(partyStamp(party, { distance: 30, deathSaves: true, lair: true })).not.toBe(spaced);
+    expect(partyStamp(party, { distance: 30, deathSaves: true, pacing: "baseline" })).not.toBe(spaced);
   });
 });

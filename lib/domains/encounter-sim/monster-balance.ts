@@ -1206,8 +1206,9 @@ export function extractMovement(speedLine: string | undefined, features: Balance
 function evaluateMultiattack(
   multiText: string,
   weaponDamages: Map<string, number>,
-  allActionDamages: Map<string, number>
-): { count: number; damage: number } | null {
+  allActionDamages: Map<string, number>,
+  limitedActions: ReadonlySet<string> = new Set()
+): { count: number; damage: number; limitedDamage?: number } | null {
   const flat = plain(multiText);
   const findAtk = (name: string): number | undefined => {
     const want = stemAttack(name);
@@ -1219,6 +1220,13 @@ function evaluateMultiattack(
       if (stemAttack(k) === want) return v;
     }
     return undefined;
+  };
+  const isActionLimited = (name: string): boolean => {
+    const want = stemAttack(name);
+    for (const lim of limitedActions) {
+      if (stemAttack(lim) === want) return true;
+    }
+    return false;
   };
   const bestWeapon = weaponDamages.size ? Math.max(...weaponDamages.values()) : 0;
 
@@ -1298,6 +1306,7 @@ function evaluateMultiattack(
 
     let bestBranchCount = 0;
     let bestBranchDmg = 0;
+    let bestLimitedBranchDmg = 0;
     let minUnitInBest = bestWeapon;
 
     for (const rawBranch of branches) {
@@ -1307,6 +1316,7 @@ function evaluateMultiattack(
       );
       let bCount = 0;
       let bDmg = 0;
+      let bLimitedExtra = 0;
       let bMinUnit = Infinity;
 
       const usesTwice = branch.match(/^([A-Za-z\u2019' -]+?)\s+twice\b/i);
@@ -1347,15 +1357,35 @@ function evaluateMultiattack(
         }
       }
 
-      if (bCount > 0 && (bDmg > bestBranchDmg || bestBranchCount === 0)) {
-        bestBranchCount = bCount;
-        bestBranchDmg = bDmg;
-        minUnitInBest = Number.isFinite(bMinUnit) ? bMinUnit : bestWeapon;
+      // Check if this branch also says "and use(s) <NonWeaponAction>[, if available]" (e.g. Chimera Fire Breath)
+      for (const [actName, actDmg] of allActionDamages) {
+        if (weaponDamages.has(actName) || actDmg <= 0) continue;
+        const escaped = actName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        if (
+          new RegExp(`\\band\\s+(?:(?:it|they|he|she)\\s+)?(?:can\\s+)?uses?\\s+(?:its\\s+)?${escaped}\\b`, "i").test(
+            branch
+          )
+        ) {
+          if (isActionLimited(actName) || /\bif available\b/i.test(branch)) bLimitedExtra += actDmg;
+          else bDmg += actDmg;
+        }
+      }
+
+      if (bCount > 0) {
+        if (bLimitedExtra > 0) {
+          bestLimitedBranchDmg = Math.max(bestLimitedBranchDmg, bDmg + bLimitedExtra);
+        }
+        if (bDmg > bestBranchDmg || bestBranchCount === 0) {
+          bestBranchCount = bCount;
+          bestBranchDmg = bDmg;
+          minUnitInBest = Number.isFinite(bMinUnit) ? bMinUnit : bestWeapon;
+        }
       }
     }
 
     if (bestBranchCount > 0) {
       let dmg = bestBranchDmg;
+      let limitedDmg = bestLimitedBranchDmg;
       // Optional replacement sentence ("It can replace one/both X attack(s) with Y")
       const rep = flat.match(
         /\b(?:can\s+)?replace\s+(one|two|both|its)\s+(?:([A-Za-z\u2019' -]+?)\s+)?attacks?\s+with\s+(?:a\s+use\s+of\s+|its\s+|a\s+|an\s+)?([A-Za-z\u2019' -]+?)(?=\s*(?:,|\.|if\b|provided\b|$))/i
@@ -1363,26 +1393,40 @@ function evaluateMultiattack(
       if (rep && !/spellcasting/i.test(rep[3])) {
         const repK = rep[1].toLowerCase() === "two" || rep[1].toLowerCase() === "both" ? 2 : 1;
         const droppedUnit = (rep[2] ? findAtk(rep[2].trim()) : undefined) ?? minUnitInBest;
-        const addedDmg = findAtk(rep[3].trim()) ?? 0;
+        const repTarget = rep[3].trim();
+        const addedDmg = findAtk(repTarget) ?? 0;
         if (addedDmg > 0 && bestBranchCount >= repK) {
-          dmg = Math.max(dmg, bestBranchDmg - repK * droppedUnit + addedDmg);
+          const replacedTotal = bestBranchDmg - repK * droppedUnit + addedDmg;
+          if (isActionLimited(repTarget) || /\bif available\b/i.test(flat.slice(rep.index ?? 0))) {
+            limitedDmg = Math.max(limitedDmg, replacedTotal);
+          } else {
+            dmg = Math.max(dmg, replacedTotal);
+          }
         }
       }
       // Bundled non-weapon actions used alongside Multiattack ("uses Lich's Gaze. It then makes...",
-      // "makes two Claw attacks and uses Horrifying Visage", "It also uses X"), excluding replacements/conditionals/saves-against.
+      // "makes two Claw attacks and uses Horrifying Visage", "It also uses X"), excluding alternative "or" branches, replacements, conditionals, and saves-against.
+      const withoutOrBranches = flat.replace(
+        /,?\s+or\s+(?:(?:it|they|he|she|the [\w\u2019' -]+?)\s+)?(?:can\s+)?(?:makes?|uses?)\b[^.]*/gi,
+        ""
+      );
       for (const [actName, actDmg] of allActionDamages) {
         if (weaponDamages.has(actName) || actDmg <= 0) continue;
         const escaped = actName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-        for (const sent of flat.split(/\.\s+/)) {
+        for (const sent of withoutOrBranches.split(/\.\s+/)) {
           if (!new RegExp(`\\b${escaped}\\b`, "i").test(sent)) continue;
           if (!/\b(?:uses?|makes?)\b/i.test(sent)) continue;
           if (/\b(?:replace|in place of|instead of|saves? against)\b/i.test(sent)) continue;
           if (/^(?:if|while|when)\b|\bor\s+(?:it\s+)?uses\b/i.test(sent)) continue;
-          dmg += actDmg;
+          if (isActionLimited(actName) || /\bif available\b/i.test(sent)) {
+            limitedDmg = Math.max(limitedDmg, dmg + actDmg);
+          } else {
+            dmg += actDmg;
+          }
           break;
         }
       }
-      return { count: bestBranchCount, damage: dmg };
+      return { count: bestBranchCount, damage: dmg, ...(limitedDmg > dmg ? { limitedDamage: limitedDmg } : {}) };
     }
   }
 
@@ -1560,6 +1604,7 @@ export function evaluateMonsterBalance(input: BalanceInput): MonsterBalance {
 
   const weaponDamages = new Map<string, number>();
   const allActionDamages = new Map<string, number>();
+  const limitedActionNames = new Set<string>();
   let maxHit: number | null = null;
   let maxDc: number | null = null;
   let meleeReach = 0;
@@ -1622,14 +1667,16 @@ export function evaluateMonsterBalance(input: BalanceInput): MonsterBalance {
     const fname = f.name.trim();
     const cleanName = fname.replace(/\s*\([^)]*\)\s*$/, "").trim();
     const flat = plain(f.text);
-    const isLimited = /\((?:Recharge|\d+\s*\/\s*Day|Recharges)/i.test(`${fname} ${flat.slice(0, 40)}`);
+    const isLimited =
+      /\((?:Recharge|\d+\s*\/\s*Day|Recharges)/i.test(`${fname} ${flat.slice(0, 40)}`) ||
+      /\bexpends?\s+([2-9]|\d{2,})\s+charges?\b/i.test(flat.slice(0, 80));
 
     if (/^Modified (?:Trait|Action):/i.test(fname)) {
       hasCorruptedText = true;
     }
 
     // Track hit bonus, reach, range, and save DCs across all features
-    for (const hm of flat.matchAll(/([+-]\d+)(?:\s+to hit|\s*,\s*(?:reach|range))\b/gi)) {
+    for (const hm of flat.matchAll(/([+-]\d+)(?:\s+(?:to\s+)?hit|\s*,\s*(?:reach|range))\b/gi)) {
       const val = parseInt(hm[1], 10);
       if (maxHit === null || val > maxHit) maxHit = val;
     }
@@ -1851,9 +1898,9 @@ export function evaluateMonsterBalance(input: BalanceInput): MonsterBalance {
         }
         continue;
       }
-      if (/^mul(?:ti|it)attack(?:\s*\([^)]*\))?$/i.test(fname)) continue;
+      if (/^(?:[\w\u2019' -]+:\s*)?mul(?:ti|it)attack(?:\s*\([^)]*\))?$/i.test(fname)) continue;
 
-      const isAtk = /\bto hit\b|[+-]\d+\s*,\s*(?:reach|range)\b/i.test(flat);
+      const isAtk = /[+-]\d+(?:\s+(?:to\s+)?hit\b|\s*,\s*(?:reach|range)\b)/i.test(flat);
       let d = extractClauseDamage(flat, { enlarged: hasEnlargeBonus });
 
       // Multi-ray actions ("shoots four of the following magical eye rays")
@@ -1892,8 +1939,12 @@ export function evaluateMonsterBalance(input: BalanceInput): MonsterBalance {
       }
       if (d > 0) {
         allActionDamages.set(cleanName, d);
-        if (isLimited) bestLimited = Math.max(bestLimited, d);
-        else bestAtWill = Math.max(bestAtWill, d);
+        if (isLimited) {
+          limitedActionNames.add(cleanName);
+          bestLimited = Math.max(bestLimited, d);
+        } else {
+          bestAtWill = Math.max(bestAtWill, d);
+        }
       }
 
       if (
@@ -1939,11 +1990,12 @@ export function evaluateMonsterBalance(input: BalanceInput): MonsterBalance {
   // Evaluate Multiattack count & damage
   let attackCount = weaponDamages.size > 0 ? 1 : 0;
   for (const f of expandedFeatures) {
-    if (/^mul(?:ti|it)attack(?:\s*\([^)]*\))?$/i.test(f.name.trim())) {
-      const res = evaluateMultiattack(f.text, weaponDamages, allActionDamages);
+    if (/^(?:[\w\u2019' -]+:\s*)?mul(?:ti|it)attack(?:\s*\([^)]*\))?$/i.test(f.name.trim())) {
+      const res = evaluateMultiattack(f.text, weaponDamages, allActionDamages, limitedActionNames);
       if (res) {
         attackCount = Math.max(attackCount, res.count);
         bestAtWill = Math.max(bestAtWill, res.damage);
+        if (res.limitedDamage) bestLimited = Math.max(bestLimited, res.limitedDamage);
       }
       if (canLock && /\b(?:can (?:also )?use|uses .* then makes)\b/i.test(plain(f.text))) {
         freeLock = true;

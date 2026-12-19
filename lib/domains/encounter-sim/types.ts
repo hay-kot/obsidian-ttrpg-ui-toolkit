@@ -268,6 +268,25 @@ export type ModelledAction =
 
 export type CombatSide = "party" | "monsters";
 
+export type PacingMode = "baseline" | "max";
+
+/**
+ * CR + role/subrole/niche-archetype baseline window for a monster (`action-guidance.ts`),
+ * used when `TrialRules.pacing === "baseline"` so monsters pace bursts, AoE target counts,
+ * spells, and legendary actions onto their printed CR curve instead of spiking greedily.
+ */
+export interface ActorBaseline {
+  floorDpr: number;
+  targetDpr: number;
+  ceilingDpr: number;
+  singleRoundCap: number;
+  role?: "controller" | "leader" | "soldier" | "striker";
+  /** Recommended cap on damaging legendary action DPR per round (undefined: unpaced). */
+  legendaryDprCap?: number;
+  /** Lowercased action/spell names flagged as over-circle, save-or-die, or over-baseline bursts to hold back when safer options exist. */
+  flaggedActions?: string[];
+}
+
 export interface CombatActor {
   key: string;
   name: string;
@@ -315,6 +334,8 @@ export interface CombatActor {
   charges?: Charge[];
   /** Magic Resistance: advantage on saves against spells. */
   magicResistance?: boolean;
+  /** CR + subtype/archetype action baseline budget for baseline-paced simulation (`TrialRules.pacing`). */
+  baseline?: ActorBaseline;
 }
 
 /**
@@ -373,6 +394,13 @@ export interface TrialRules {
    * day"; absent or 1 is full. The shares lost already count into a trial's HP lost.
    */
   resources?: number;
+  /**
+   * Monster action pacing: `"baseline"` selects actions, AoE target caps, and legendary action spending
+   * to stay within each monster's CR + subtype/archetype 3-round baseline window (`CombatActor.baseline`),
+   * picking the lowest-overshoot combat action when staying under baseline is impossible; `"max"` (or absent)
+   * is unpaced greedy action selection.
+   */
+  pacing?: PacingMode;
 }
 
 export const SKIP_REASONS = [

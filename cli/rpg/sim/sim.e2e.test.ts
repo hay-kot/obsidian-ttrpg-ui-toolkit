@@ -181,7 +181,9 @@ describe.skipIf(!existsSync(join(VAULT, SYSTEM_DIR, "config", "index.ts")))("rpg
     // Web: a DEX save or restrained, once a day.
     expect(doc.monsters[0].actions).toContainEqual(expect.objectContaining({ name: "Web", kind: "save", perDay: 1 }));
     expect(doc.fidelity[ref]).toContainEqual({ name: "Web", owner: ref, status: "modelled" });
-    expect(doc.fidelity[ref]).toContainEqual(expect.objectContaining({ name: "Light", reason: "utility-spell" }));
+    expect(doc.fidelity[ref]).toContainEqual(
+      expect.objectContaining({ name: expect.stringMatching(/^(Light|Lux)$/), reason: "utility-spell" })
+    );
   }, 120_000);
 
   // Void is a template note the vault's main branch has (CI checks the vault out at main).
