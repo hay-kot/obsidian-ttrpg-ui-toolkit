@@ -10,6 +10,7 @@
 
 import { parse, stringify } from "yaml";
 import { deriveSpellRoll } from "lib/domains/spells/derive-roll";
+import { parseSpellFenceBody } from "lib/domains/spells/variants";
 import type { RollAspect } from "lib/domains/features/roll";
 import { splitFenceBody } from "lib/utils/fence-split";
 import type { Ctx } from "../app";
@@ -63,6 +64,10 @@ export function withRoll(text: string, roll: RollAspect): string | null {
 }
 
 export const simSpells: SimHandler = async (ctx: Ctx, options: SimOptions) => {
+  if (options.args[0] === "adjust") {
+    const { simSpellsAdjust } = await import("./spells-adjust");
+    return simSpellsAdjust(ctx, { ...options, args: options.args.slice(1) });
+  }
   const notes = (options.args.length ? options.args : [SPELLS]).flatMap((a) => notesOf(ctx, a));
   const byForm: Record<string, number> = {};
   const skipped: Record<string, number> = {};
@@ -72,6 +77,19 @@ export const simSpells: SimHandler = async (ctx: Ctx, options: SimOptions) => {
     const text = readNote(ctx.root, path);
     const m = text?.match(FENCE);
     if (!text || !m) continue;
+    if (/^===\s*(theme|downcast)\s*:/im.test(m[3])) {
+      const multi = parseSpellFenceBody(m[3]);
+      if (!multi) {
+        skipped["fence YAML does not parse"] = (skipped["fence YAML does not parse"] ?? 0) + 1;
+        continue;
+      }
+      if ((multi.variants ?? []).some((v) => v.body.roll !== undefined) || multi.roll !== undefined) {
+        hasRoll += 1;
+      } else {
+        skipped["multi-variant spell without roll"] = (skipped["multi-variant spell without roll"] ?? 0) + 1;
+      }
+      continue;
+    }
     const { yaml, text: prose } = splitFenceBody(m[3]);
     let data: Record<string, unknown> = {};
     try {
