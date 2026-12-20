@@ -251,9 +251,11 @@ section[aria-details="Character Rolls"] button.rpg-rolls__form-icon--upcast {
   position: relative;
   background: transparent !important;
   border: none !important;
+  border-bottom: 1.5px dotted currentColor !important;
+  border-radius: 0 !important;
   outline: none !important;
   box-shadow: none !important;
-  padding: 0 !important;
+  padding: 0 1px 1px !important;
   min-height: 0 !important;
   height: auto !important;
   cursor: pointer;
@@ -264,6 +266,11 @@ section[aria-details="Character Rolls"] button.rpg-rolls__form-icon--upcast {
 
 section[aria-details="Character Rolls"] button.rpg-rolls__form-icon--upcast:hover {
   transform: scale(1.15);
+}
+
+section[aria-details="Character Rolls"] button.rpg-rolls__form-icon--upcast:focus-visible {
+  box-shadow: 0 0 0 2px var(--color-border-focus, #6d7cba) !important;
+  border-radius: 4px !important;
 }
 
 /* Swap-selector cell — any cell that becomes a click-to-cycle button

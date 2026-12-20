@@ -976,11 +976,9 @@ export declare function expandOptionRefs(
   folderIndex: Record<string, string[]> | undefined
 ): string[];
 
-/**
- * Body payload of a `rpg spell` fence — the shape `extractSpellBlocks`
- * returns and `SpellCard` renders.
- */
-export interface SpellBody {
+export type SpellVariantKind = "theme" | "downcast";
+
+export interface SpellVariantBody {
   circle?: string;
   source?: unknown;
   school?: string;
@@ -993,15 +991,62 @@ export interface SpellBody {
   text?: string;
   image?: string;
   name?: string;
+  framed?: boolean | string;
+  "frame-name"?: boolean | string;
+  roll?: RollAspect;
+}
+
+export interface SpellVariant {
+  key: string;
+  kind: SpellVariantKind;
+  body: SpellVariantBody;
+}
+
+/**
+ * Body payload of a `rpg spell` fence — the shape `extractSpellBlocks`
+ * returns and `SpellCard` renders.
+ */
+export interface SpellBody extends SpellVariantBody {
+  variants?: SpellVariant[];
+}
+
+export interface ResolveSpellVariantOpts {
+  selectedTheme?: string;
+  casterMagics?: string[];
+  casterStyles?: string[];
+  maxCircle?: number;
+}
+
+export type ResolvedSpellMode = "theme" | "early-downcast";
+
+export interface ResolvedSpellVariant {
+  active: SpellVariantBody;
+  activeKey: string;
+  themeVariant: SpellVariant;
+  eligibleThemes: SpellVariant[];
+  downcastVariant?: SpellVariant;
+  downcastCircle?: number;
+  mode: ResolvedSpellMode;
+  baseCircle?: number;
+  effectiveCircle?: number;
 }
 
 /**
  * Parse every `rpg spell` fence body in a markdown doc. Returns the
- * flat YAML bodies (shallow-typed) so consumers can pull `magic_source`
- * / `circle` / other fields without re-rendering. Used by system
- * entities to build the spell tag index.
+ * parsed `SpellBody` objects (including `variants` when declared).
  */
 export declare function extractSpellBlocks(contents: string): SpellBody[];
+export declare function extractPoolMagics(pool: string | undefined): string[];
+export declare function parseSpellFenceBody(source: string): SpellBody | null;
+export declare function spellVariantsOf(body: SpellBody | undefined, fallbackKey?: string): SpellVariant[];
+export declare function spellIndexEntriesOf(body: SpellBody | undefined): SpellVariantBody[];
+export declare function spellMagicSources(source: unknown): string[];
+export declare function spellStyleNames(style: unknown): string[];
+export declare function resolveSpellVariantForCaster(
+  body: SpellBody,
+  opts?: ResolveSpellVariantOpts,
+  fallbackKey?: string
+): ResolvedSpellVariant;
 
 /**
  * Classify a spell's `circle` string into one of three broad bands used
@@ -1587,6 +1632,7 @@ export declare const SpellCard: React.FC<{
   body: SpellBody;
   sourcePath: string;
   title?: string;
+  initialVariant?: string;
 }>;
 
 export declare const ItemPersonalCard: React.FC<{

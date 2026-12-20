@@ -922,24 +922,63 @@ body.is-mobile .markdown-rendered [role="button"] img {
     border: none !important;
   }
 
-  /* The spell's source link drops under the name instead of running off the frame. */
+  /* The spell's source link drops under the name instead of running off the frame;
+   * subsequent full-span children auto-flow onto rows 3+ in DOM order. */
+  .rpg-spell-entry-header {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+
   .rpg-spell-entry-enabler {
     grid-column: 1 / -1;
     grid-row: 2;
     white-space: normal;
   }
 
-  .rpg-spell-entry-subline {
-    grid-row: 3;
+  /* Slim visible tabs/pills with an invisible hit-area expansion so thumb targets stay ≥32px without tall chrome or neighbor overlap. */
+  .rpg-spell-entry-variants {
+    margin: 4px 0 3px;
   }
 
-  .rpg-spell-entry-text {
-    grid-row: 4;
+  .rpg-spell-card button.rpg-spell-variants__tab {
+    padding: 2px 8px;
+  }
+
+  .rpg-spell-card button.rpg-spell-variants__tab::after,
+  .rpg-spell-entry-seg button::after {
+    content: "";
+    position: absolute;
+    inset: -6px -1px;
+  }
+
+  .rpg-spell-entry-downcast-ref > summary {
+    padding-block: 7px;
+    margin-block: -6px;
   }
 
   /* Accordion headers are a full-width thumb target. */
-  .rpg-feature-bucket summary {
+  .rpg-feature-bucket summary,
+  .rpg-spell-circle > summary {
     min-height: 44px;
+  }
+
+  section[aria-details="Character Rolls"] button.rpg-rolls__form-icon--upcast {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    margin: 0 8px 0 -2px;
+    padding: 1px 4px !important;
+    border: 1px solid light-dark(rgba(106, 78, 42, 0.25), rgba(212, 168, 64, 0.3)) !important;
+    border-radius: 4px !important;
+    background: light-dark(rgba(106, 78, 42, 0.04), rgba(212, 168, 64, 0.06)) !important;
+  }
+
+  section[aria-details="Character Rolls"] button.rpg-rolls__form-icon--upcast::before {
+    content: "";
+    position: absolute;
+    inset: -7px -4px;
   }
 
   /* Five coins in two rows, nothing starting left of the gutter: PP and GP split the first row in half,

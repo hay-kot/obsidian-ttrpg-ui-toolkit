@@ -1,0 +1,76 @@
+.sim-SV-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+  font-family: var(--font-interface);
+}
+
+.sim-SV-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sim-SV-chips button,
+.sim-SV-toggles button {
+  appearance: none;
+  height: auto;
+  min-height: 32px;
+  padding: 5px 11px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  background: var(--background-primary);
+  box-shadow: none;
+  color: var(--text-muted);
+  font-family: var(--font-interface);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sim-SV-chips button[aria-pressed="true"],
+.sim-SV-toggles button[aria-pressed="true"] {
+  background: var(--interactive-accent);
+  border-color: var(--interactive-accent);
+  color: var(--text-on-accent, #ffffff);
+}
+
+.sim-SV-toggles {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sim-SV-about {
+  margin: 0 0 12px;
+  font-family: var(--font-interface);
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.sim-SV-sheet-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+@media (max-width: 600px) {
+  .sim-SV-chips button,
+  .sim-SV-toggles button {
+    min-height: 38px;
+    padding: 6px 12px;
+  }
+}
+
+body[data-sim-chrome="0"] .sim-bar,
+body[data-sim-chrome="0"] .sim-head,
+body[data-sim-chrome="0"] .sim-tabs,
+body[data-sim-chrome="0"] .sim-note,
+body[data-sim-chrome="0"] .sim-SV-toolbar,
+body[data-sim-chrome="0"] .sim-SV-about {
+  display: none !important;
+}

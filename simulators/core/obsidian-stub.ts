@@ -198,6 +198,7 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 
 /** Markdown as far as the Log's text needs it: links, emphasis, code, paragraphs. */
 function toHtml(md: string): string {
+  const normalized = md.replace(/<br\s*\/?>/gi, "\n");
   const inline = (s: string) =>
     esc(s)
       .replace(/!\[\[[^\]]*\]\]/g, "")
@@ -209,7 +210,7 @@ function toHtml(md: string): string {
       .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
       .replace(/(^|[^*])\*([^*]+)\*/g, "$1<em>$2</em>")
       .replace(/`([^`]+)`/g, "<code>$1</code>");
-  return md
+  return normalized
     .split(/\n{2,}/)
     .map((p) => `<p>${inline(p).replace(/\n/g, "<br>")}</p>`)
     .join("");
@@ -246,6 +247,13 @@ export const Platform = {
   isAndroidApp: false,
   isSafari: false,
 };
+
+export function normalizePath(path: string): string {
+  return path
+    .replace(/\\/g, "/")
+    .replace(/\/+/g, "/")
+    .replace(/^\/|\/$/g, "");
+}
 
 /** Where a note's frontmatter sits, as Obsidian reports it. */
 export function getFrontMatterInfo(content: string): {

@@ -856,7 +856,7 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
     return `up to ${feet} ft. (damage by distance: ${list2} ft.)`;
   }
   function rollRowAction(row, conditions) {
-    var _a, _b, _c, _d, _e, _f, _g;
+    var _a, _b, _c, _d, _e, _f, _g, _h;
     const roll = row.roll;
     const name = (_a = roll.name) != null ? _a : row.sourceNote;
     const specs = Array.isArray(roll.damage) ? roll.damage : roll.damage ? [roll.damage] : [];
@@ -869,13 +869,19 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
       return s ? `${s.roll}${s.bonus ? /^[+-]/.test(s.bonus) ? s.bonus : `+${s.bonus}` : ""} ${(_a2 = s.type) != null ? _a2 : ""}`.trim() : void 0;
     };
     const circle = typeof roll.circle === "number" ? roll.circle : void 0;
+    const downCircle = typeof ((_c = row.downcastRoll) == null ? void 0 : _c.circle) === "number" ? row.downcastRoll.circle : void 0;
     const cast = row.kind === "spell" && circle != null && circle > 0 ? {
       circle,
       damage: Object.fromEntries(
-        [circle, ...Object.keys((_c = roll.upcast) != null ? _c : {}).map(Number)].map((c) => {
-          var _a2;
-          return [c, dmg(c === circle ? roll : applyRollOverride(roll, (_a2 = roll.upcast) == null ? void 0 : _a2[c]))];
-        }).filter((e) => !!e[1])
+        [
+          ...downCircle != null && downCircle > 0 && row.downcastRoll ? [[downCircle, dmg(row.downcastRoll)]] : [],
+          ...[circle, ...Object.keys((_d = roll.upcast) != null ? _d : {}).map(Number)].map(
+            (c) => {
+              var _a2;
+              return [c, dmg(c === circle ? roll : applyRollOverride(roll, (_a2 = roll.upcast) == null ? void 0 : _a2[c]))];
+            }
+          )
+        ].filter((e) => !!e[1])
       )
     } : void 0;
     if (roll.form === "rider") {
@@ -884,22 +890,22 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
         bucket: "rider",
         rider: {
           ...damage ? { damage } : {},
-          ...roll.cost ? { cost: { resource: name, amount: (_d = roll.cost.amount) != null ? _d : 1 } } : {},
+          ...roll.cost ? { cost: { resource: name, amount: (_e = roll.cost.amount) != null ? _e : 1 } } : {},
           ...roll.mark ? { mark: roll.mark } : {}
         },
         ...row.sourceNote ? { link: `${row.sourceNote}#${name}` } : {}
       };
     }
     const inflicts = rollInflicts(roll, conditions);
-    const heals = ((_e = first == null ? void 0 : first.type) == null ? void 0 : _e.toLowerCase()) === "healing";
-    const spends = roll.cost && row.kind !== "spell" ? { resource: roll.cost.type === "hit-dice" ? "Hit Dice" : name, amount: (_f = roll.cost.amount) != null ? _f : 1 } : void 0;
+    const heals = ((_f = first == null ? void 0 : first.type) == null ? void 0 : _f.toLowerCase()) === "healing";
+    const spends = roll.cost && row.kind !== "spell" ? { resource: roll.cost.type === "hit-dice" ? "Hit Dice" : name, amount: (_g = roll.cost.amount) != null ? _g : 1 } : void 0;
     return {
       name,
       origin: row.kind === "spell" ? "spell" : row.kind === "weapon" ? "weapon" : "feature",
       bucket: rollBucket(roll, !!damage && !heals),
       ...attacks && roll.to_hit ? { hit: roll.to_hit } : {},
       ...attacks ? { attackForm: roll.form } : {},
-      ...((_g = roll.save) == null ? void 0 : _g.dc) ? { save: `${roll.save.ability} ${roll.save.dc}` } : {},
+      ...((_h = roll.save) == null ? void 0 : _h.dc) ? { save: `${roll.save.ability} ${roll.save.dc}` } : {},
       ...damage && !heals ? { damage } : {},
       ...damage && heals ? { heal: damage.replace(/\s*healing$/i, "") } : {},
       ...spends ? { spends } : {},
@@ -971,19 +977,28 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
     stats: stats2,
     characterLevel
   }) {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k;
     const noteKey = useNoteKey();
     const baseRoll = row.roll;
-    const declaredCircles = baseRoll.upcast ? [baseRoll.circle, ...Object.keys(baseRoll.upcast).map(Number)].filter((n) => typeof n === "number" && Number.isFinite(n)).sort((a, b) => a - b) : [];
+    const declaredCircles = React.useMemo(() => {
+      var _a2, _b2;
+      const raw = [
+        (_a2 = row.downcastRoll) == null ? void 0 : _a2.circle,
+        baseRoll.circle,
+        ...Object.keys((_b2 = baseRoll.upcast) != null ? _b2 : {}).map(Number)
+      ].filter((n) => typeof n === "number" && Number.isFinite(n));
+      return Array.from(new Set(raw)).sort((a, b) => a - b);
+    }, [baseRoll.circle, baseRoll.upcast, (_a = row.downcastRoll) == null ? void 0 : _a.circle]);
     const { castable, anyAvailable } = filterCastableCircles(declaredCircles, row.caster, blocks);
     const [upcastCircleRaw, setUpcastCircle] = usePersistentNumber(`${noteKey}:rolls:${row.id}:upcast`, baseRoll.circle);
     const upcastCircle = React.useMemo(() => {
-      var _a2;
       if (castable.length === 0) return upcastCircleRaw;
       if (upcastCircleRaw != null && castable.includes(upcastCircleRaw)) return upcastCircleRaw;
-      return castable.includes((_a2 = baseRoll.circle) != null ? _a2 : -1) ? baseRoll.circle : castable[0];
+      if (baseRoll.circle != null && castable.includes(baseRoll.circle)) return baseRoll.circle;
+      const normalOrHigher = baseRoll.circle != null ? castable.find((c) => c >= baseRoll.circle) : void 0;
+      return normalOrHigher != null ? normalOrHigher : castable[castable.length - 1];
     }, [upcastCircleRaw, castable, baseRoll.circle]);
-    const swapOptions = (_b = (_a = baseRoll.swapOn) == null ? void 0 : _a.options) != null ? _b : [];
+    const swapOptions = (_c = (_b = baseRoll.swapOn) == null ? void 0 : _b.options) != null ? _c : [];
     const swapInitialIdx = React.useMemo(() => {
       if (!baseRoll.swapOn) return 0;
       const baseValue = baseRoll.swapOn.field === "range" ? baseRoll.range : baseRoll.name;
@@ -992,10 +1007,12 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
     }, [baseRoll, swapOptions]);
     const [swapIndexRaw, setSwapIndex] = usePersistentNumber(`${noteKey}:rolls:${row.id}:swap`, swapInitialIdx);
     const swapIndex = swapIndexRaw != null ? swapIndexRaw : swapInitialIdx;
-    const [costAmountRaw, setCostAmount] = usePersistentNumber(`${noteKey}:rolls:${row.id}:cost`, (_c = baseRoll.cost) == null ? void 0 : _c.amount);
+    const [costAmountRaw, setCostAmount] = usePersistentNumber(`${noteKey}:rolls:${row.id}:cost`, (_d = baseRoll.cost) == null ? void 0 : _d.amount);
     const costAmount = costAmountRaw;
     let roll = baseRoll;
-    if (baseRoll.upcast && upcastCircle != null && upcastCircle !== baseRoll.circle) {
+    if (row.downcastRoll && upcastCircle != null && upcastCircle === row.downcastRoll.circle) {
+      roll = row.downcastRoll;
+    } else if (baseRoll.upcast && upcastCircle != null && upcastCircle !== baseRoll.circle) {
       roll = applyRollOverride(roll, baseRoll.upcast[upcastCircle]);
     }
     if (baseRoll.swapOn && swapOptions[swapIndex]) {
@@ -1005,12 +1022,12 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
       else roll = { ...roll, name: opt.value };
     }
     const name = roll.name || row.sourceNote;
-    const dcText = roll.save ? `${roll.save.ability} ${(_d = roll.save.dc) != null ? _d : "\u2014"}` : "";
+    const dcText = roll.save ? `${roll.save.ability} ${(_e = roll.save.dc) != null ? _e : "\u2014"}` : "";
     const formHasHit = roll.form === "melee" || roll.form === "ranged" || roll.form === "spell";
-    const hitText = formHasHit ? (_e = roll.to_hit) != null ? _e : "" : "";
+    const hitText = formHasHit ? (_f = roll.to_hit) != null ? _f : "" : "";
     const slotGated = row.kind === "spell" && declaredCircles.length > 0 && !anyAvailable;
     const available = row.available && !slotGated;
-    const unavailReason = !row.available ? `Unavailable: needs ${(_f = roll.requires) != null ? _f : "equip"}` : slotGated ? "Unavailable: out of spell slots" : void 0;
+    const unavailReason = !row.available ? `Unavailable: needs ${(_g = roll.requires) != null ? _g : "equip"}` : slotGated ? "Unavailable: out of spell slots" : void 0;
     const cycleUpcast = () => {
       if (castable.length <= 1) return;
       const active = upcastCircle != null ? upcastCircle : castable[0];
@@ -1022,7 +1039,7 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
       if (swapOptions.length <= 1) return;
       setSwapIndex((swapIndex + 1) % swapOptions.length);
     };
-    const resolvedCostMax = resolveCostMax((_g = baseRoll.cost) == null ? void 0 : _g.max, {
+    const resolvedCostMax = resolveCostMax((_h = baseRoll.cost) == null ? void 0 : _h.max, {
       pb: stats2.pb,
       characterLevel,
       sourceLevel: row.sourceLevel
@@ -1043,11 +1060,11 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
         onCycle: cycleSwap,
         fallback: /* @__PURE__ */ React.createElement("a", { className: "internal-link", href: row.sourceNote, "data-href": row.sourceNote }, name)
       }
-    )), /* @__PURE__ */ React.createElement("td", { className: "rpg-rolls__hit" }, hitText), /* @__PURE__ */ React.createElement("td", { className: "rpg-rolls__dc" }, dcText), /* @__PURE__ */ React.createElement("td", { className: "rpg-rolls__range" }, /* @__PURE__ */ React.createElement(SwapOrText, { field: "range", value: (_h = roll.range) != null ? _h : "", swapOn: baseRoll.swapOn, onCycle: cycleSwap })), /* @__PURE__ */ React.createElement("td", { className: "rpg-rolls__damage" }, /* @__PURE__ */ React.createElement(DamageCell, { damage: roll.damage })), /* @__PURE__ */ React.createElement("td", { className: "rpg-rolls__cost" }, /* @__PURE__ */ React.createElement(
+    )), /* @__PURE__ */ React.createElement("td", { className: "rpg-rolls__hit" }, hitText), /* @__PURE__ */ React.createElement("td", { className: "rpg-rolls__dc" }, dcText), /* @__PURE__ */ React.createElement("td", { className: "rpg-rolls__range" }, /* @__PURE__ */ React.createElement(SwapOrText, { field: "range", value: (_i = roll.range) != null ? _i : "", swapOn: baseRoll.swapOn, onCycle: cycleSwap })), /* @__PURE__ */ React.createElement("td", { className: "rpg-rolls__damage" }, /* @__PURE__ */ React.createElement(DamageCell, { damage: roll.damage })), /* @__PURE__ */ React.createElement("td", { className: "rpg-rolls__cost" }, /* @__PURE__ */ React.createElement(
       CostCell,
       {
         cost: roll.cost,
-        amount: (_j = costAmount != null ? costAmount : (_i = roll.cost) == null ? void 0 : _i.amount) != null ? _j : 1,
+        amount: (_k = costAmount != null ? costAmount : (_j = roll.cost) == null ? void 0 : _j.amount) != null ? _k : 1,
         resolvedMax: resolvedCostMax,
         onCycle: cycleCost
       }
@@ -1195,20 +1212,22 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
     if (roll.circle != null) {
       const circle = effectiveCircle != null ? effectiveCircle : roll.circle;
       const glyph = (_a = CIRCLED_NUMERALS[circle]) != null ? _a : "\u2728";
-      if (roll.upcast && canCycle) {
+      const isDowncast = circle < roll.circle;
+      if (canCycle) {
+        const actionLabel = isDowncast ? `Downcast at circle ${circle}` : `Cast at circle ${circle}`;
         return /* @__PURE__ */ React.createElement(
           "button",
           {
             type: "button",
             className: "rpg-rolls__form-icon rpg-rolls__form-icon--upcast",
             onClick: onCycle,
-            "aria-label": `Cast at circle ${circle}. Click to cycle.`,
-            "data-tip": `Circle ${circle} \u2014 click to cycle`
+            "aria-label": `${actionLabel}. Click to cycle.`,
+            "data-tip": `${isDowncast ? `Downcast \xB7 Circle ${circle}` : `Circle ${circle}`} \u2014 click to cycle`
           },
           glyph
         );
       }
-      return /* @__PURE__ */ React.createElement("span", { className: "rpg-rolls__form-icon", "aria-label": `Circle ${circle}` }, glyph);
+      return /* @__PURE__ */ React.createElement("span", { className: "rpg-rolls__form-icon", "aria-label": isDowncast ? `Downcast circle ${circle}` : `Circle ${circle}` }, glyph);
     }
     return /* @__PURE__ */ React.createElement("span", { className: "rpg-rolls__form-icon", "aria-label": `Form: ${roll.form}` }, /* @__PURE__ */ React.createElement(FormIcon, { form: roll.form }));
   }
@@ -1428,7 +1447,9 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
           source: c.source,
           ability: c.ability,
           tier: (_b = c.tier) != null ? _b : "none",
-          level: typeof c.level === "number" ? c.level : 0
+          level: typeof c.level === "number" ? c.level : 0,
+          pool: c.pool,
+          style: c.style
         });
       }
     } catch (e) {
@@ -1436,9 +1457,10 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
     return out;
   }
   function deriveSpellRows(blocks, lookup, stats2, casters, characterLevel) {
-    var _a, _b, _c, _d, _e, _f;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n;
     const spellsBlock = blocks == null ? void 0 : blocks.spells;
     const castersState = (_a = spellsBlock == null ? void 0 : spellsBlock.casters) != null ? _a : {};
+    const blockStyles = Array.isArray(spellsBlock == null ? void 0 : spellsBlock.style) ? spellsBlock.style : typeof (spellsBlock == null ? void 0 : spellsBlock.style) === "string" ? [spellsBlock.style] : [];
     const library = (_b = lookup == null ? void 0 : lookup.$spells) != null ? _b : {};
     const seen = /* @__PURE__ */ new Set();
     const rows = [];
@@ -1448,25 +1470,60 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
       const abilityMod = abilityModFromStats(stats2, resolved.ability);
       const toHit = `${(0, import_rpg_ui_toolkit.signed)(stats2.pb + abilityMod)} (${resolved.ability})`;
       const dc = `${8 + stats2.pb + abilityMod}`;
-      const pool = [...(_c = state.cantrips) != null ? _c : [], ...flattenSpellLevels(state.prepared), ...flattenSpellLevels(state.known)];
+      const maxSlots = slotsForCaster(resolved.tier, resolved.level);
+      const maxCircle = maxSlots.reduce((m, n, i) => n > 0 ? i + 1 : m, 0);
+      const casterMagics = (0, import_rpg_ui_toolkit.extractPoolMagics)(resolved.pool);
+      const casterStyles = [...(_c = resolved.style) != null ? _c : [], ...blockStyles];
+      const pool = [...(_d = state.cantrips) != null ? _d : [], ...flattenSpellLevels(state.prepared), ...flattenSpellLevels(state.known)];
       for (const raw of pool) {
         const name = stripWikilink(raw);
         if (!name || seen.has(name)) continue;
         seen.add(name);
         const body = library[name];
-        const roll = body == null ? void 0 : body.roll;
+        if (!body) continue;
+        const variantRes = (0, import_rpg_ui_toolkit.resolveSpellVariantForCaster)(
+          body,
+          {
+            selectedTheme: (_e = state.themes) == null ? void 0 : _e[name],
+            casterMagics,
+            casterStyles,
+            maxCircle: resolved.tier !== "none" ? maxCircle : void 0
+          },
+          name
+        );
+        const roll = variantRes.active.roll;
         if (!roll) continue;
+        const displayName = (_f = roll.name) != null ? _f : typeof variantRes.active.name === "string" && variantRes.active.name.trim() ? variantRes.active.name.trim() : name;
         const filled = {
           ...roll,
-          name: (_d = roll.name) != null ? _d : name,
-          to_hit: roll.form === "spell" ? (_e = roll.to_hit) != null ? _e : toHit : roll.to_hit,
-          save: roll.save ? { ...roll.save, dc: (_f = roll.save.dc) != null ? _f : dc } : roll.save
+          name: displayName,
+          circle: (_g = variantRes.effectiveCircle) != null ? _g : roll.circle,
+          // Early-downcast spells never scale by slot; higher slots cast normal mode once unlocked.
+          upcast: variantRes.mode === "theme" ? roll.upcast : void 0,
+          to_hit: roll.form === "spell" ? (_h = roll.to_hit) != null ? _h : toHit : roll.to_hit,
+          save: roll.save ? { ...roll.save, dc: (_i = roll.save.dc) != null ? _i : dc } : roll.save
         };
         const leveled = resolveLeveled(filled, "spell", void 0, characterLevel);
+        let downcastRoll;
+        const rawDownRoll = (_j = variantRes.downcastVariant) == null ? void 0 : _j.body.roll;
+        if (variantRes.mode === "theme" && rawDownRoll && variantRes.downcastCircle != null && variantRes.downcastCircle < ((_k = leveled.circle) != null ? _k : Infinity)) {
+          const downBody = variantRes.downcastVariant.body;
+          const downName = (_l = rawDownRoll.name) != null ? _l : typeof downBody.name === "string" && downBody.name.trim() ? downBody.name.trim() : variantRes.downcastVariant.key || name;
+          const filledDown = {
+            ...rawDownRoll,
+            name: downName,
+            circle: variantRes.downcastCircle,
+            upcast: void 0,
+            to_hit: rawDownRoll.form === "spell" ? (_m = rawDownRoll.to_hit) != null ? _m : toHit : rawDownRoll.to_hit,
+            save: rawDownRoll.save ? { ...rawDownRoll.save, dc: (_n = rawDownRoll.save.dc) != null ? _n : dc } : rawDownRoll.save
+          };
+          downcastRoll = resolveLeveled(filledDown, "spell", void 0, characterLevel);
+        }
         rows.push({
-          id: `spell:${source}:${name}`,
+          id: `spell:${source}:${name}:${variantRes.activeKey}`,
           kind: "spell",
           roll: leveled,
+          ...downcastRoll ? { downcastRoll } : {},
           sourceNote: name,
           caster: resolved
         });
@@ -3498,6 +3555,48 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
   function signed2(n) {
     return n >= 0 ? `+${n}` : `\u2212${Math.abs(n)}`;
   }
+  function mergeCasterStyles(caster, extraStyles) {
+    var _a;
+    const merged = [];
+    const push = (v) => {
+      let cur = v;
+      while (Array.isArray(cur)) cur = cur[0];
+      if (typeof cur !== "string") return;
+      const n = cur.replace(/^\[\[/, "").replace(/\]\]$/, "").split("|")[0].trim();
+      if (n && !merged.includes(n)) merged.push(n);
+    };
+    for (const s of (_a = caster.style) != null ? _a : []) push(s);
+    for (const s of extraStyles != null ? extraStyles : []) push(s);
+    return merged;
+  }
+  function DowncastInspection({
+    noteKey,
+    source,
+    spellStem: spellStem2,
+    downcast,
+    downcastCircle
+  }) {
+    const [open, setOpen] = usePersistentOpen2(`${noteKey}:spells:downcast:${source}:${spellStem2}`, false);
+    const downBody = downcast.body;
+    const rawName = typeof downBody.name === "string" ? downBody.name.trim() : "";
+    const distinctName = rawName && rawName.toLowerCase() !== spellStem2.toLowerCase() ? rawName : downcast.key.toLowerCase() !== spellStem2.toLowerCase() ? downcast.key : void 0;
+    const metaParts = [];
+    if (downBody.casting) metaParts.push(`${downBody.casting} to cast`);
+    if (downBody.range) metaParts.push(downBody.range);
+    const comps = downBody.components != null ? joinLabels(downBody.components) : "";
+    if (comps) metaParts.push(comps);
+    if (downBody.duration) metaParts.push(downBody.duration);
+    return /* @__PURE__ */ React9.createElement(
+      "details",
+      {
+        className: "rpg-spell-entry-downcast-ref",
+        open,
+        onToggle: (e) => setOpen(e.currentTarget.open)
+      },
+      /* @__PURE__ */ React9.createElement("summary", null, /* @__PURE__ */ React9.createElement("span", null, "Downcast (", "\u2193", " ", downcastCircle ? `${ordinal(downcastCircle)} Circle` : "lower slot", distinctName ? ` \xB7 ${distinctName}` : "", ")")),
+      /* @__PURE__ */ React9.createElement("div", { className: "rpg-spell-entry-downcast-ref__body" }, metaParts.length > 0 && /* @__PURE__ */ React9.createElement("p", { className: "rpg-spell-entry-downcast-ref__meta" }, metaParts.join(" \xB7 ")), downBody.text && /* @__PURE__ */ React9.createElement(import_rpg_ui_toolkit8.Markdown, { source: downBody.text, className: "rpg-spell-entry-downcast-ref__text" }))
+    );
+  }
   var GROUP_LABEL = {
     prepared: "prepared",
     granted: "granted",
@@ -3507,17 +3606,44 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
   function SpellEntry({
     spellName,
     group,
-    doc,
-    enablerSource
+    rawDoc,
+    enablerSource,
+    noteKey,
+    casterMagics,
+    casterStyles,
+    maxCircle,
+    selectedTheme,
+    onSelectTheme
   }) {
+    var _a, _b;
     const stem4 = bareStem(spellName);
+    const resolved = React9.useMemo(
+      () => rawDoc ? (0, import_rpg_ui_toolkit8.resolveSpellVariantForCaster)(
+        rawDoc,
+        {
+          selectedTheme,
+          casterMagics,
+          casterStyles,
+          maxCircle
+        },
+        stem4
+      ) : void 0,
+      [rawDoc, selectedTheme, casterMagics, casterStyles, maxCircle, stem4]
+    );
+    const doc = resolved ? resolved.active : rawDoc;
+    const activeName = typeof (doc == null ? void 0 : doc.name) === "string" ? doc.name.trim() : "";
+    const distinctVariantName = activeName && activeName.toLowerCase() !== stem4.toLowerCase() ? activeName : void 0;
+    const showThemePicker = ((_a = resolved == null ? void 0 : resolved.eligibleThemes.length) != null ? _a : 0) > 1;
+    const showEarlyDowncast = (resolved == null ? void 0 : resolved.mode) === "early-downcast";
+    const hasVariantControls = showThemePicker || showEarlyDowncast;
+    const showDowncastInspection = (resolved == null ? void 0 : resolved.mode) === "theme" && Boolean(resolved.downcastVariant);
     const styleLabel = doc ? joinLabels(doc.style) : "";
     const componentsLabel = (doc == null ? void 0 : doc.components) != null ? joinLabels(doc.components) : "";
     const subParts = [];
     if (doc == null ? void 0 : doc.range) subParts.push({ key: "range", label: "Range", value: doc.range });
     if (componentsLabel) subParts.push({ key: "components", label: "Components", value: componentsLabel });
     if (doc == null ? void 0 : doc.duration) subParts.push({ key: "duration", label: "Duration", value: doc.duration });
-    return /* @__PURE__ */ React9.createElement("li", { className: "rpg-spell-entry", "data-group": group }, /* @__PURE__ */ React9.createElement("span", { className: "rpg-spell-entry-header" }, /* @__PURE__ */ React9.createElement("a", { className: "internal-link rpg-spell-entry-name", href: stem4, "data-href": stem4 }, stem4), (doc == null ? void 0 : doc.casting) && /* @__PURE__ */ React9.createElement(React9.Fragment, null, /* @__PURE__ */ React9.createElement("span", { className: "rpg-spell-entry-sep" }, " \xB7 "), /* @__PURE__ */ React9.createElement("small", { className: "rpg-spell-entry-casting", "aria-details": "Casting Time" }, doc.casting, " to cast")), styleLabel && /* @__PURE__ */ React9.createElement(React9.Fragment, null, /* @__PURE__ */ React9.createElement("span", { className: "rpg-spell-entry-sep" }, " \xB7 "), /* @__PURE__ */ React9.createElement("small", { className: "rpg-spell-entry-style", "aria-details": "Style" }, styleLabel)), /* @__PURE__ */ React9.createElement("span", { className: "rpg-spell-entry-sep" }, " \xB7 "), /* @__PURE__ */ React9.createElement("small", { className: "rpg-spell-entry-group", "aria-details": "Spell Group" }, /* @__PURE__ */ React9.createElement("em", null, GROUP_LABEL[group]))), /* @__PURE__ */ React9.createElement(
+    return /* @__PURE__ */ React9.createElement("li", { className: "rpg-spell-entry", "data-group": group, "data-mode": resolved == null ? void 0 : resolved.mode }, /* @__PURE__ */ React9.createElement("span", { className: "rpg-spell-entry-header" }, /* @__PURE__ */ React9.createElement("a", { className: "internal-link rpg-spell-entry-name", href: stem4, "data-href": stem4 }, stem4), distinctVariantName && /* @__PURE__ */ React9.createElement("span", { className: "rpg-spell-entry-aka" }, " (", distinctVariantName, ")"), (doc == null ? void 0 : doc.casting) && /* @__PURE__ */ React9.createElement(React9.Fragment, null, /* @__PURE__ */ React9.createElement("span", { className: "rpg-spell-entry-sep" }, " \xB7 "), /* @__PURE__ */ React9.createElement("small", { className: "rpg-spell-entry-casting", "aria-details": "Casting Time" }, doc.casting, " to cast")), styleLabel && /* @__PURE__ */ React9.createElement(React9.Fragment, null, /* @__PURE__ */ React9.createElement("span", { className: "rpg-spell-entry-sep" }, " \xB7 "), /* @__PURE__ */ React9.createElement("small", { className: "rpg-spell-entry-style", "aria-details": "Style" }, styleLabel)), /* @__PURE__ */ React9.createElement("span", { className: "rpg-spell-entry-sep" }, " \xB7 "), /* @__PURE__ */ React9.createElement("small", { className: "rpg-spell-entry-group", "aria-details": "Spell Group" }, /* @__PURE__ */ React9.createElement("em", null, GROUP_LABEL[group]))), /* @__PURE__ */ React9.createElement(
       "a",
       {
         className: "internal-link rpg-spell-entry-enabler",
@@ -3526,7 +3652,29 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
         "aria-details": "Enabling Source"
       },
       enablerSource
-    ), subParts.length > 0 && /* @__PURE__ */ React9.createElement("span", { className: "rpg-spell-entry-subline" }, subParts.map((p, i) => /* @__PURE__ */ React9.createElement(React9.Fragment, { key: p.key }, i > 0 && /* @__PURE__ */ React9.createElement("span", { className: "rpg-spell-entry-sep" }, " \xB7 "), /* @__PURE__ */ React9.createElement("small", { "aria-details": p.label }, p.value)))), (doc == null ? void 0 : doc.text) && /* @__PURE__ */ React9.createElement(import_rpg_ui_toolkit8.Markdown, { source: doc.text, className: "rpg-spell-entry-text" }));
+    ), hasVariantControls && /* @__PURE__ */ React9.createElement("div", { className: "rpg-spell-entry-variants" }, showThemePicker && resolved && /* @__PURE__ */ React9.createElement("span", { className: "rpg-spell-entry-theme-group", role: "group", "aria-label": `Long-rest theme for ${stem4}` }, /* @__PURE__ */ React9.createElement("span", { className: "rpg-spell-entry-variants-label" }, "Long-Rest Theme:"), /* @__PURE__ */ React9.createElement("span", { className: "rpg-spell-entry-seg" }, resolved.eligibleThemes.map((v) => {
+      const pressed = resolved.themeVariant.key === v.key;
+      return /* @__PURE__ */ React9.createElement(
+        "button",
+        {
+          key: v.key,
+          type: "button",
+          "aria-pressed": pressed,
+          disabled: !onSelectTheme,
+          onClick: () => onSelectTheme == null ? void 0 : onSelectTheme(v.key)
+        },
+        v.key
+      );
+    }))), showEarlyDowncast && resolved && /* @__PURE__ */ React9.createElement("span", { className: "rpg-spell-entry-downcast-pill", "data-mode": "early" }, /* @__PURE__ */ React9.createElement(import_rpg_ui_toolkit8.Lucide.ArrowDown, { size: 11, strokeWidth: 2.2, "aria-hidden": "true" }), /* @__PURE__ */ React9.createElement("span", null, ordinal((_b = resolved.effectiveCircle) != null ? _b : 1), "-circle downcast", resolved.baseCircle ? ` \xB7 full ${stem4} unlocks at ${ordinal(resolved.baseCircle)} Circle` : ""))), subParts.length > 0 && /* @__PURE__ */ React9.createElement("span", { className: "rpg-spell-entry-subline" }, subParts.map((p, i) => /* @__PURE__ */ React9.createElement(React9.Fragment, { key: p.key }, i > 0 && /* @__PURE__ */ React9.createElement("span", { className: "rpg-spell-entry-sep" }, " \xB7 "), /* @__PURE__ */ React9.createElement("small", { "aria-details": p.label }, p.value)))), showDowncastInspection && (resolved == null ? void 0 : resolved.downcastVariant) && /* @__PURE__ */ React9.createElement(
+      DowncastInspection,
+      {
+        noteKey,
+        source: enablerSource,
+        spellStem: stem4,
+        downcast: resolved.downcastVariant,
+        downcastCircle: resolved.downcastCircle
+      }
+    ), (doc == null ? void 0 : doc.text) && /* @__PURE__ */ React9.createElement(import_rpg_ui_toolkit8.Markdown, { source: doc.text, className: "rpg-spell-entry-text" }));
   }
   function SlotPips({ max, spent, onChange }) {
     if (max === 0) return null;
@@ -3549,8 +3697,30 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
       );
     }));
   }
-  function bundleForCircle(caster, state, circle, spells2) {
-    var _a, _b, _c, _d, _e, _f;
+  function resolveDrawerCircleForSpell(doc, stem4, storedCircle, casterMagics, casterStyles, maxCircle, selectedTheme) {
+    var _a, _b, _c;
+    if (!doc) return storedCircle;
+    if (!Array.isArray(doc.variants) || doc.variants.length === 0) {
+      const c = typeof doc.circle === "string" ? circleNumber(doc.circle) : void 0;
+      return c != null ? c : storedCircle;
+    }
+    const res = (0, import_rpg_ui_toolkit8.resolveSpellVariantForCaster)(
+      doc,
+      {
+        selectedTheme,
+        casterMagics,
+        casterStyles,
+        maxCircle
+      },
+      stem4
+    );
+    if (res.mode === "early-downcast") {
+      return (_a = res.effectiveCircle) != null ? _a : storedCircle;
+    }
+    return (_c = (_b = res.baseCircle) != null ? _b : res.effectiveCircle) != null ? _c : storedCircle;
+  }
+  function bundleForCircle(caster, state, circle, spells2, casterMagics, casterStyles, maxCircle) {
+    var _a, _b, _c, _d, _e, _f, _g, _h;
     const out = { prepared: [], granted: [], ritual: [], known: [] };
     const push = (bucket, name) => {
       const bare = bareStem(name);
@@ -3569,21 +3739,71 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
       for (const s of raws) {
         const stem4 = bareStem(s);
         const doc = spells2[stem4];
-        const docCircle = typeof (doc == null ? void 0 : doc.circle) === "string" ? circleNumber(doc.circle) : void 0;
         const fallback = Math.ceil(Number(lvlStr) / 2);
-        if ((docCircle != null ? docCircle : fallback) === circle) push("granted", s);
+        const targetCircle = resolveDrawerCircleForSpell(
+          doc,
+          stem4,
+          fallback,
+          casterMagics,
+          casterStyles,
+          maxCircle,
+          (_b = state.themes) == null ? void 0 : _b[stem4]
+        );
+        if (targetCircle === circle) push("granted", s);
       }
     }
-    for (const s of (_c = (_b = state.prepared) == null ? void 0 : _b[circle]) != null ? _c : []) push("prepared", s);
-    for (const s of (_e = (_d = state.known) == null ? void 0 : _d[circle]) != null ? _e : []) push("known", s);
-    for (const [lvlStr, raws] of Object.entries((_f = state.rituals) != null ? _f : {})) {
+    for (const [cStr, list2] of Object.entries((_c = state.prepared) != null ? _c : {})) {
+      const storedCircle = Number(cStr);
+      if (!Number.isFinite(storedCircle)) continue;
+      for (const s of list2 != null ? list2 : []) {
+        const stem4 = bareStem(s);
+        const doc = spells2[stem4];
+        const targetCircle = doc && Array.isArray(doc.variants) && doc.variants.length > 0 ? resolveDrawerCircleForSpell(
+          doc,
+          stem4,
+          storedCircle,
+          casterMagics,
+          casterStyles,
+          maxCircle,
+          (_d = state.themes) == null ? void 0 : _d[stem4]
+        ) : storedCircle;
+        if (targetCircle === circle) push("prepared", s);
+      }
+    }
+    for (const [cStr, list2] of Object.entries((_e = state.known) != null ? _e : {})) {
+      const storedCircle = Number(cStr);
+      if (!Number.isFinite(storedCircle)) continue;
+      for (const s of list2 != null ? list2 : []) {
+        const stem4 = bareStem(s);
+        const doc = spells2[stem4];
+        const targetCircle = doc && Array.isArray(doc.variants) && doc.variants.length > 0 ? resolveDrawerCircleForSpell(
+          doc,
+          stem4,
+          storedCircle,
+          casterMagics,
+          casterStyles,
+          maxCircle,
+          (_f = state.themes) == null ? void 0 : _f[stem4]
+        ) : storedCircle;
+        if (targetCircle === circle) push("known", s);
+      }
+    }
+    for (const [lvlStr, raws] of Object.entries((_g = state.rituals) != null ? _g : {})) {
       if (Number(lvlStr) > caster.level) continue;
       for (const s of raws != null ? raws : []) {
         const stem4 = bareStem(s);
         const doc = spells2[stem4];
-        const docCircle = typeof (doc == null ? void 0 : doc.circle) === "string" ? circleNumber(doc.circle) : void 0;
         const fallback = Math.ceil(Number(lvlStr) / 2);
-        if ((docCircle != null ? docCircle : fallback) === circle) push("ritual", s);
+        const targetCircle = resolveDrawerCircleForSpell(
+          doc,
+          stem4,
+          fallback,
+          casterMagics,
+          casterStyles,
+          maxCircle,
+          (_h = state.themes) == null ? void 0 : _h[stem4]
+        );
+        if (targetCircle === circle) push("ritual", s);
       }
     }
     return out;
@@ -3603,7 +3823,12 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
     onSpentChange,
     entries,
     spells: spells2,
-    noteKey
+    noteKey,
+    casterMagics,
+    casterStyles,
+    maxCircle,
+    themes,
+    onSelectTheme
   }) {
     const [open, setOpen] = usePersistentOpen2(`${noteKey}:spells:${caster.source}:${circle}`, circle === 0);
     const label = circle === 0 ? "Cantrips" : `${ordinal(circle)} Circle`;
@@ -3633,8 +3858,14 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
             key: `${group}:${name}`,
             spellName: name,
             group,
-            doc: spells2[stem4],
-            enablerSource: enabler
+            rawDoc: spells2[stem4],
+            enablerSource: enabler,
+            noteKey,
+            casterMagics,
+            casterStyles,
+            maxCircle,
+            selectedTheme: themes == null ? void 0 : themes[stem4],
+            onSelectTheme: onSelectTheme ? (themeKey) => onSelectTheme(stem4, themeKey) : void 0
           }
         );
       }))
@@ -3650,15 +3881,27 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
     state,
     spells: spells2,
     onSpentChange,
+    onSelectTheme,
     noteKey,
     abilityMod,
-    proficiencyBonus
+    proficiencyBonus,
+    extraStyles
   }) {
     const slots = slotsForCaster(caster.tier, caster.level);
     const highest = slots.reduce((max, n, i) => n > 0 ? i + 1 : max, 0);
+    const casterMagics = React9.useMemo(() => (0, import_rpg_ui_toolkit8.extractPoolMagics)(caster.pool), [caster.pool]);
+    const casterStyles = React9.useMemo(() => mergeCasterStyles(caster, extraStyles), [caster, extraStyles]);
     const saveDc = 8 + proficiencyBonus + abilityMod;
     return /* @__PURE__ */ React9.createElement("article", { "aria-label": `Spellcasting \xB7 ${caster.source}`, className: "rpg-caster" }, /* @__PURE__ */ React9.createElement("header", { className: "rpg-caster-header" }, /* @__PURE__ */ React9.createElement("span", null, "Spellcasting \xB7 ", caster.source, /* @__PURE__ */ React9.createElement("small", { className: "rpg-caster-meta" }, caster.ability ? /* @__PURE__ */ React9.createElement(React9.Fragment, null, " ", "\xB7 ", caster.ability, " ", signed2(abilityMod), " \xB7 DC ", saveDc) : /* @__PURE__ */ React9.createElement(React9.Fragment, null, " ", "\xB7 ", /* @__PURE__ */ React9.createElement("em", null, "pick ability")), " ", "\xB7 ", caster.type === "prepared" ? "prepared" : "known", caster.tier !== "none" && /* @__PURE__ */ React9.createElement(React9.Fragment, null, " \xB7 ", caster.tier, "-caster")))), /* @__PURE__ */ React9.createElement("div", { className: "rpg-caster-body" }, (() => {
-      const cantripEntries = bundleForCircle(caster, state, 0, spells2);
+      const cantripEntries = bundleForCircle(
+        caster,
+        state,
+        0,
+        spells2,
+        casterMagics,
+        casterStyles,
+        highest
+      );
       if (caster.cantrips === 0 && cantripEntries.prepared.length === 0 && cantripEntries.granted.length === 0 && cantripEntries.ritual.length === 0 && cantripEntries.known.length === 0) {
         return null;
       }
@@ -3671,7 +3914,12 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
           spent: 0,
           entries: cantripEntries,
           spells: spells2,
-          noteKey
+          noteKey,
+          casterMagics,
+          casterStyles,
+          maxCircle: highest,
+          themes: state.themes,
+          onSelectTheme
         }
       );
     })(), Array.from({ length: highest }, (_, i) => {
@@ -3679,7 +3927,15 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
       const circle = i + 1;
       const max = (_a = slots[i]) != null ? _a : 0;
       const spent = (_c = (_b = state.spent) == null ? void 0 : _b[circle]) != null ? _c : 0;
-      const entries = bundleForCircle(caster, state, circle, spells2);
+      const entries = bundleForCircle(
+        caster,
+        state,
+        circle,
+        spells2,
+        casterMagics,
+        casterStyles,
+        highest
+      );
       return /* @__PURE__ */ React9.createElement(
         CircleDrawer,
         {
@@ -3689,9 +3945,14 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
           slotsMax: max,
           spent,
           onSpentChange: (n) => onSpentChange == null ? void 0 : onSpentChange(circle, n),
-          entries: bundleForCircle(caster, state, circle, spells2),
+          entries,
           spells: spells2,
-          noteKey
+          noteKey,
+          casterMagics,
+          casterStyles,
+          maxCircle: highest,
+          themes: state.themes,
+          onSelectTheme
         }
       );
     })));
@@ -3735,7 +3996,9 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
     for (const [stem4, doc] of Object.entries(spellLibrary)) {
       if (inPool.has(stem4)) continue;
       const list2 = [];
-      collectStrings(doc.style, list2);
+      for (const entry of (0, import_rpg_ui_toolkit8.spellIndexEntriesOf)(doc)) {
+        collectStrings(entry.style, list2);
+      }
       if (list2.some((s) => styleSet.has(s))) {
         out.push(`[[${stem4}]]`);
       }
@@ -3743,34 +4006,40 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
     return out;
   }
   function collectPending(casters, castersState, tagIndex, folderIndex, preparedBudgets, spellLibrary, extraStyles) {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t, _u;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w;
     const out = [];
     for (const caster of casters) {
       const state = (_a = castersState[caster.source]) != null ? _a : {};
-      const mergedStyles = [];
-      const pushStyle = (v) => {
-        let cur = v;
-        while (Array.isArray(cur)) cur = cur[0];
-        if (typeof cur !== "string") return;
-        const n = cur.replace(/^\[\[/, "").replace(/\]\]$/, "").split("|")[0].trim();
-        if (n && !mergedStyles.includes(n)) mergedStyles.push(n);
-      };
-      for (const s of (_b = caster.style) != null ? _b : []) pushStyle(s);
-      for (const s of extraStyles != null ? extraStyles : []) pushStyle(s);
+      const mergedStyles = mergeCasterStyles(caster, extraStyles);
+      const casterMagics = (0, import_rpg_ui_toolkit8.extractPoolMagics)(caster.pool);
       const effectiveCaster = { ...caster, style: mergedStyles };
-      const cantripPicks = ((_c = state.cantrips) != null ? _c : []).map(bareStem).filter(Boolean);
+      const resolveDocForCircle = (stem4, capCircle) => {
+        var _a2;
+        const doc = spellLibrary[stem4];
+        if (!doc) return void 0;
+        return (0, import_rpg_ui_toolkit8.resolveSpellVariantForCaster)(
+          doc,
+          {
+            selectedTheme: (_a2 = state.themes) == null ? void 0 : _a2[stem4],
+            casterMagics,
+            casterStyles: mergedStyles,
+            maxCircle: capCircle
+          },
+          stem4
+        );
+      };
+      const cantripPicks = ((_b = state.cantrips) != null ? _b : []).map(bareStem).filter(Boolean);
       const cantripDeficit = Math.max(0, caster.cantrips - cantripPicks.length);
       const mainPool = caster.pool ? (0, import_rpg_ui_toolkit8.expandOptionRefs)([caster.pool], tagIndex, folderIndex) : [];
-      const cantripSource = (_d = caster.cantrip_pool) != null ? _d : caster.pool;
+      const cantripSource = (_c = caster.cantrip_pool) != null ? _c : caster.pool;
       const cantripRaw = cantripSource ? (0, import_rpg_ui_toolkit8.expandOptionRefs)([cantripSource], tagIndex, folderIndex) : [];
       const cantripPool = caster.cantrip_pool && caster.pool && mainPool.length > 0 ? cantripRaw.filter((c) => mainPool.includes(c)) : cantripRaw;
       if (cantripDeficit > 0) {
         const inPool = new Set(cantripPool.map(bareStem));
         const flavor = collectFlavorOptions(effectiveCaster, inPool, spellLibrary).filter((ref) => {
           const stem4 = bareStem(ref);
-          const doc = spellLibrary[stem4];
-          const c = typeof (doc == null ? void 0 : doc.circle) === "string" ? circleNumber(doc.circle) : void 0;
-          return c === 0;
+          const res = resolveDocForCircle(stem4, 0);
+          return (res == null ? void 0 : res.effectiveCircle) === 0;
         });
         out.push({
           source: caster.source,
@@ -3783,54 +4052,62 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
         });
       }
       if (caster.type === "prepared" && mainPool.length > 0) {
-        const budget = (_e = preparedBudgets[caster.source]) != null ? _e : 0;
+        const budget = (_d = preparedBudgets[caster.source]) != null ? _d : 0;
         const preparedPicksByCircle = {};
         const allPicks = [];
-        for (const [cStr, list2] of Object.entries((_f = state.prepared) != null ? _f : {})) {
-          const c = Number(cStr);
-          if (!Number.isFinite(c)) continue;
-          const bucket = (_g = preparedPicksByCircle[c]) != null ? _g : preparedPicksByCircle[c] = [];
+        const slots = slotsForCaster(caster.tier, caster.level);
+        const maxCircle = slots.reduce((m, n, i) => n > 0 ? i + 1 : m, 0);
+        for (const [cStr, list2] of Object.entries((_e = state.prepared) != null ? _e : {})) {
+          const storedCircle = Number(cStr);
+          if (!Number.isFinite(storedCircle)) continue;
           for (const s of list2 != null ? list2 : []) {
             const stem4 = bareStem(s);
-            if (stem4) {
-              bucket.push(stem4);
-              allPicks.push(stem4);
-            }
+            if (!stem4) continue;
+            const doc = spellLibrary[stem4];
+            const targetCircle = doc && Array.isArray(doc.variants) && doc.variants.length > 0 ? resolveDrawerCircleForSpell(
+              doc,
+              stem4,
+              storedCircle,
+              casterMagics,
+              mergedStyles,
+              maxCircle,
+              (_f = state.themes) == null ? void 0 : _f[stem4]
+            ) : storedCircle;
+            ((_g = preparedPicksByCircle[targetCircle]) != null ? _g : preparedPicksByCircle[targetCircle] = []).push(stem4);
+            allPicks.push(stem4);
           }
         }
         const deficit = Math.max(0, budget - allPicks.length);
         if (deficit > 0) {
-          const slots = slotsForCaster(caster.tier, caster.level);
-          const maxCircle = slots.reduce((m, n, i) => n > 0 ? i + 1 : m, 0);
           const poolByCircle = {};
           const inPool = /* @__PURE__ */ new Set();
           for (const ref of mainPool) {
             const stem4 = bareStem(ref);
             inPool.add(stem4);
-            const doc = spellLibrary[stem4];
-            const rawCircle = typeof (doc == null ? void 0 : doc.circle) === "string" ? doc.circle : "";
-            const c = rawCircle ? circleNumber(rawCircle) : void 0;
+            const res = resolveDocForCircle(stem4, maxCircle);
+            const c = res == null ? void 0 : res.effectiveCircle;
             if (c == null || c === 0 || c > maxCircle) continue;
-            ((_h = poolByCircle[c]) != null ? _h : poolByCircle[c] = []).push(ref);
+            if (/ritual/i.test((_h = res == null ? void 0 : res.active.circle) != null ? _h : "")) continue;
+            ((_i = poolByCircle[c]) != null ? _i : poolByCircle[c] = []).push(ref);
           }
           const flavorByCircle = {};
           for (const ref of collectFlavorOptions(effectiveCaster, inPool, spellLibrary)) {
             const stem4 = bareStem(ref);
-            const doc = spellLibrary[stem4];
-            const rawCircle = typeof (doc == null ? void 0 : doc.circle) === "string" ? doc.circle : "";
-            const c = rawCircle ? circleNumber(rawCircle) : void 0;
+            const res = resolveDocForCircle(stem4, maxCircle);
+            const c = res == null ? void 0 : res.effectiveCircle;
             if (c == null || c === 0 || c > maxCircle) continue;
-            ((_i = flavorByCircle[c]) != null ? _i : flavorByCircle[c] = []).push(ref);
+            if (/ritual/i.test((_j = res == null ? void 0 : res.active.circle) != null ? _j : "")) continue;
+            ((_k = flavorByCircle[c]) != null ? _k : flavorByCircle[c] = []).push(ref);
           }
           const circles = [];
           for (let c = 1; c <= maxCircle; c++) {
-            const options = (_j = poolByCircle[c]) != null ? _j : [];
-            const flavor = (_k = flavorByCircle[c]) != null ? _k : [];
+            const options = (_l = poolByCircle[c]) != null ? _l : [];
+            const flavor = (_m = flavorByCircle[c]) != null ? _m : [];
             if (options.length === 0 && flavor.length === 0) continue;
             circles.push({
               circle: c,
               options,
-              picked: (_l = preparedPicksByCircle[c]) != null ? _l : [],
+              picked: (_n = preparedPicksByCircle[c]) != null ? _n : [],
               flavorOptions: flavor.length > 0 ? flavor : void 0
             });
           }
@@ -3847,22 +4124,22 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
         }
       }
       if ((caster.rituals > 0 || caster.rituals_per_circle > 0) && (caster.ritual_pool || caster.pool)) {
-        const poolRef = (_m = caster.ritual_pool) != null ? _m : caster.pool;
+        const poolRef = (_o = caster.ritual_pool) != null ? _o : caster.pool;
         const rawRitualPool = (0, import_rpg_ui_toolkit8.expandOptionRefs)([poolRef], tagIndex, folderIndex);
         const ritualPool = rawRitualPool.filter((ref) => {
+          var _a2;
           const stem4 = bareStem(ref);
-          const doc = spellLibrary[stem4];
-          const raw = typeof (doc == null ? void 0 : doc.circle) === "string" ? doc.circle : "";
-          return /ritual/i.test(raw);
+          const res = resolveDocForCircle(stem4);
+          return /ritual/i.test((_a2 = res == null ? void 0 : res.active.circle) != null ? _a2 : "");
         });
         const inRitualPool = new Set(ritualPool.map(bareStem));
         const flavorRitualRefs = collectFlavorOptions(effectiveCaster, inRitualPool, spellLibrary).filter((ref) => {
+          var _a2;
           const stem4 = bareStem(ref);
-          const doc = spellLibrary[stem4];
-          const raw = typeof (doc == null ? void 0 : doc.circle) === "string" ? doc.circle : "";
-          return /ritual/i.test(raw);
+          const res = resolveDocForCircle(stem4);
+          return /ritual/i.test((_a2 = res == null ? void 0 : res.active.circle) != null ? _a2 : "");
         });
-        const effectiveByLevel = { ...(_n = caster.ritualsByLevel) != null ? _n : {} };
+        const effectiveByLevel = { ...(_p = caster.ritualsByLevel) != null ? _p : {} };
         if (caster.rituals_per_circle > 0) {
           const slotsAtCurrent = slotsForCaster(caster.tier, caster.level);
           const maxCircleNow = slotsAtCurrent.reduce((m, n, i) => n > 0 ? i + 1 : m, 0);
@@ -3870,13 +4147,13 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
             let unlockLevel;
             for (let lv = 1; lv <= caster.level; lv++) {
               const slots = slotsForCaster(caster.tier, lv);
-              if (((_o = slots[circle - 1]) != null ? _o : 0) > 0) {
+              if (((_q = slots[circle - 1]) != null ? _q : 0) > 0) {
                 unlockLevel = lv;
                 break;
               }
             }
             if (unlockLevel == null) continue;
-            effectiveByLevel[unlockLevel] = ((_p = effectiveByLevel[unlockLevel]) != null ? _p : 0) + caster.rituals_per_circle;
+            effectiveByLevel[unlockLevel] = ((_r = effectiveByLevel[unlockLevel]) != null ? _r : 0) + caster.rituals_per_circle;
           }
         }
         const grantLevels = Object.keys(effectiveByLevel).map(Number).filter((n) => {
@@ -3884,8 +4161,8 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
           return Number.isFinite(n) && n > 0 && n <= caster.level && ((_a2 = effectiveByLevel[n]) != null ? _a2 : 0) > 0;
         }).sort((a, b) => a - b);
         for (const grantLevel of grantLevels) {
-          const budget = (_q = effectiveByLevel[grantLevel]) != null ? _q : 0;
-          const picks = (_s = (_r = state.rituals) == null ? void 0 : _r[grantLevel]) != null ? _s : [];
+          const budget = (_s = effectiveByLevel[grantLevel]) != null ? _s : 0;
+          const picks = (_u = (_t = state.rituals) == null ? void 0 : _t[grantLevel]) != null ? _u : [];
           const deficit = Math.max(0, budget - picks.length);
           if (deficit === 0) continue;
           const slots = slotsForCaster(caster.tier, grantLevel);
@@ -3895,9 +4172,8 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
             const grouped = {};
             for (const ref of refs) {
               const stem4 = bareStem(ref);
-              const doc = spellLibrary[stem4];
-              const rawCircle = typeof (doc == null ? void 0 : doc.circle) === "string" ? doc.circle : "";
-              const c = rawCircle ? circleNumber(rawCircle) : void 0;
+              const res = resolveDocForCircle(stem4, maxCircleAtGrant);
+              const c = res == null ? void 0 : res.effectiveCircle;
               if (c == null || c === 0 || c > maxCircleAtGrant) continue;
               ((_a2 = grouped[c]) != null ? _a2 : grouped[c] = []).push(ref);
             }
@@ -3907,8 +4183,8 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
           const flavorByCircle = bucketByCircle(flavorRitualRefs);
           const circles = [];
           for (let c = 1; c <= maxCircleAtGrant; c++) {
-            const options = (_t = poolByCircle[c]) != null ? _t : [];
-            const flavor = (_u = flavorByCircle[c]) != null ? _u : [];
+            const options = (_v = poolByCircle[c]) != null ? _v : [];
+            const flavor = (_w = flavorByCircle[c]) != null ? _w : [];
             if (options.length === 0 && flavor.length === 0) continue;
             circles.push({
               circle: c,
@@ -4053,9 +4329,9 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
       return n;
     }, 0);
     const [open, setOpen] = usePersistentOpen2(`${noteKey}:spells:decisions`, false);
-    const renderEntry = (e, key, leadingComma) => {
+    const renderEntry = (e, key, leadingComma, themeKey) => {
       const stem4 = bareStem(e.spell);
-      return /* @__PURE__ */ React9.createElement(React9.Fragment, { key }, leadingComma && ", ", /* @__PURE__ */ React9.createElement("span", { className: "rpg-feature-decisions-entry" }, /* @__PURE__ */ React9.createElement("a", { className: "internal-link", href: stem4, "data-href": stem4 }, stem4), e.onUndo && /* @__PURE__ */ React9.createElement(
+      return /* @__PURE__ */ React9.createElement(React9.Fragment, { key }, leadingComma && ", ", /* @__PURE__ */ React9.createElement("span", { className: "rpg-feature-decisions-entry" }, /* @__PURE__ */ React9.createElement("a", { className: "internal-link", href: stem4, "data-href": stem4 }, stem4), themeKey && /* @__PURE__ */ React9.createElement("small", { className: "rpg-spell-decisions-theme" }, " (", themeKey, ")"), e.onUndo && /* @__PURE__ */ React9.createElement(
         "button",
         {
           type: "button",
@@ -4076,8 +4352,9 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
       },
       /* @__PURE__ */ React9.createElement("summary", null, /* @__PURE__ */ React9.createElement("span", { className: "rpg-feature-decisions-label" }, "Decisions made"), /* @__PURE__ */ React9.createElement("span", { className: "rpg-feature-decisions-count" }, total)),
       /* @__PURE__ */ React9.createElement("div", { className: "rpg-feature-decisions-groups" }, groups.map((g) => /* @__PURE__ */ React9.createElement("div", { key: g.source, className: "rpg-feature-decisions-group" }, /* @__PURE__ */ React9.createElement("p", { className: "rpg-feature-decisions-source-line" }, /* @__PURE__ */ React9.createElement("a", { className: "internal-link rpg-feature-decisions-source-link", href: g.source, "data-href": g.source }, g.source)), g.categories.map((cat) => {
-        var _a, _b;
-        return /* @__PURE__ */ React9.createElement("p", { key: cat.label, className: "rpg-feature-decisions-category-line" }, /* @__PURE__ */ React9.createElement("strong", null, cat.label), " \u2014 ", (_a = cat.flat) == null ? void 0 : _a.map((e, j) => renderEntry(e, j, j > 0)), (_b = cat.circles) == null ? void 0 : _b.map((circ, i) => /* @__PURE__ */ React9.createElement(React9.Fragment, { key: circ.circle }, i > 0 && "; ", /* @__PURE__ */ React9.createElement("em", { className: "rpg-feature-decisions-circle-tag" }, cat.dimension === "level" ? `Lv. ${circ.circle}:` : `${ordinal(circ.circle)} Circle:`), " ", circ.entries.map((e, j) => renderEntry(e, j, j > 0)))));
+        var _a, _b, _c;
+        const sourceThemes = (_a = castersState[g.source]) == null ? void 0 : _a.themes;
+        return /* @__PURE__ */ React9.createElement("p", { key: cat.label, className: "rpg-feature-decisions-category-line" }, /* @__PURE__ */ React9.createElement("strong", null, cat.label), " \u2014 ", (_b = cat.flat) == null ? void 0 : _b.map((e, j) => renderEntry(e, j, j > 0, sourceThemes == null ? void 0 : sourceThemes[bareStem(e.spell)])), (_c = cat.circles) == null ? void 0 : _c.map((circ, i) => /* @__PURE__ */ React9.createElement(React9.Fragment, { key: circ.circle }, i > 0 && "; ", /* @__PURE__ */ React9.createElement("em", { className: "rpg-feature-decisions-circle-tag" }, cat.dimension === "level" ? `Lv. ${circ.circle}:` : `${ordinal(circ.circle)} Circle:`), " ", circ.entries.map((e, j) => renderEntry(e, j, j > 0, sourceThemes == null ? void 0 : sourceThemes[bareStem(e.spell)])))));
       }))))
     );
   }
@@ -4104,6 +4381,18 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
         if (next <= 0) delete spentPrev[circle];
         else spentPrev[circle] = next;
         casterPrev.spent = Object.keys(spentPrev).length > 0 ? spentPrev : void 0;
+        nextMap[source] = casterPrev;
+        return nextMap;
+      });
+    } : void 0;
+    const updateTheme = setCasters ? (source, spellStem2, themeKey) => {
+      setCasters((prev) => {
+        var _a2, _b2;
+        const nextMap = { ...prev != null ? prev : {} };
+        const casterPrev = { ...(_a2 = nextMap[source]) != null ? _a2 : {} };
+        const themesPrev = { ...(_b2 = casterPrev.themes) != null ? _b2 : {} };
+        themesPrev[spellStem2] = themeKey;
+        casterPrev.themes = themesPrev;
         nextMap[source] = casterPrev;
         return nextMap;
       });
@@ -4205,6 +4494,7 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
       };
       preparedBudgets[caster.source] = evalPreparedMax(caster.prepared_max, vars);
     }
+    const extraStyles = Array.isArray(self.style) ? self.style : self.style != null ? [self.style] : [];
     const pending = collectPending(
       view.casters,
       castersState,
@@ -4212,10 +4502,7 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
       compendium == null ? void 0 : compendium.folderIndex,
       preparedBudgets,
       spellLibrary,
-      // Character-level `style:` merges into every caster's own
-      // declared style list — lets the sheet author attune a single
-      // character without editing the class's shared config.
-      Array.isArray(self.style) ? self.style : self.style != null ? [self.style] : []
+      extraStyles
     );
     return /* @__PURE__ */ React9.createElement("section", { "aria-details": "Character Spells" }, view.casters.map((caster) => {
       var _a2;
@@ -4232,7 +4519,9 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
           noteKey,
           abilityMod: mod,
           proficiencyBonus: pb,
-          onSpentChange: updateSpent ? (circle, next) => updateSpent(caster.source, circle, next) : void 0
+          extraStyles,
+          onSpentChange: updateSpent ? (circle, next) => updateSpent(caster.source, circle, next) : void 0,
+          onSelectTheme: updateTheme ? (spellStem2, themeKey) => updateTheme(caster.source, spellStem2, themeKey) : void 0
         }
       );
     }), (pending.length > 0 || hasAnyPicks(view.casters, castersState)) && /* @__PURE__ */ React9.createElement("section", { "aria-label": "Spell Pending Choices", className: "rpg-feature-pending-list" }, pending.length > 0 && /* @__PURE__ */ React9.createElement(
@@ -5323,32 +5612,34 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
       if (!contents) return out;
       const blocks = (0, import_rpg_ui_toolkit11.extractSpellBlocks)(contents);
       for (const block of blocks) {
-        const magics = [];
-        const sources = Array.isArray(block.source) ? block.source : [];
-        for (const raw of sources) {
-          let v = raw;
-          while (Array.isArray(v)) v = v[0];
-          if (typeof v !== "string") continue;
-          const stem4 = v.replace(/^\[\[/, "").replace(/\]\]$/, "").split("|")[0].trim();
-          if (stem4) {
-            out.push(stem4);
-            magics.push(stem4);
+        for (const entry of (0, import_rpg_ui_toolkit11.spellIndexEntriesOf)(block)) {
+          const magics = [];
+          const sources = Array.isArray(entry.source) ? entry.source : entry.source != null ? [entry.source] : [];
+          for (const raw of sources) {
+            let v = raw;
+            while (Array.isArray(v)) v = v[0];
+            if (typeof v !== "string") continue;
+            const stem4 = v.replace(/^\[\[/, "").replace(/\]\]$/, "").split("|")[0].trim();
+            if (stem4) {
+              out.push(stem4);
+              magics.push(stem4);
+            }
           }
-        }
-        let circle = "";
-        if (typeof block.circle === "string" && block.circle.trim()) {
-          circle = block.circle.trim();
-          out.push(circle);
-        }
-        const kind = (0, import_rpg_ui_toolkit11.classifySpellCircle)(circle);
-        if (kind) {
-          out.push(kind);
-          for (const magic2 of magics) {
-            out.push(`${magic2}-${kind}`);
+          let circle = "";
+          if (typeof entry.circle === "string" && entry.circle.trim()) {
+            circle = entry.circle.trim();
+            out.push(circle);
+          }
+          const kind = (0, import_rpg_ui_toolkit11.classifySpellCircle)(circle);
+          if (kind) {
+            out.push(kind);
+            for (const magic2 of magics) {
+              out.push(`${magic2}-${kind}`);
+            }
           }
         }
       }
-      return out;
+      return [...new Set(out)];
     };
     const indexedPaths = /* @__PURE__ */ new Set();
     const pushIndexDoc = (d) => {
@@ -7213,15 +7504,18 @@ ${ctx.content.slice(firstNl)}` : `**${name}.** ${ctx.content}`;
     spell: {
       mode: "join",
       raw: true,
-      render: (ctx) => {
+      render: (ctx, args) => {
+        var _a, _b;
         const blocks = (0, import_rpg_ui_toolkit26.extractSpellBlocks)(ctx.content);
         if (blocks.length === 0) return null;
         const data = blocks[0];
         const title = typeof data.name === "string" && data.name ? data.name : ctx.name;
+        const initialVariant = (_b = typeof ((_a = ctx.params) == null ? void 0 : _a.variant) === "string" ? ctx.params.variant : void 0) != null ? _b : typeof (args == null ? void 0 : args[0]) === "string" ? args[0] : void 0;
         return React27.createElement(import_rpg_ui_toolkit26.SpellCard, {
           body: data,
           sourcePath: ctx.file,
-          title
+          title,
+          initialVariant
         });
       }
     },
