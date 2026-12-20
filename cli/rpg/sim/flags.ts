@@ -476,6 +476,29 @@ export const SIM_FLAGS: readonly SimFlag[] = [
       "`homebrew --template`: a feature to choose from the template's list (Demon Caller's Stench…); repeat for each",
   },
   {
+    name: "dice",
+    kind: "string",
+    multiple: true,
+    default: [],
+    value: "<from>=<to>[:occ]",
+    description:
+      "`spells adjust`: swap this damage dice literal for that one (2d6=4d6), occurrence :N (1-based, before the At Higher Circles part) when the text has several; the roll.damage YAML follows the first; repeat for each",
+  },
+  {
+    name: "upcast-step",
+    kind: "string",
+    default: undefined,
+    value: "1|2|3",
+    description:
+      "`spells adjust`: (re)build the roll.upcast ladder off the base damage at this cadence (1 die for each | every two | every three slots above the circle) and phrase the At Higher Circles sentence to it",
+  },
+  {
+    name: "fix-terms",
+    kind: "boolean",
+    default: false,
+    description: "`spells adjust`: 5e wording sweep (slot level → slot, Nth level → Nth circle in slot phrasing)",
+  },
+  {
     name: "set",
     kind: "string",
     multiple: true,
@@ -636,6 +659,12 @@ export interface SimOptions {
   choose?: string;
   /** `homebrew --template`: features chosen from its list. */
   traits: string[];
+  /** `spells adjust`: dice swaps as `<from>=<to>[:occ]`. */
+  dice: string[];
+  /** `spells adjust`: upcast ladder cadence (1 die for each | every two | every three slots above). */
+  upcastStep?: string;
+  /** `spells adjust`: the 5e wording sweep. */
+  fixTerms: boolean;
   /** `roles`: write the guesses. */
   write: boolean;
   /** `equivalents`: CR ladder steps to look. */
@@ -709,6 +738,9 @@ function defaultOptions(subcommand: string | undefined): SimOptions {
     roles: [],
     set: [],
     traits: [],
+    dice: [],
+    upcastStep: flagDefault<string>("upcast-step"),
+    fixTerms: false,
     write: false,
     steps: flagDefault<number>("steps"),
     confidences: [],
@@ -1023,6 +1055,9 @@ export function parseSimArgv(tokens: string[]): ParsedSim {
   if (typeof values.template === "string") options.template = values.template.trim();
   if (typeof values.choose === "string") options.choose = values.choose.trim();
   options.traits = ((values.trait as string[] | undefined) ?? []).map((raw) => raw.trim()).filter(Boolean);
+  options.dice = ((values.dice as string[] | undefined) ?? []).map((raw) => raw.trim()).filter(Boolean);
+  if (typeof values["upcast-step"] === "string") options.upcastStep = values["upcast-step"].trim();
+  options.fixTerms = values["fix-terms"] === true;
   options.write = values.write === true;
   options.features = values.features === true;
   if (typeof values.pick === "string") options.pick = integer("pick", values.pick, 1, "a positive integer");
@@ -1396,7 +1431,8 @@ export function validateForSubcommand(subcommand: string, options: SimOptions): 
   }
   if (subcommand === "spells") {
     for (const flag of options.given) {
-      if (![...TEMPLATES_FLAGS, "limit"].includes(flag)) throw new UsageError(`--${flag} is not a flag of \`spells\`.`);
+      if (![...TEMPLATES_FLAGS, "limit", "dice", "upcast-step", "fix-terms"].includes(flag))
+        throw new UsageError(`--${flag} is not a flag of \`spells\`.`);
     }
   }
   if (subcommand === "calibrate") {
@@ -1495,6 +1531,10 @@ Usage:
   rpg sim spells [<spell note or folder>...] [--write] [--limit N]
     (a roll: for each spell note that has none, read from its text, for the sheet, the log's cards and the
      simulator; a dry run lists them, --write puts them in the notes; a note with a roll: is never touched)
+  rpg sim spells adjust <spell note or folder>... [--dice <from>=<to>[:occ]]... [--upcast-step 1|2|3] [--fix-terms] [--write] [--limit N]
+    (the balance pass's mechanical edits, applied: damage dice swaps, an upcast ladder rebuilt at a flatter
+     cadence (prose and YAML together), the slot-level/circle wording sweep; a dry run lists each change,
+     --write commits it; bespoke ladders and === theme: fences are refused for a hand edit)
   rpg sim calibrate [<session note or folder>...] [--seed N] [--trials N] [--rounds N] [--difficulty D]
     (each fight logged in the session notes against the simulator's run of the same fight: HP lost, rounds,
      knockouts, and where the real fight falls among the simulated ones; read-only)
