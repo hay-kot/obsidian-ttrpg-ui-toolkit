@@ -63,6 +63,10 @@ export function withRoll(text: string, roll: RollAspect): string | null {
 }
 
 export const simSpells: SimHandler = async (ctx: Ctx, options: SimOptions) => {
+  if (options.args[0] === "adjust") {
+    const { simSpellsAdjust } = await import("./spells-adjust");
+    return simSpellsAdjust(ctx, { ...options, args: options.args.slice(1) });
+  }
   const notes = (options.args.length ? options.args : [SPELLS]).flatMap((a) => notesOf(ctx, a));
   const byForm: Record<string, number> = {};
   const skipped: Record<string, number> = {};
