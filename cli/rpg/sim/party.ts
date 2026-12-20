@@ -34,6 +34,7 @@ import {
   type WeaponAttackAction,
 } from "lib/domains/encounter-sim/types";
 import { parseDamage } from "lib/domains/session-log/session-actions";
+import { parseSpellFenceBody, resolveSpellVariantForCaster } from "lib/domains/spells/variants";
 import { splitFenceBody } from "lib/utils/fence-split";
 import type { Ctx } from "../app";
 import { characterSheet, type CharacterSheet } from "../commands/character";
@@ -157,6 +158,8 @@ interface ListedSpell {
   link: string;
   /** The circle it is listed under: 0 for a cantrip. */
   circle: number;
+  /** Optional Long-Rest theme key persisted under `casters.<Source>.themes`. */
+  theme?: string;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -312,11 +315,17 @@ function spellListsOf(ctx: Ctx, notePath: string, ref: string): Map<string, List
   if (!isRecord(fence) || !isRecord(fence.casters)) return out;
   for (const [source, entry] of Object.entries(fence.casters)) {
     if (!isRecord(entry)) continue;
+    const themes = isRecord(entry.themes) ? entry.themes : {};
+    const themeFor = (target: string) => {
+      const stem = target.split("/").pop() ?? target;
+      const v = themes[stem] ?? themes[target];
+      return typeof v === "string" && v.trim() ? v.trim() : undefined;
+    };
     const listed: ListedSpell[] = [];
     const cantrips = Array.isArray(entry.cantrips) ? entry.cantrips : [];
     for (const link of cantrips) {
       const target = linkTarget(link);
-      if (target) listed.push({ link: target, circle: 0 });
+      if (target) listed.push({ link: target, circle: 0, theme: themeFor(target) });
     }
     // Only `cantrips` and `prepared`: rituals are cast without a slot and sit under their own key.
     if (isRecord(entry.prepared)) {
@@ -325,7 +334,7 @@ function spellListsOf(ctx: Ctx, notePath: string, ref: string): Map<string, List
         if (!Number.isFinite(circle) || circle < 1 || !Array.isArray(links)) continue;
         for (const link of links) {
           const target = linkTarget(link);
-          if (target) listed.push({ link: target, circle });
+          if (target) listed.push({ link: target, circle, theme: themeFor(target) });
         }
       }
     }
@@ -340,7 +349,9 @@ export function readSpell(
   link: string,
   listedCircle: number,
   owner: string,
-  source: string
+  source: string,
+  selectedTheme?: string,
+  maxCircle?: number
 ): SpellOptionInput {
   let file;
   try {
@@ -354,22 +365,26 @@ export function readSpell(
   if (body === undefined) {
     throw new Error(`Cannot load PC "${owner}": spell note ${file.path} (${source}) has no rpg spell block.`);
   }
-  const { yaml, text } = splitFenceBody(body);
-  let fence: unknown;
-  try {
-    fence = parse(yaml);
-  } catch (err) {
-    throw new Error(
-      `Cannot load PC "${owner}": the rpg spell block of ${file.path} is not valid YAML (${err instanceof Error ? err.message : String(err)}).`
-    );
+  const parsed = parseSpellFenceBody(body);
+  if (parsed === null) {
+    throw new Error(`Cannot load PC "${owner}": the rpg spell block of ${file.path} is not valid YAML.`);
   }
-  const data = isRecord(fence) ? fence : {};
+  const resolved = resolveSpellVariantForCaster(
+    parsed,
+    {
+      selectedTheme,
+      maxCircle: maxCircle ?? (listedCircle > 0 ? listedCircle : undefined),
+    },
+    file.basename
+  );
+  const data = resolved.active as Record<string, unknown>;
+  const text = typeof data.text === "string" ? data.text : undefined;
   return {
     name: typeof data.name === "string" && data.name.trim() ? data.name.trim() : file.basename,
     ...(isRecord(data.roll) ? { roll: data.roll } : {}),
     ...(typeof data.summary === "string" ? { summary: data.summary } : {}),
     ...(text !== undefined ? { text } : {}),
-    circle: circleOfLabel(data.circle) ?? listedCircle,
+    circle: resolved.effectiveCircle ?? circleOfLabel(data.circle) ?? listedCircle,
     ...(typeof data.casting === "string" ? { casting: data.casting } : {}),
     ...(typeof data.range === "string" ? { range: data.range } : {}),
     ...(typeof data.duration === "string" ? { duration: data.duration } : {}),
@@ -446,8 +461,9 @@ async function loadActor(ctx: Ctx, ref: string): Promise<{ actor: CombatActor; f
         slots[index] = (slots[index] ?? 0) + count;
       });
     }
+    const maxCasterCircle = entry ? entry.slots.reduce((m, n, idx) => (n > 0 ? idx + 1 : m), 0) : undefined;
     for (const spell of spells) {
-      const input = readSpell(ctx, spell.link, spell.circle, name, source);
+      const input = readSpell(ctx, spell.link, spell.circle, name, source, spell.theme, maxCasterCircle);
       // A reaction that raises AC (Shield) is the PC's reaction, not an action.
       const asReaction = reactionOfSpell(input);
       if (asReaction) {

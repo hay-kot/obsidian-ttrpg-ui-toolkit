@@ -1,0 +1,19 @@
+{
+  "id": "spell-variants",
+  "title": "Spell Variants",
+  "about": "Multi-variant rpg spell blocks (=== theme: / === downcast:) across Compendium cards, Character Spells, and Character Rolls.",
+  "entry": "index.tsx",
+  "system": true,
+  "vault": {
+    "include": [
+      "tales-of-the-valiant/worldbuilding/traits/classes/Druid.md",
+      "tales-of-the-valiant/worldbuilding/traits/classes/Cleric.md",
+      "tales-of-the-valiant/worldbuilding/traits/classes/Ranger.md",
+      "tales-of-the-valiant/concepts/conditions/*.md",
+      "tales-of-the-valiant/worldbuilding/spells/cantrips/Mage Hand.md",
+      "tales-of-the-valiant/worldbuilding/spells/cantrips/Sacred Flame.md",
+      "tales-of-the-valiant/worldbuilding/spells/cantrips/Guidance.md",
+      "tales-of-the-valiant/worldbuilding/spells/cantrips/Druidcraft.md"
+    ]
+  }
+}

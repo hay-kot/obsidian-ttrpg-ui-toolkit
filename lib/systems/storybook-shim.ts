@@ -18,7 +18,17 @@ export { Markdown } from "../components/markdown";
 export { parseTableBlock } from "../domains/tables/parse-table-block";
 export { RpgTable } from "../components/rpg-table";
 export { substituteExpressions } from "../domains/tables/expressions";
-export { extractSpellBlocks, SpellCard } from "../blocks/spell-card";
+export {
+  extractPoolMagics,
+  extractSpellBlocks,
+  parseSpellFenceBody,
+  resolveSpellVariantForCaster,
+  SpellCard,
+  spellIndexEntriesOf,
+  spellMagicSources,
+  spellStyleNames,
+  spellVariantsOf,
+} from "../blocks/spell-card";
 export { classifySpellCircle, stripWikilinkToName } from "../domains/features/spellcasting";
 export { resolveInventory } from "../domains/inventory";
 export { InventoryBlock } from "../components/inventory/InventoryBlock";

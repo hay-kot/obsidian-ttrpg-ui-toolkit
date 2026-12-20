@@ -60,9 +60,10 @@ section[aria-details="Character Spells"] > .rpg-feature-pending-list {
 }
 
 .rpg-caster-meta {
-  font-size: 0.85em;
-  font-weight: 500;
-  opacity: 0.75;
+  font-size: max(0.6875rem, 0.92em);
+  font-weight: 600;
+  opacity: 1;
+  color: light-dark(#5c472a, #c2a052);
   letter-spacing: 0.04em;
   text-transform: none;
 }
@@ -241,7 +242,7 @@ section[aria-details="Character Spells"] > .rpg-feature-pending-list {
 .rpg-spell-entry[data-group="prepared"] .rpg-spell-entry-group em,
 .rpg-spell-entry[data-group="granted"] .rpg-spell-entry-group em {
   font-style: italic;
-  color: light-dark(#2ea043, #7ad188);
+  color: light-dark(#1b6e2d, #7ad188);
   font-weight: 700;
 }
 
@@ -265,10 +266,9 @@ section[aria-details="Character Spells"] > .rpg-feature-pending-list {
   white-space: nowrap;
 }
 
-/* Subline — range · components · duration on row 2 spanning both cols. */
+/* Subline — range · components · duration spanning both cols. */
 .rpg-spell-entry-subline {
   grid-column: 1 / -1;
-  grid-row: 2;
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -281,14 +281,210 @@ section[aria-details="Character Spells"] > .rpg-feature-pending-list {
   font-size: inherit;
 }
 
-/* Third row: full spell markdown text, spanning both columns so the
- * prose flows under the header + subline. */
+/* Full spell markdown text, spanning both columns so prose flows cleanly. */
 .rpg-spell-entry-text {
   grid-column: 1 / -1;
-  grid-row: 3;
   margin: 4px 0 0;
   line-height: 1.5;
   color: light-dark(#2a2018, #c9c2b4);
+}
+
+/* ── Variant bar & downcast inspection inside a character spell entry ──── */
+
+.rpg-spell-entry-aka {
+  font-size: 0.9em;
+  font-weight: 600;
+  color: light-dark(#4e4332, #c6bba6);
+}
+
+.rpg-spell-decisions-theme {
+  font-size: 0.85em;
+  color: light-dark(#5a5040, #a09880);
+}
+
+.rpg-spell-entry-variants {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 1px 0;
+  font-family: var(--font-interface);
+}
+
+.rpg-spell-entry-theme-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.rpg-spell-entry-variants-label {
+  font-size: 0.72rem;
+  font-style: italic;
+  font-weight: 500;
+  color: light-dark(#5a5040, #a09880);
+  user-select: none;
+}
+
+.rpg-spell-entry-seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+}
+
+.rpg-spell-entry-seg button {
+  position: relative;
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: auto;
+  min-height: 0;
+  margin: 0;
+  padding: 1px 7px;
+  border: 1px solid light-dark(rgba(58, 66, 92, 0.2), rgba(160, 170, 210, 0.2));
+  border-radius: 3px;
+  background: transparent;
+  box-shadow: none;
+  color: light-dark(#4d546b, #a3a9c2);
+  font-family: var(--font-interface);
+  font-size: 0.73rem;
+  font-weight: 500;
+  line-height: 1.25;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.rpg-spell-entry-seg button::after {
+  content: "";
+  position: absolute;
+  inset: -3px -1px;
+}
+
+.rpg-spell-entry-seg button:hover:not(:disabled) {
+  background: light-dark(rgba(51, 61, 99, 0.06), rgba(160, 172, 220, 0.08));
+  color: light-dark(#242a3d, #dcdfee);
+}
+
+.rpg-spell-entry-seg button[aria-pressed="true"] {
+  background: light-dark(rgba(51, 61, 99, 0.09), rgba(132, 148, 216, 0.15));
+  border-color: light-dark(rgba(51, 61, 99, 0.3), rgba(132, 148, 216, 0.38));
+  color: light-dark(#1e2640, #eef1fb);
+  font-weight: 650;
+}
+
+.rpg-spell-entry-seg button:focus-visible,
+.rpg-spell-entry-downcast-ref > summary:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--color-border-focus, #6d7cba);
+  border-radius: 3px;
+}
+
+/* Non-interactive status line during early-downcast (before baseCircle unlocks). */
+.rpg-spell-entry-downcast-pill {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: light-dark(#522f82, #cfbdee);
+  font-size: 0.74rem;
+  font-style: italic;
+  font-weight: 550;
+  line-height: 1.3;
+}
+
+.rpg-spell-entry-downcast-pill > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+/* Collapsible post-unlock downcast rule reference (inspect-only; never mutates the main spell). */
+.rpg-spell-entry-downcast-ref {
+  grid-column: 1 / -1;
+  margin: 2px 0 1px;
+}
+
+.rpg-spell-entry-downcast-ref > summary {
+  position: relative;
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 0;
+  margin-block: -2px;
+  cursor: pointer;
+  user-select: none;
+  font-family: var(--font-interface);
+  font-size: 0.74rem;
+  font-weight: 550;
+  line-height: 1.3;
+  color: light-dark(#53357d, #c9b9e8);
+}
+
+.rpg-spell-entry-downcast-ref > summary::-webkit-details-marker,
+.rpg-spell-entry-downcast-ref > summary::marker {
+  display: none;
+}
+
+.rpg-spell-entry-downcast-ref > summary::before {
+  content: "▸";
+  display: inline-block;
+  width: 0.75em;
+  font-size: 0.85em;
+  opacity: 0.8;
+  transition: transform 120ms ease;
+}
+
+.rpg-spell-entry-downcast-ref[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.rpg-spell-entry-downcast-ref > summary:hover {
+  color: light-dark(#3b1f63, #e6dcf9);
+}
+
+.rpg-spell-entry-downcast-ref__body {
+  margin: 4px 0 6px;
+  padding: 6px 10px;
+  border: 1px solid light-dark(rgba(88, 48, 136, 0.15), rgba(179, 157, 219, 0.18));
+  border-radius: 6px;
+  background: light-dark(rgba(88, 48, 136, 0.04), rgba(179, 157, 219, 0.06));
+  font-size: 0.92em;
+}
+
+.rpg-spell-entry-downcast-ref__meta {
+  margin: 0 0 3px;
+  font-size: 0.86em;
+  font-style: italic;
+  color: light-dark(#5a5040, #a09880);
+}
+
+.rpg-spell-entry-downcast-ref__text {
+  margin: 0;
+  line-height: 1.48;
+  color: light-dark(#3a3026, #beb6a6);
+}
+
+.rpg-spell-entry-downcast-ref__text > p:first-child {
+  margin-top: 0;
+}
+
+.rpg-spell-entry-downcast-ref__text > p:last-child {
+  margin-bottom: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rpg-spell-entry-seg button,
+  .rpg-spell-entry-downcast-ref > summary::before {
+    transition: none;
+  }
 }
 
 .rpg-spell-entry-text > p:first-child {

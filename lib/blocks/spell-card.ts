@@ -8,39 +8,45 @@
  * `extractSpellBlocks` harvester used by the character spell index.
  */
 
-import { App, MarkdownPostProcessorContext, MarkdownRenderChild, parseYaml } from "obsidian";
+import { App, MarkdownPostProcessorContext, MarkdownRenderChild } from "obsidian";
 import * as React from "react";
 import * as ReactDOM from "react-dom/client";
-import { splitFenceBody } from "lib/utils/fence-split";
 import { SpellCard, type SpellBody } from "lib/components/SpellCard";
+import {
+  extractPoolMagics,
+  parseSpellFenceBody,
+  resolveSpellVariantForCaster,
+  spellIndexEntriesOf,
+  spellMagicSources,
+  spellStyleNames,
+  spellVariantsOf,
+} from "lib/domains/spells/variants";
 
 export { SpellCard } from "lib/components/SpellCard";
 export type { SpellBody } from "lib/components/SpellCard";
-
-/** Parse a `rpg spell` fence body into a {@link SpellBody}. The body
- *  after a `---` separator becomes `text` when not set explicitly. */
-function parseSpellBody(source: string): SpellBody | null {
-  if (!source || !source.trim()) return {};
-  try {
-    const { yaml, text } = splitFenceBody(source);
-    const parsed = parseYaml(yaml);
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-      const body = parsed as SpellBody;
-      if (text !== undefined && !("text" in body)) {
-        (body as Record<string, unknown>).text = text;
-      }
-      return body;
-    }
-    return {};
-  } catch {
-    return null;
-  }
-}
+export {
+  extractPoolMagics,
+  parseSpellFenceBody,
+  resolveSpellVariantForCaster,
+  spellIndexEntriesOf,
+  spellMagicSources,
+  spellStyleNames,
+  spellVariantsOf,
+};
+export type {
+  ResolvedSpellMode,
+  ResolvedSpellVariant,
+  ResolveSpellVariantOpts,
+  SpellVariant,
+  SpellVariantBody,
+  SpellVariantKind,
+} from "lib/domains/spells/variants";
 
 /**
  * Public entry point — registered on the plugin side. Parses the fence
- * body as YAML and mounts {@link SpellCard}. The host note's H1 serves
- * as the heading, so no title is passed here.
+ * body (single-spell YAML or multi-variant `=== theme:` / `=== downcast:`)
+ * and mounts {@link SpellCard}. The host note's H1 serves as the heading,
+ * so no title is passed here.
  */
 export function renderSpellBlock(
   _app: App,
@@ -50,7 +56,7 @@ export function renderSpellBlock(
 ): MarkdownRenderChild {
   el.empty();
 
-  const body = parseSpellBody(source);
+  const body = parseSpellFenceBody(source);
   if (body === null) {
     el.createEl("div", {
       cls: "notice",
@@ -77,9 +83,9 @@ export function renderSpellBlock(
 
 /**
  * Extract every `rpg spell` fence body from a doc and return them as
- * parsed YAML objects. Used by the character entity loader to build
- * the spell index (tags keyed by `source` / `circle`) without having
- * to render anything.
+ * parsed {@link SpellBody} objects (including `variants` when declared).
+ * Used by the character entity loader to build the spell index without
+ * rendering anything.
  */
 export function extractSpellBlocks(contents: string): SpellBody[] {
   const out: SpellBody[] = [];
@@ -87,19 +93,9 @@ export function extractSpellBlocks(contents: string): SpellBody[] {
   const re = /```+\s*rpg\s+spell\s*\n([\s\S]*?)```+/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(contents)) !== null) {
-    const raw = m[1];
-    const { yaml, text } = splitFenceBody(raw);
-    try {
-      const parsed = parseYaml(yaml);
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-        const body = parsed as SpellBody;
-        if (text && !("text" in body)) {
-          (body as Record<string, unknown>).text = text;
-        }
-        out.push(body);
-      }
-    } catch {
-      // Skip malformed fence; keep scanning.
+    const parsed = parseSpellFenceBody(m[1]);
+    if (parsed && Object.keys(parsed).length > 0) {
+      out.push(parsed);
     }
   }
   return out;

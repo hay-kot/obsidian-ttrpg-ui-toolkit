@@ -33,11 +33,157 @@
   text-transform: uppercase;
   background-color: var(--text-title);
   color: var(--background-primary);
-  padding-left: var(--size-4-2);
+  padding-inline: var(--size-4-2);
   padding-bottom: var(--size-2-1);
   font-size: 1.6em;
   font-family: "My Table font", "SF Compact Rounded";
   font-weight: normal;
+}
+
+.rpg-spell-card .rpg-spell-card__aka {
+  font-size: 0.72em;
+  font-weight: 400;
+  opacity: 0.85;
+  text-transform: none;
+}
+
+.rpg-spell-card .rpg-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ── Variant switcher (`=== theme:` / `=== downcast:`) ────────────────── */
+/*
+ * Subtle, low-profile cool structural tab strip above warm game-world prose
+ * (Dual Temperature Rule): hairline bottom rule + quiet tonal tint on active.
+ */
+.rpg-spell-card .rpg-spell-variants {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0 0 var(--size-4-2, 0.5rem);
+  padding: 0 0 4px;
+  border: none;
+  border-bottom: 1px solid light-dark(rgba(58, 66, 92, 0.16), rgba(160, 170, 210, 0.16));
+  background: transparent;
+  font-family: var(--font-interface);
+}
+
+.rpg-spell-card .rpg-spell-variants__label {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: light-dark(#58607a, #9da3bc);
+  user-select: none;
+}
+
+.rpg-spell-card .rpg-spell-variants__tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+
+.rpg-spell-card button.rpg-spell-variants__tab {
+  position: relative;
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: auto;
+  min-height: 0;
+  margin: 0;
+  padding: 2px 7px;
+  border: 1px solid light-dark(rgba(58, 66, 92, 0.16), rgba(160, 170, 210, 0.16));
+  border-radius: 4px;
+  background: transparent;
+  box-shadow: none;
+  color: light-dark(#4d546b, #a3a9c2);
+  font-family: var(--font-interface);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.rpg-spell-card button.rpg-spell-variants__tab::after {
+  content: "";
+  position: absolute;
+  inset: -3px -1px;
+}
+
+.rpg-spell-card button.rpg-spell-variants__tab:hover {
+  background: light-dark(rgba(51, 61, 99, 0.06), rgba(160, 172, 220, 0.08));
+  color: light-dark(#242a3d, #dcdfee);
+}
+
+.rpg-spell-card button.rpg-spell-variants__tab[aria-selected="true"] {
+  background: light-dark(rgba(51, 61, 99, 0.09), rgba(132, 148, 216, 0.15));
+  border-color: light-dark(rgba(51, 61, 99, 0.28), rgba(132, 148, 216, 0.36));
+  color: light-dark(#1e2640, #eef1fb);
+  font-weight: 650;
+}
+
+.rpg-spell-card button.rpg-spell-variants__tab[data-kind="downcast"][aria-selected="true"] {
+  background: light-dark(rgba(88, 48, 136, 0.09), rgba(179, 157, 219, 0.16));
+  border-color: light-dark(rgba(88, 48, 136, 0.28), rgba(179, 157, 219, 0.38));
+  color: light-dark(#3b1f63, #efe7fc);
+  font-weight: 650;
+}
+
+.rpg-spell-card button.rpg-spell-variants__tab:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--color-border-focus, #6d7cba);
+}
+
+.rpg-spell-card .rpg-spell-variants__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding: 0 4px;
+  border-radius: 3px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1.2;
+  background: light-dark(rgba(51, 61, 99, 0.08), rgba(255, 255, 255, 0.08));
+  color: light-dark(#454e6e, #b4b9cf);
+}
+
+.rpg-spell-card button.rpg-spell-variants__tab[data-kind="downcast"] .rpg-spell-variants__badge {
+  background: light-dark(rgba(88, 48, 136, 0.1), rgba(179, 157, 219, 0.14));
+  color: light-dark(#4e2b7d, #d4c4f2);
+}
+
+.rpg-spell-card button.rpg-spell-variants__tab[aria-selected="true"] .rpg-spell-variants__badge {
+  background: light-dark(rgba(51, 61, 99, 0.11), rgba(255, 255, 255, 0.12));
+  color: inherit;
+}
+
+.rpg-spell-card button.rpg-spell-variants__tab[data-kind="downcast"][aria-selected="true"] .rpg-spell-variants__badge {
+  background: light-dark(rgba(88, 48, 136, 0.12), rgba(179, 157, 219, 0.2));
+  color: inherit;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rpg-spell-card button.rpg-spell-variants__tab {
+    transition: none;
+  }
 }
 
 .rpg-spell-card .rpg-spell-body {
@@ -49,6 +195,12 @@
   font-size: 0.95em;
   font-style: italic;
   color: light-dark(#5a5040, #a09880);
+}
+
+.rpg-spell-card .rpg-spell-variant-title {
+  font-style: normal;
+  font-weight: 700;
+  color: light-dark(#2a2018, #e3dcce);
 }
 
 /* Stripline internal-link appearance owned by Folder Link Styles. */
