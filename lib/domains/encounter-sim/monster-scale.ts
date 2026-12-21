@@ -28,7 +28,7 @@
  * Pure: no Obsidian and no I/O.
  */
 
-import { isFeatureActiveAtCr } from "../statblocks/monster-fields";
+import { isFeatureActiveAtCr, parseCrNumeric } from "../statblocks/monster-fields";
 import {
   crRowAtStep,
   evaluateMonsterBalance,
@@ -48,6 +48,8 @@ export interface ScalableFeature {
   text: string;
   min_cr?: string | number;
   max_cr?: string | number;
+  /** Optional CR for which this feature's numbers were explicitly authored/evaluated. */
+  authored_cr?: string | number;
   source?: string;
 }
 
@@ -71,6 +73,19 @@ export interface ScaleMonsterInput {
   body?: string;
 }
 
+export interface ScaleRankOverrides {
+  name?: string;
+  type?: string;
+  role?: string;
+  subrole?: string;
+  image?: string;
+  source?: string;
+  habitat?: string;
+  treasure?: string;
+  stats?: Record<string, string>;
+  abilities?: Partial<Record<AbilityKey, number>>;
+}
+
 export interface ScaleMonsterOptions {
   /** Target CR (`"1/4"`, `"5"`, `12`). Either `cr` or `steps` is required. */
   cr?: string | number;
@@ -82,6 +97,19 @@ export interface ScaleMonsterOptions {
   preserveSignature?: boolean;
   /** Optional lookup of lowercased spell name -> spell circle (`0` = cantrip, `1`..`9`). */
   spellCircles?: ReadonlyMap<string, number> | Record<string, number>;
+  /**
+   * Behavior when `targetCr` exceeds the highest authored CR (`maxAuthoredCr`):
+   * - `"stats-only"`: scales HP, AC, PB, abilities/saves, passives, `+to hit`, `DC`, and damage
+   *   dice while freezing the feature list, Multiattack swing count, and spell list.
+   * - `"tier-features"` (default for `rpg sim scale` homebrew): also synthesizes/scales Multiattack swings.
+   */
+  upscaleMode?: "stats-only" | "tier-features";
+  /** Highest CR explicitly authored on the statblock or its ranks (defaults to max of `fromCr` and feature gates). */
+  maxAuthoredCr?: number;
+  /** Optional stat/ability/metadata overrides pinned by a named rank at or near `targetCr`. */
+  rankOverrides?: ScaleRankOverrides;
+  /** Optional numeric CRs of named `ranks:` on the monster, used to anchor gated feature reference CRs. */
+  rankCrs?: number[];
 }
 
 export interface ScaleMonsterChanges {
@@ -401,7 +429,8 @@ export function synthesizeDamageDice(
         const exactAvg = count * dieAvg + m;
         if (exactAvg < 1) continue;
         const err = Math.abs(exactAvg - goal);
-        const diePenalty = Math.abs(sides - preferredDie) * 0.15;
+        const diePenalty =
+          Math.abs(sides - preferredDie) * 0.45 + (preferredDie >= 8 && sides === 4 && goal >= 5 ? 1.25 : 0);
         // Prefer 1-6 dice when possible rather than 11d4
         const countPenalty = count > 6 ? (count - 6) * 0.25 : 0;
         if (
@@ -478,8 +507,12 @@ function pruneSpellcastingText(
     const kept: string[] = [];
     for (const item of items) {
       const circle = lookupSpellCircle(item, spellCircles);
-      const allowedMax = isAtWill ? (maxCircle >= 9 ? 3 : maxCircle >= 8 ? 2 : maxCircle >= 6 ? 1 : 0) : maxCircle;
-      // Never prune an At-Will cantrip; only prune N/day or higher-circle At-Will spells above ceiling
+      const allowedMax = isAtWill
+        ? maxCircle === 0
+          ? 0
+          : Math.min(maxCircle, maxCircle >= 9 ? 3 : maxCircle >= 8 ? 2 : 1)
+        : maxCircle;
+      // Keep At-Will cantrips and 1st-circle wards/utility (detect magic, mage armor) above CR 0
       if (circle !== null && circle > 0 && circle > allowedMax) {
         shed.push(item.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_, a, b) => b || a));
       } else {
@@ -496,14 +529,25 @@ function pruneSpellcastingText(
 
 function rewriteCreatureName(text: string, oldName: string, newName: string): string {
   if (!oldName || !newName || oldName.toLowerCase() === newName.toLowerCase()) return text;
-  const cleanOld = oldName.replace(/[ᴷᴰº]/g, "").trim();
-  const cleanNew = newName.replace(/[ᴷᴰº]/g, "").trim();
+  const cleanOld = oldName.replace(/[ᴷᴰºᴴ]/g, "").trim();
+  const cleanNew = newName.replace(/[ᴷᴰºᴴ]/g, "").trim();
   const oldNatural = cleanOld.includes(", ") ? `${cleanOld.split(", ")[1]} ${cleanOld.split(", ")[0]}` : cleanOld;
   const newNatural = cleanNew.includes(", ") ? `${cleanNew.split(", ")[1]} ${cleanNew.split(", ")[0]}` : cleanNew;
+  const oldLo = oldNatural.toLowerCase();
+  const newLo = newNatural.toLowerCase();
+  if (oldLo === newLo) return text;
   const escaped = oldNatural.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return text.replace(new RegExp(`\\bthe\\s+${escaped}\\b`, "gi"), (m) => {
+  let pattern = `\\bthe\\s+${escaped}\\b`;
+  if (newLo.startsWith(`${oldLo} `)) {
+    const suffix = newNatural.slice(oldNatural.length).trim();
+    if (suffix) {
+      const escapedSuffix = suffix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      pattern += `(?!\\s+${escapedSuffix}\\b)`;
+    }
+  }
+  return text.replace(new RegExp(pattern, "gi"), (m) => {
     const cap = m.startsWith("The");
-    return `${cap ? "The" : "the"} ${newNatural.toLowerCase()}`;
+    return `${cap ? "The" : "the"} ${newLo}`;
   });
 }
 
@@ -645,7 +689,26 @@ export function scaleMonsterStatblock(input: ScaleMonsterInput, options: ScaleMo
   const toCr = toRow.cr;
   const stepDelta = crStep(toCr) - crStep(fromCr);
   const preserveSignature = options.preserveSignature ?? true;
-  const finalName = options.name?.trim() || input.name;
+  const rankOv = options.rankOverrides;
+  const finalName = options.name?.trim() || rankOv?.name?.trim() || input.name;
+  const effectiveType = rankOv?.type ?? input.type;
+  const effectiveRole = rankOv?.role ?? input.role;
+  const effectiveSubrole = rankOv?.subrole ?? input.subrole;
+  const effectiveSource = rankOv?.source ?? input.source;
+  const effectiveImage = rankOv?.image ?? input.image;
+  const effectiveHabitat = rankOv?.habitat ?? input.habitat;
+  const effectiveTreasure = rankOv?.treasure ?? input.treasure;
+
+  let maxFeatureGateCr = fromCr;
+  for (const f of input.features) {
+    const lo = f.min_cr !== undefined ? parseCrNumeric(f.min_cr) : null;
+    const hi = f.max_cr !== undefined ? parseCrNumeric(f.max_cr) : null;
+    if (lo !== null && lo > maxFeatureGateCr) maxFeatureGateCr = lo;
+    if (hi !== null && hi > maxFeatureGateCr) maxFeatureGateCr = hi;
+  }
+  const maxAuthoredCr = Math.max(fromCr, maxFeatureGateCr, options.maxAuthoredCr ?? fromCr);
+  const statsOnlyUpscale = options.upscaleMode === "stats-only" && toCr > maxAuthoredCr + 1e-6;
+  const featureGateCr = statsOnlyUpscale ? maxAuthoredCr : toCr;
 
   // Baseline active features at `fromCr`
   const baselineActive = input.features
@@ -663,6 +726,101 @@ export function scaleMonsterStatblock(input: ScaleMonsterInput, options: ScaleMo
     abilities: input.abilities,
     features: baselineActive,
   });
+
+  // Exact canonical baseline fast-path when viewing main CR (overlays any explicit main-rank overrides without re-synthesizing HP/AC/dice)
+  if (stepDelta === 0) {
+    const exactFeatures = baselineActive.map((f) => ({
+      name: f.name,
+      ...(f.type ? { type: f.type } : {}),
+      text: rewriteCreatureName(f.text, input.name, finalName),
+    }));
+    const unknownSetExact = new Set<AbilityKey>(input.unknownAbilities ?? []);
+    const mergedAbilities: Record<AbilityKey, number> = { ...input.abilities };
+    let hasPinnedOverride = false;
+    if (rankOv?.abilities) {
+      for (const k of ABILITY_KEYS) {
+        const pinned = rankOv.abilities[k];
+        if (typeof pinned === "number" && Number.isFinite(pinned)) {
+          mergedAbilities[k] = pinned;
+          hasPinnedOverride = true;
+        }
+      }
+    }
+    const mergedStats: Record<string, string> = { ...input.stats };
+    if (rankOv?.stats) {
+      for (const [k, v] of Object.entries(rankOv.stats)) {
+        if (v === "") {
+          if (k in mergedStats) {
+            delete mergedStats[k];
+            hasPinnedOverride = true;
+          }
+        } else if (v && v.trim()) {
+          mergedStats[k] = v;
+          hasPinnedOverride = true;
+        }
+      }
+    }
+    const abilitiesExact: Record<string, string | number> = {};
+    for (const k of ABILITY_KEYS) {
+      abilitiesExact[k] = unknownSetExact.has(k) ? "—" : mergedAbilities[k];
+    }
+    const afterExact = hasPinnedOverride
+      ? evaluateMonsterBalance({
+          name: finalName,
+          type: effectiveType,
+          cr: toRow.crText,
+          role: effectiveRole,
+          subrole: effectiveSubrole,
+          source: effectiveSource,
+          stats: mergedStats,
+          abilities: mergedAbilities,
+          features: exactFeatures,
+        })
+      : before;
+    const exactData: Record<string, unknown> = {
+      name: finalName,
+      ...(effectiveImage ? { image: effectiveImage } : {}),
+      type: effectiveType,
+      cr: toRow.crText,
+      role: effectiveRole ?? afterExact.role.role,
+      subrole: effectiveSubrole ?? afterExact.role.subrole,
+      ...(effectiveHabitat ? { habitat: effectiveHabitat } : {}),
+      ...(effectiveTreasure ? { treasure: effectiveTreasure } : {}),
+      ...(input.category ? { category: input.category } : {}),
+      stats: mergedStats,
+      abilities: abilitiesExact,
+      features: exactFeatures,
+    };
+    return {
+      data: exactData,
+      features: exactFeatures,
+      before,
+      after: afterExact,
+      changes: {
+        fromCr: fromRow.crText,
+        toCr: toRow.crText,
+        stepDelta: 0,
+        pb: { from: fromRow.pb, to: toRow.pb },
+        ac: { from: before.stats.ac.value, to: afterExact.stats.ac.value },
+        hp: { from: before.stats.hp.value, to: afterExact.stats.hp.value },
+        attackBonus: { from: before.stats.attackBonus.value, to: afterExact.stats.attackBonus.value },
+        saveDc: { from: before.stats.saveDc.value, to: afterExact.stats.saveDc.value },
+        dpr3Round: { from: before.offense.dpr3Round, to: afterExact.offense.dpr3Round },
+        archetype: afterExact.archetype?.id ?? "standard",
+        multiattackSwings: {
+          from: Math.max(1, before.offense.attackCount),
+          to: Math.max(1, afterExact.offense.attackCount),
+        },
+        maxSpellCircle: maxSpellCircleForCr(toCr),
+        addedFeatures: [],
+        shedFeatures: [],
+        shedSpells: [],
+        saveProficienciesAdded: [],
+        saveProficienciesShed: [],
+        notes: [],
+      },
+    };
+  }
 
   const archetype = before.archetype;
   const archId: NicheArchetype = archetype?.id ?? "standard";
@@ -708,12 +866,13 @@ export function scaleMonsterStatblock(input: ScaleMonsterInput, options: ScaleMo
   const baseStatShift = clamp(Math.round(stepDelta / 5), -4, 6);
 
   // Detect baseline save-proficient abilities (highest modifiers above raw stat curve)
-  const proficientKeys = new Set<AbilityKey>();
+  const initialProficientKeys = new Set<AbilityKey>();
   for (const k of rankedAbilities) {
-    if (input.abilities[k] >= Math.max(3, 1 + fromRow.pb) && proficientKeys.size < fromRow.proficiencyMax) {
-      proficientKeys.add(k);
+    if (input.abilities[k] >= Math.max(3, 1 + fromRow.pb) && initialProficientKeys.size < fromRow.proficiencyMax) {
+      initialProficientKeys.add(k);
     }
   }
+  const proficientKeys = new Set<AbilityKey>(initialProficientKeys);
 
   // Shift primary + physical/casting stats gently and apply PB delta to proficient abilities
   for (const k of ABILITY_KEYS) {
@@ -752,24 +911,51 @@ export function scaleMonsterStatblock(input: ScaleMonsterInput, options: ScaleMo
     }
   }
 
+  if (rankOv?.abilities) {
+    for (const k of ABILITY_KEYS) {
+      const pinned = rankOv.abilities[k];
+      if (typeof pinned === "number" && Number.isFinite(pinned)) {
+        nextAbilities[k] = pinned;
+      }
+    }
+  }
+
   const primaryModDelta = nextAbilities[primaryKey] - input.abilities[primaryKey];
 
-  // Update stats (AC, passives, and low-CR nonmagical resistance gating)
+  // Update stats (AC, passives separating raw ability delta from save-proficiency delta)
   const nextStats: Record<string, string> = { ...input.stats };
   nextStats.ac = replaceLeadingInt(input.stats.ac, targetAc);
 
   if (input.stats.pas_perception !== undefined) {
-    const oldPerc = leadingInt(input.stats.pas_perception, 10 + input.abilities.wis);
-    const percProf = oldPerc >= 10 + input.abilities.wis + fromRow.pb;
-    const newPerc = oldPerc + (nextAbilities.wis - input.abilities.wis) + (percProf ? pbDelta : 0);
+    const oldRawWis = input.abilities.wis - (initialProficientKeys.has("wis") ? fromRow.pb : 0);
+    const newRawWis =
+      rankOv?.abilities?.wis !== undefined
+        ? nextAbilities.wis - (nextAbilities.wis >= Math.max(3, 1 + toRow.pb) ? toRow.pb : 0)
+        : nextAbilities.wis - (proficientKeys.has("wis") ? toRow.pb : 0);
+    const oldPerc = leadingInt(input.stats.pas_perception, 10 + oldRawWis);
+    const percProf = oldPerc >= 10 + oldRawWis + fromRow.pb;
+    const newPerc = oldPerc + (newRawWis - oldRawWis) + (percProf ? pbDelta : 0);
     nextStats.pas_perception = String(Math.max(1, newPerc));
   }
   if (input.stats.pas_stealth !== undefined) {
-    const oldStealth = leadingInt(input.stats.pas_stealth, 10 + input.abilities.dex);
-    const stealthProf = oldStealth >= 10 + input.abilities.dex + fromRow.pb;
-    const newStealth = oldStealth + (nextAbilities.dex - input.abilities.dex) + (stealthProf ? pbDelta : 0);
+    const oldRawDex = input.abilities.dex - (initialProficientKeys.has("dex") ? fromRow.pb : 0);
+    const newRawDex =
+      rankOv?.abilities?.dex !== undefined
+        ? nextAbilities.dex - (nextAbilities.dex >= Math.max(3, 1 + toRow.pb) ? toRow.pb : 0)
+        : nextAbilities.dex - (proficientKeys.has("dex") ? toRow.pb : 0);
+    const oldStealth = leadingInt(input.stats.pas_stealth, 10 + oldRawDex);
+    const stealthProf = oldStealth >= 10 + oldRawDex + fromRow.pb;
+    const newStealth = oldStealth + (newRawDex - oldRawDex) + (stealthProf ? pbDelta : 0);
     nextStats.pas_stealth = String(Math.max(1, newStealth));
   }
+
+  if (rankOv?.stats) {
+    for (const [k, v] of Object.entries(rankOv.stats)) {
+      if (v === "") delete nextStats[k];
+      else if (v && v.trim()) nextStats[k] = v;
+    }
+  }
+  const hasPinnedHp = Boolean(rankOv?.stats?.hp && rankOv.stats.hp.trim());
 
   const notes: string[] = [];
   const addedFeatures: string[] = [];
@@ -777,24 +963,58 @@ export function scaleMonsterStatblock(input: ScaleMonsterInput, options: ScaleMo
   const shedSpells: string[] = [];
 
   // Filter features by fluid `min_cr` / `max_cr` gates + boss downscaling gates
-  let workingFeatures: Array<{ name: string; type?: string; text: string }> = [];
-  const isBossKeep = input.subrole === "solo" && toCr >= 4;
+  const rankCrs = options.rankCrs ?? [];
+  const isAtExactAuthoredRank = rankCrs.some((r) => Math.abs(r - toCr) < 1e-6);
+  const inferFeatureRefCr = (f: ScalableFeature, wasActive: boolean): number => {
+    if (f.authored_cr !== undefined) {
+      const explicit = parseCrNumeric(f.authored_cr);
+      if (explicit !== null) return explicit;
+    }
+    const allActiveRanks = rankCrs.filter((r) => isFeatureActiveAtCr(f, r));
+    if (allActiveRanks.some((r) => Math.abs(r - toCr) < 1e-6)) return toCr;
+    if (allActiveRanks.length > 0) {
+      const sorted = [...allActiveRanks].sort((a, b) => {
+        const da = Math.abs(crStep(a) - crStep(toCr));
+        const db = Math.abs(crStep(b) - crStep(toCr));
+        if (da !== db) return da - db;
+        if (Math.abs(a - fromCr) < 1e-6) return -1;
+        if (Math.abs(b - fromCr) < 1e-6) return 1;
+        return a - b;
+      });
+      return sorted[0];
+    }
+    if (wasActive) return fromCr;
+    const minCr = f.min_cr !== undefined ? parseCrNumeric(f.min_cr) : null;
+    const maxCr = f.max_cr !== undefined ? parseCrNumeric(f.max_cr) : null;
+    if (minCr !== null && minCr > fromCr + 1e-6) return minCr;
+    if (maxCr !== null && maxCr < fromCr - 1e-6) return maxCr;
+    return fromCr;
+  };
+
+  let workingFeatures: Array<{ name: string; type?: string; text: string; refCr: number }> = [];
+  const isBossKeep = effectiveSubrole === "solo" && toCr >= 4;
+  let hadAuthoredMultiattackChange = false;
 
   for (const f of input.features) {
     const wasActive = isFeatureActiveAtCr(f, fromCr);
-    const nowActive = isFeatureActiveAtCr(f, toCr);
+    const nowActive = isFeatureActiveAtCr(f, featureGateCr);
     const fname = f.name ?? "Feature";
 
     if (!nowActive) {
-      if (wasActive) shedFeatures.push(fname);
+      if (wasActive) {
+        shedFeatures.push(fname);
+        if (/^multiattack\b/i.test(fname.trim())) hadAuthoredMultiattackChange = true;
+      }
       continue;
     }
     if (!wasActive && nowActive) {
       addedFeatures.push(fname);
+      if (/^multiattack\b/i.test(fname.trim())) hadAuthoredMultiattackChange = true;
     }
 
     // Shed Legendary Resistance & Legendary Actions when scaling a high-CR boss down below CR 3
     if (
+      !isAtExactAuthoredRank &&
       toCr < 3 &&
       fromCr >= 5 &&
       !isBossKeep &&
@@ -809,55 +1029,83 @@ export function scaleMonsterStatblock(input: ScaleMonsterInput, options: ScaleMo
       name: fname,
       ...(f.type ? { type: f.type } : {}),
       text: rewriteCreatureName(f.text, input.name, finalName),
+      refCr: inferFeatureRefCr(f, wasActive),
     });
   }
 
-  // Prune Spellcasting circles when scaling down (or note unlocked circle ceiling when scaling up)
+  // Prune Spellcasting circles when scaling down (freeze spell list on stats-only upscale or when Spellcasting was authored for toCr)
   const maxSpellCircle = maxSpellCircleForCr(toCr);
   const fromMaxSpellCircle = maxSpellCircleForCr(fromCr);
-  workingFeatures = workingFeatures.map((f) => {
-    if (!/spellcasting/i.test(f.name) && !/\bcasts one of the following spells\b/i.test(f.text)) {
-      return f;
+  if (!statsOnlyUpscale) {
+    workingFeatures = workingFeatures.map((f) => {
+      if (!/spellcasting/i.test(f.name) && !/\bcasts one of the following spells\b/i.test(f.text)) {
+        return f;
+      }
+      if (toCr >= f.refCr - 1e-6) return f;
+      const pruned = pruneSpellcastingText(f.text, maxSpellCircle, options.spellCircles);
+      shedSpells.push(...pruned.shed);
+      return { ...f, text: pruned.text };
+    });
+    if (toCr > fromCr && maxSpellCircle > fromMaxSpellCircle && before.role.tags.includes("caster")) {
+      notes.push(
+        `Spellcasting ceiling rose from ${fromMaxSpellCircle}th-circle to ${maxSpellCircle}th-circle (GMG Spellcasting Template): consider adding a ${maxSpellCircle}th-circle signature spell.`
+      );
     }
-    const pruned = pruneSpellcastingText(f.text, maxSpellCircle, options.spellCircles);
-    shedSpells.push(...pruned.shed);
-    return { ...f, text: pruned.text };
-  });
-  if (toCr > fromCr && maxSpellCircle > fromMaxSpellCircle && before.role.tags.includes("caster")) {
+  } else {
     notes.push(
-      `Spellcasting ceiling rose from ${fromMaxSpellCircle}th-circle to ${maxSpellCircle}th-circle (GMG Spellcasting Template): consider adding a ${maxSpellCircle}th-circle signature spell.`
+      `Stats-only upscale above CR ${tovCrRow(maxAuthoredCr).crText}: features, Multiattack swings, and spell list frozen.`
     );
   }
 
-  // Multiattack swing progression
+  // Multiattack swing progression (frozen on stats-only upscale or when an authored `min_cr`/`max_cr` Multiattack gate already handled it)
   const isCaster = before.role.tags.includes("caster");
-  const isSwarm = before.role.tags.includes("swarm") || /\bswarm\b/i.test(input.type);
+  const isSwarm = before.role.tags.includes("swarm") || /\bswarm\b/i.test(effectiveType);
   const fromSwings = Math.max(1, before.offense.attackCount);
-  const desiredSwings = targetSwingsForCr(fromCr, toCr, fromSwings, { isCaster, isSwarm });
-  const multiAdjusted = adjustMultiattackFeature(workingFeatures, fromSwings, desiredSwings, finalName);
-  workingFeatures = multiAdjusted.features;
-  addedFeatures.push(...multiAdjusted.added);
-  shedFeatures.push(...multiAdjusted.shed);
+  const existingMulti = workingFeatures.find((f) => /^multiattack\b/i.test(f.name.trim()));
+  const multiAuthoredForToCr =
+    isAtExactAuthoredRank ||
+    (hadAuthoredMultiattackChange && (!existingMulti || Math.abs(crStep(toCr) - crStep(existingMulti.refCr)) <= 2));
+  if (!statsOnlyUpscale && !multiAuthoredForToCr) {
+    const refMap = new Map(workingFeatures.map((f) => [f.name, f.refCr]));
+    const desiredSwings = targetSwingsForCr(fromCr, toCr, fromSwings, { isCaster, isSwarm });
+    const multiAdjusted = adjustMultiattackFeature(workingFeatures, fromSwings, desiredSwings, finalName);
+    workingFeatures = multiAdjusted.features.map((f) => ({
+      ...f,
+      refCr: refMap.get(f.name) ?? toCr,
+    }));
+    addedFeatures.push(...multiAdjusted.added);
+    shedFeatures.push(...multiAdjusted.shed);
+  }
 
-  // Rewrite attack bonuses (+X to hit) and Save DCs (DC Y)
+  // Rewrite attack bonuses (+X to hit) and Save DCs (DC Y) relative to each feature's reference CR
   const baseMaxAtk = before.stats.attackBonus.value;
   const baseMaxDc = before.stats.saveDc.value;
   workingFeatures = workingFeatures.map((f) => {
+    if (crStep(toCr) === crStep(f.refCr)) return f;
+    const isFromBase = Math.abs(f.refCr - fromCr) < 1e-6;
+    const refRow = tovCrRow(f.refCr);
+    const refAtkBase = isFromBase ? baseMaxAtk : (refRow.atkMin + refRow.atkMax) / 2;
+    const refDcBase = isFromBase ? baseMaxDc : (refRow.dcMin + refRow.dcMax) / 2;
+
     let txt = f.text;
-    if (baseMaxAtk !== null) {
-      const atkShift = targetAtk - baseMaxAtk;
-      txt = txt.replace(/([+-]\d+)(\s+to hit\b)/gi, (_, numStr, suffix) => {
-        const nextHit = parseInt(numStr, 10) + atkShift;
-        return `${nextHit >= 0 ? `+${nextHit}` : String(nextHit)}${suffix}`;
-      });
+    if (refAtkBase !== null) {
+      const atkShift = Math.round(targetAtk - refAtkBase);
+      if (atkShift !== 0) {
+        txt = txt.replace(/([+-]\d+)(\s+to hit\b)/gi, (_, numStr, suffix) => {
+          const nextHit = parseInt(numStr, 10) + atkShift;
+          return `${nextHit >= 0 ? `+${nextHit}` : String(nextHit)}${suffix}`;
+        });
+      }
     }
-    if (baseMaxDc !== null) {
-      const dcShift = targetDc - baseMaxDc;
-      txt = txt.replace(/\b(spell save DC\s*|DC\s*)(\d+)\b(?!\s*\+\s*the damage)/gi, (_, prefix, dcStr) => {
-        const oldVal = parseInt(dcStr, 10);
-        const nextVal = clamp(oldVal + dcShift, 8, 27);
-        return `${prefix}${nextVal}`;
-      });
+    if (refDcBase !== null) {
+      const dcShift = Math.round(targetDc - refDcBase);
+      if (dcShift !== 0) {
+        txt = txt.replace(/\b(spell save DC\s*|DC\s*)(\d+)\b(?!\s*\+\s*the damage)/gi, (_, prefix, dcStr) => {
+          const oldVal = parseInt(dcStr, 10);
+          const nextVal = clamp(oldVal + dcShift, 8, 27);
+          return `${prefix}${nextVal}`;
+        });
+      }
     }
     return { ...f, text: txt };
   });
@@ -878,11 +1126,11 @@ export function scaleMonsterStatblock(input: ScaleMonsterInput, options: ScaleMo
 
   const midEval = evaluateMonsterBalance({
     name: finalName,
-    type: input.type,
+    type: effectiveType,
     cr: toRow.crText,
-    role: input.role,
-    subrole: input.subrole,
-    source: input.source,
+    role: effectiveRole,
+    subrole: effectiveSubrole,
+    source: effectiveSource,
     stats: { ...nextStats, hp: String(toRow.hp) },
     abilities: nextAbilities,
     features: workingFeatures,
@@ -891,24 +1139,29 @@ export function scaleMonsterStatblock(input: ScaleMonsterInput, options: ScaleMo
   if (midEval.offense.dpr3Round > 0 && stepDelta !== 0) {
     const rawScale = targetDpr / midEval.offense.dpr3Round;
     const clampedScale = clamp(rawScale, 0.08, 12);
-    workingFeatures = workingFeatures.map((f) => ({
-      ...f,
-      text: rescaleDamageInText(
-        f.text,
-        clampedScale,
-        primaryModDelta,
-        (f.type ?? "trait") === "action" && /\bAttack:/i.test(f.text)
-      ),
-    }));
+    workingFeatures = workingFeatures.map((f) => {
+      if (crStep(toCr) === crStep(f.refCr)) return f;
+      const isFromBase = Math.abs(f.refCr - fromCr) < 1e-6;
+      const modDelta = isFromBase ? primaryModDelta : Math.round((crStep(toCr) - crStep(f.refCr)) / 5);
+      return {
+        ...f,
+        text: rescaleDamageInText(
+          f.text,
+          clampedScale,
+          modDelta,
+          (f.type ?? "trait") === "action" && /\bAttack:/i.test(f.text)
+        ),
+      };
+    });
 
     // Fine-tune pass if discrete dice rounding left DPR outside [dprFloor, dprCeil]
     const postDmgEval = evaluateMonsterBalance({
       name: finalName,
-      type: input.type,
+      type: effectiveType,
       cr: toRow.crText,
-      role: input.role,
-      subrole: input.subrole,
-      source: input.source,
+      role: effectiveRole,
+      subrole: effectiveSubrole,
+      source: effectiveSource,
       stats: { ...nextStats, hp: String(toRow.hp) },
       abilities: nextAbilities,
       features: workingFeatures,
@@ -918,59 +1171,65 @@ export function scaleMonsterStatblock(input: ScaleMonsterInput, options: ScaleMo
       (postDmgEval.offense.dprRatio < dprFloor || postDmgEval.offense.dprRatio > dprCeil)
     ) {
       const nudge = clamp(targetDpr / postDmgEval.offense.dpr3Round, 0.5, 2.0);
-      workingFeatures = workingFeatures.map((f) => ({
-        ...f,
-        text: rescaleDamageInText(f.text, nudge, 0, false),
-      }));
+      workingFeatures = workingFeatures.map((f) =>
+        crStep(toCr) === crStep(f.refCr)
+          ? f
+          : {
+              ...f,
+              text: rescaleDamageInText(f.text, nudge, 0, false),
+            }
+      );
     }
   }
 
-  // Closed-loop Expected HP calculation at `toRow`
+  // Closed-loop Expected HP calculation at `toRow` (honors explicit rank-pinned HP when present)
   const hpProbe = evaluateMonsterBalance({
     name: finalName,
-    type: input.type,
+    type: effectiveType,
     cr: toRow.crText,
-    role: input.role,
-    subrole: input.subrole,
-    source: input.source,
+    role: effectiveRole,
+    subrole: effectiveSubrole,
+    source: effectiveSource,
     stats: { ...nextStats, hp: String(toRow.hp) },
     abilities: nextAbilities,
     features: workingFeatures,
   });
 
-  let targetHp = Math.max(1, Math.round(hpProbe.stats.hp.expected * hpSignature));
-  nextStats.hp = replaceLeadingInt(input.stats.hp, targetHp);
+  if (!hasPinnedHp) {
+    const targetHp = Math.max(1, Math.round(hpProbe.stats.hp.expected * hpSignature));
+    nextStats.hp = replaceLeadingInt(input.stats.hp, targetHp);
+  }
 
   let after = evaluateMonsterBalance({
     name: finalName,
-    type: input.type,
+    type: effectiveType,
     cr: toRow.crText,
-    role: input.role,
-    subrole: input.subrole,
-    source: input.source,
+    role: effectiveRole,
+    subrole: effectiveSubrole,
+    source: effectiveSource,
     stats: nextStats,
     abilities: nextAbilities,
     features: workingFeatures,
   });
 
   // If asymmetric offense/defense left effectiveCr off by >= 1 step, pull HP toward `expected`
-  if (after.cr.stepDelta !== 0) {
-    targetHp = Math.max(1, hpProbe.stats.hp.expected);
+  if (!hasPinnedHp && after.cr.stepDelta !== 0) {
+    const targetHp = Math.max(1, hpProbe.stats.hp.expected);
     nextStats.hp = replaceLeadingInt(input.stats.hp, targetHp);
     after = evaluateMonsterBalance({
       name: finalName,
-      type: input.type,
+      type: effectiveType,
       cr: toRow.crText,
-      role: input.role,
-      subrole: input.subrole,
-      source: input.source,
+      role: effectiveRole,
+      subrole: effectiveSubrole,
+      source: effectiveSource,
       stats: nextStats,
       abilities: nextAbilities,
       features: workingFeatures,
     });
   }
 
-  if (Math.abs(stepDelta) > 5) {
+  if (Math.abs(stepDelta) > 5 && !statsOnlyUpscale) {
     notes.push(
       `Scaled across ${Math.abs(stepDelta)} CR steps (${fromRow.crText} -> ${toRow.crText}); GMG p. 216 recommends reviewing signature traits/spells when shifting more than 5 CR steps.`
     );
@@ -981,28 +1240,30 @@ export function scaleMonsterStatblock(input: ScaleMonsterInput, options: ScaleMo
     abilitiesOut[k] = unknownSet.has(k) ? "—" : nextAbilities[k];
   }
 
+  const cleanFeaturesOut = workingFeatures.map((f) => ({
+    name: f.name,
+    ...(f.type ? { type: f.type } : {}),
+    text: f.text,
+  }));
+
   const data: Record<string, unknown> = {
     name: finalName,
-    ...(input.image ? { image: input.image } : {}),
-    type: input.type,
+    ...(effectiveImage ? { image: effectiveImage } : {}),
+    type: effectiveType,
     cr: toRow.crText,
-    role: input.role ?? after.role.role,
-    subrole: input.subrole ?? after.role.subrole,
-    ...(input.habitat ? { habitat: input.habitat } : {}),
-    ...(input.treasure ? { treasure: input.treasure } : {}),
+    role: effectiveRole ?? after.role.role,
+    subrole: effectiveSubrole ?? after.role.subrole,
+    ...(effectiveHabitat ? { habitat: effectiveHabitat } : {}),
+    ...(effectiveTreasure ? { treasure: effectiveTreasure } : {}),
     ...(input.category ? { category: input.category } : {}),
     stats: nextStats,
     abilities: abilitiesOut,
-    features: workingFeatures.map((f) => ({
-      name: f.name,
-      ...(f.type ? { type: f.type } : {}),
-      text: f.text,
-    })),
+    features: cleanFeaturesOut,
   };
 
   return {
     data,
-    features: workingFeatures,
+    features: cleanFeaturesOut,
     before,
     after,
     changes: {

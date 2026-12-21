@@ -7,7 +7,7 @@ The `rpg stat.*` family renders creatures, NPCs, monster lore categories, vehicl
 ![Kobold Tinkerer monster statblock with Soldier role ribbon](../images/statblock-monster.webp){.dark-only}
 ![Kobold Tinkerer monster statblock with Soldier role ribbon](../images/statblock-monster-light.webp){.light-only}
 
-*`rpg stat.monster` displaying the `SOLDIER` role ribbon, `rank and file` subrole, folder-styled wikilinks, traits, actions, and bonus actions.*
+_`rpg stat.monster` displaying the `SOLDIER` role ribbon, `rank and file` subrole, folder-styled wikilinks, traits, actions, and bonus actions._
 
 ````md
 ```rpg stat.monster
@@ -53,7 +53,15 @@ Statblocks display a color-coded **role ribbon** (`controller`, `leader`, `soldi
 - If omitted, the plugin scores the statblock's HP, AC, round damage, and features against the CR table and displays a dashed `?` guess chip (controlled by **Settings › Systems & links › Guessed monster roles**: `all`, `sure`, or `none`).
 - Tap or press Enter on the role chip to read what the subrole means in combat—and, for guesses, see the confidence score and the `rpg sim roles --set` command to make it permanent.
 
-See [Encounter Catalog & Simulator](../encounter-catalog.md#monster-roles-and-equivalents) for the full role taxonomy and CLI commands (`rpg sim roles`, `rpg sim equivalents`), and [Creating, Adapting & Scaling Statblocks](../statblock-adaptation-and-scaling.md) for ToV conversion rules, the 8 empirical Niche Archetype baselines (`rpg sim balance`), on-the-go CR scaling (`rpg sim scale`, `"<Monster> at CR <C>"`), and fluid CR-gated features (`min_cr` / `max_cr`, `self.pb`, `self.cr_num`).
+### Variable-CR Ranks, Themes & Live Scaling
+
+A single `rpg stat.monster` note can group canonical CR tiers under `ranks:` (for example, Wyrmling / Young / Adult / Ancient dragons or `Apprentice` / `Mage` / `Archmage`) and lateral variants under `themes:` (for example, `Frost Mage` and `Pyromancer` alongside `Mage`):
+
+- **Slim progression bar**: Multi-rank, multi-theme, and CR-gated statblocks show inline theme tabs, rank pills, and a `− / +` CR stepper directly below the type line, with superscript provenance glyphs (`ᴰ`, `ᴷ`, `º`, `ᴴ`) when a variant's `source:` differs from the host note.
+- **Balance drawer adjuster**: Plain single-CR monsters stay clean at rest and offer an inline CR stepper inside the clickable `CR X` balance drawer.
+- **Contextual calls & links**: `@[[Mage]].stat(Archmage)`, `@[[Bandit]].stat(cr=4, no-lore)`, `[[Archmage]]`, `![[Young Red Dragon]]`, and session-log foes like `[F:Bandit Veteran [[Bandit]]@cr=4]` resolve directly to the matching rank, theme, and CR.
+
+See [Encounter Catalog & Simulator](../encounter-catalog.md#monster-roles-and-equivalents) for the full role taxonomy and CLI commands (`rpg sim roles`, `rpg sim equivalents`), and [Creating, Adapting & Scaling Statblocks](../statblock-adaptation-and-scaling.md) for ToV conversion rules, the 8 empirical Niche Archetype baselines (`rpg sim balance`), on-the-go CR scaling (`rpg sim scale`, `"<Monster> at CR <C>"`), and authoring `ranks:`, `themes:`, and `min_cr` / `max_cr` feature gates.
 
 ## Lore Categories & Vehicles
 
@@ -62,7 +70,7 @@ See [Encounter Catalog & Simulator](../encounter-catalog.md#monster-roles-and-eq
 
 ## Creature Templates (`rpg stat.template`)
 
-`rpg stat.template` represents a reusable creature or NPC lineage template—such as *Zombie*, *Shadow*, *Dragon Lich*, *Element-Infused*, *Minion*, the four *Role* templates, or *Humanoid (Any Lineage)* NPC conversions (`Dwarf`, `Kobold`, `Elf`).
+`rpg stat.template` represents a reusable creature or NPC lineage template—such as _Zombie_, _Shadow_, _Dragon Lich_, _Element-Infused_, _Minion_, the four _Role_ templates, or _Humanoid (Any Lineage)_ NPC conversions (`Dwarf`, `Kobold`, `Elf`).
 
 ````md
 ```rpg stat.template
@@ -85,7 +93,7 @@ In Reading view, `rpg stat.template` renders a differential sheet (gains in gree
 ![Zombie creature template showing differential stat changes and Try on tab](../images/statblock-template.webp){.dark-only}
 ![Zombie creature template showing differential stat changes and Try on tab](../images/statblock-template-light.webp){.light-only}
 
-*`rpg stat.template` differential sheet (`Changes` / `Try on`) highlighting stat modifications, ability caps, immunities, and added traits.*
+_`rpg stat.template` differential sheet (`Changes` / `Try on`) highlighting stat modifications, ability caps, immunities, and added traits._
 
 1. Search and pick any creature from your bestiary (plus any template choice such as an element, season, or humanoid lineage).
 2. Preview the resulting statblock live with modified numbers highlighted, old values struck through, and added traits edged in green.
@@ -95,7 +103,7 @@ From the terminal, `rpg sim templates`, `rpg sim lineages`, and `rpg sim homebre
 
 ## Formula-Driven Summons (`rpg stat.summon`)
 
-`rpg stat.summon` models creatures whose statistics depend on the caster or spell circle—such as *Beast Spirit*, *Clockwork Companion*, *Animated Item*, *Leviathan Avatar*, or *Undead Thrall*:
+`rpg stat.summon` models creatures whose statistics depend on the caster or spell circle—such as _Beast Spirit_, _Clockwork Companion_, _Animated Item_, _Leviathan Avatar_, or _Undead Thrall_:
 
 ````md
 ```rpg stat.summon

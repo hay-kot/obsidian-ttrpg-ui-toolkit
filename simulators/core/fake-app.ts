@@ -92,7 +92,20 @@ export class MemoryMetadataCache {
     const exact = files.find((f) => f.path === `${link}.md` || f.path === link);
     if (exact) return exact;
     const tail = `/${link}.md`;
-    const found = files.filter((f) => `/${f.path}`.endsWith(tail) || f.basename === link);
+    let found = files.filter((f) => `/${f.path}`.endsWith(tail) || f.basename === link);
+    if (found.length === 0) {
+      const lower = link.toLowerCase();
+      found = files.filter((f) => {
+        const fm = frontmatterOf(this.vault.peek(f.path));
+        const raw = fm?.aliases ?? fm?.alias;
+        const list = Array.isArray(raw) ? raw : typeof raw === "string" ? [raw] : [];
+        return list.some(
+          (a) =>
+            typeof a === "string" &&
+            (a.trim().toLowerCase() === lower || a.replace(/[ᴷᴰº]/g, "").trim().toLowerCase() === lower)
+        );
+      });
+    }
     if (found.length === 0) return null;
     const near = (p: string) => {
       const a = p.split("/");

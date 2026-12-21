@@ -24,13 +24,24 @@ import {
   type NicheFlag,
 } from "lib/domains/encounter-sim/monster-balance";
 import { parseWrittenBalance, type WrittenBalance } from "lib/domains/encounter-sim/statblock-balance";
+import { parseInlineMonsterModifiers } from "lib/domains/statblocks/variable-cr";
 import type { Ctx } from "../app";
 import { readNote, writeNote } from "../write";
 import { noteRef, wordKey, yieldToEventLoop } from "./brief";
 import { UsageError, type BalanceNicheFilter, type BalanceSourceFilter, type SimOptions } from "./flags";
-import { BESTIARY_PREFIX, bestiaryPaths, categoryHabitat, linkNames, loadMonster, readMonsterNote } from "./monsters";
+import {
+  BESTIARY_PREFIX,
+  bestiaryPaths,
+  bestiaryVariantSpecs,
+  categoryHabitat,
+  linkNames,
+  loadMonster,
+  readMonsterNote,
+} from "./monsters";
 
 interface LoadedForBalance extends NicheCandidate {
+  filePath: string;
+  isDefaultMain: boolean;
   source: string;
   computedStatus: BalanceStatus;
   writtenBalance?: WrittenBalance;
@@ -48,10 +59,11 @@ const STATUS_PRIORITY: Record<BalanceStatus, number> = {
 };
 
 function noteOf(ctx: Ctx, ref: string): string {
-  const st = readMonsterNote(ctx, ref);
+  const base = parseInlineMonsterModifiers(ref).cleanText;
+  const st = readMonsterNote(ctx, base);
   if (st.kind === "monster") return st.file.path;
   try {
-    return ctx.note(ref).path;
+    return ctx.note(base).path;
   } catch {
     throw new UsageError(`No monster note "${ref}".`);
   }
@@ -257,7 +269,8 @@ export async function simBalance(ctx: Ctx, options: SimOptions): Promise<{ doc: 
     return { doc: { written: written.length, notes: written } };
   }
 
-  const onlySet = options.args.length ? new Set(options.args.map((a) => noteOf(ctx, a))) : null;
+  const onlyPairs = options.args.map((rawArg) => ({ rawArg: rawArg.trim(), path: noteOf(ctx, rawArg) }));
+  const onlySet = onlyPairs.length ? new Set(onlyPairs.map((p) => p.path)) : null;
   const allPaths = bestiaryPaths(ctx);
   if (onlySet) {
     for (const p of onlySet) {
@@ -281,69 +294,78 @@ export async function simBalance(ctx: Ctx, options: SimOptions): Promise<{ doc: 
       continue;
     }
 
-    let m;
-    try {
-      m = await loadMonster(ctx, state.file.path);
-    } catch (e) {
-      if (onlySet?.has(path)) throw e;
-      unreadableNotes.push({ note: path, why: (e as Error).message });
-      continue;
-    }
-
     const rawText = ctx.vault.readSync(state.file);
-    const source = extractSource(rawText);
-    const writtenBalance = parseWrittenBalance(state.yaml.balance);
+    const fileSource = extractSource(rawText);
+    const variants = bestiaryVariantSpecs(state, ctx);
 
-    const computed: MonsterBalance = evaluateMonsterBalance({
-      name: m.name,
-      type: m.monsterType,
-      cr: state.data.cr,
-      role: state.data.role,
-      subrole: state.data.subrole,
-      source,
-      stats: state.data.stats,
-      abilities: state.data.abilities,
-      features: m.features,
-      modelledActions: m.actor.actions,
-      legendaryActions: m.actor.legendary?.actions,
-      legendaryPoints: m.actor.legendary?.points,
-    });
+    for (const v of variants) {
+      let m;
+      try {
+        m = await loadMonster(ctx, v.spec);
+      } catch (e) {
+        if (onlySet?.has(path)) throw e;
+        unreadableNotes.push({ note: v.spec, why: (e as Error).message });
+        continue;
+      }
 
-    const effectiveBalance: MonsterBalance =
-      writtenBalance?.status === "reviewed" ? { ...computed, status: "reviewed" } : computed;
+      const source = v.data.source ?? fileSource;
+      const writtenBalance = parseWrittenBalance(
+        v.data.balance !== undefined ? v.data.balance : v.isDefaultMain ? state.yaml.balance : undefined
+      );
 
-    const guidance = evaluateActionGuidance({
-      name: m.name,
-      type: m.monsterType,
-      cr: state.data.cr,
-      role: state.data.role,
-      subrole: state.data.subrole,
-      source,
-      stats: state.data.stats,
-      abilities: state.data.abilities,
-      features: m.features,
-      modelledActions: m.actor.actions,
-      legendaryActions: m.actor.legendary?.actions,
-      legendaryPoints: m.actor.legendary?.points,
-      balance: computed,
-      resolvedSpells: m.resolvedSpells,
-    });
+      const computed: MonsterBalance = evaluateMonsterBalance({
+        name: m.name,
+        type: m.monsterType,
+        cr: v.data.cr,
+        role: v.data.role,
+        subrole: v.data.subrole,
+        source,
+        stats: v.data.stats,
+        abilities: v.data.abilities,
+        features: m.features,
+        modelledActions: m.actor.actions,
+        legendaryActions: m.actor.legendary?.actions,
+        legendaryPoints: m.actor.legendary?.points,
+      });
 
-    const where = linkNames(state.data.habitat ?? categoryHabitat(ctx, state.data.category, state.file.path));
+      const effectiveBalance: MonsterBalance =
+        writtenBalance?.status === "reviewed" ? { ...computed, status: "reviewed" } : computed;
 
-    loaded.push({
-      note: state.file.path,
-      basename: state.file.basename,
-      name: m.name,
-      folder: folderOf(state.file.path),
-      creatureType: mainCreatureType(m.monsterType),
-      habitat: where,
-      source,
-      balance: effectiveBalance,
-      computedStatus: computed.status,
-      ...(writtenBalance ? { writtenBalance } : {}),
-      guidance,
-    });
+      const guidance = evaluateActionGuidance({
+        name: m.name,
+        type: m.monsterType,
+        cr: v.data.cr,
+        role: v.data.role,
+        subrole: v.data.subrole,
+        source,
+        stats: v.data.stats,
+        abilities: v.data.abilities,
+        features: m.features,
+        modelledActions: m.actor.actions,
+        legendaryActions: m.actor.legendary?.actions,
+        legendaryPoints: m.actor.legendary?.points,
+        balance: computed,
+        resolvedSpells: m.resolvedSpells,
+      });
+
+      const where = linkNames(v.data.habitat ?? categoryHabitat(ctx, v.data.category, state.file.path));
+
+      loaded.push({
+        note: v.isDefaultMain ? state.file.path : m.note,
+        filePath: state.file.path,
+        isDefaultMain: v.isDefaultMain,
+        basename: v.isDefaultMain ? state.file.basename : m.name,
+        name: m.name,
+        folder: folderOf(state.file.path),
+        creatureType: mainCreatureType(m.monsterType),
+        habitat: where,
+        source,
+        balance: effectiveBalance,
+        computedStatus: computed.status,
+        ...(writtenBalance ? { writtenBalance } : {}),
+        guidance,
+      });
+    }
   }
 
   const officialPool = loaded.filter(
@@ -357,8 +379,32 @@ export async function simBalance(ctx: Ctx, options: SimOptions): Promise<{ doc: 
   const typeFilter = options.type?.toLowerCase();
   const crFilter = options.cr !== undefined ? parseMonsterCr(options.cr) : undefined;
 
+  const matchesOnlyArg = (m: LoadedForBalance): boolean => {
+    if (!onlySet) return true;
+    if (!onlySet.has(m.filePath)) return false;
+    const forFile = onlyPairs.filter((p) => p.path === m.filePath);
+    // Whole-file match when arg names the file path, basename, or default creature without `@`
+    for (const { rawArg } of forFile) {
+      const lower = rawArg.toLowerCase();
+      if (!rawArg.includes("@")) {
+        const stem = m.filePath.replace(/\.md$/i, "").split("/").pop()?.toLowerCase();
+        if (lower === m.filePath.toLowerCase() || lower === `${stem}.md` || lower === stem) {
+          return true;
+        }
+      }
+      if (
+        lower === m.name.toLowerCase() ||
+        lower === m.note.toLowerCase() ||
+        lower === noteRef(ctx, m.note).toLowerCase()
+      ) {
+        return true;
+      }
+    }
+    return false;
+  };
+
   const kept = loaded
-    .filter((m) => !onlySet || onlySet.has(m.note))
+    .filter(matchesOnlyArg)
     .filter((m) => matchesSourceFilter(m.balance.sourceKind, options.sources))
     .filter((m) => wantedStatuses.size === 0 || wantedStatuses.has(m.balance.status))
     .filter((m) => matchesNicheFilter(nicheMap.get(m.note) ?? [], options.niche))
@@ -385,8 +431,9 @@ export async function simBalance(ctx: Ctx, options: SimOptions): Promise<{ doc: 
   if (options.write) {
     writtenCount = 0;
     for (const m of kept) {
+      if (!m.isDefaultMain) continue;
       if (m.writtenBalance?.status === "reviewed" && !options.force) continue;
-      const cur = readNote(ctx.root, m.note);
+      const cur = readNote(ctx.root, m.filePath);
       if (cur === null) continue;
       const payload: Record<string, unknown> = {
         status: m.computedStatus,
@@ -399,7 +446,7 @@ export async function simBalance(ctx: Ctx, options: SimOptions): Promise<{ doc: 
       };
       const next = withBalanceYaml(cur, payload);
       if (next && next !== cur) {
-        writeNote(ctx.root, m.note, next);
+        writeNote(ctx.root, m.filePath, next);
         writtenCount++;
       }
     }

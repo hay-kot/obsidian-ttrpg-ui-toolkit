@@ -3,8 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { boot } from "../app";
+import { lookupNote } from "../commands/lookup";
+import { noteRef } from "./brief";
 import { parseSimArgv, validateForSubcommand } from "./flags";
-import { loadMonster } from "./monsters";
+import { bestiaryVariantSpecs, loadMonster, readMonsterNote } from "./monsters";
 import { simScale } from "./scale";
 
 const BESTIARY = "tales-of-the-valiant/worldbuilding/bestiary";
@@ -132,5 +134,124 @@ describe("rpg sim scale", () => {
 
   it("rejects --write without --name so base bestiary notes are protected", () => {
     expect(() => opts("scale", "Dire Wolf", "--cr", "3", "--write")).toThrow(/--name/);
+  });
+
+  it("resolves merged multi-rank and multi-theme monster notes across loadMonster, bestiaryVariantSpecs, and lookupNote", async () => {
+    const { root } = makeVault();
+    mkdirSync(join(root, BESTIARY, "npcs"), { recursive: true });
+    writeFileSync(
+      join(root, BESTIARY, "npcs/Mage.md"),
+      [
+        "---",
+        "aliases:",
+        '  - "Mage Apprentice"',
+        '  - "Archmage"',
+        '  - "Frost Mage ᴷ"',
+        "---",
+        "# Mage",
+        "```rpg stat.monster",
+        'name: "Mage"',
+        'theme_label: "Arcane"',
+        'type: "Medium Humanoid (Any Lineage)"',
+        'cr: "6"',
+        'role: "striker"',
+        'subrole: "artillery"',
+        'lore: "Arcane academy lore."',
+        "stats:",
+        '  ac: "12 (15 with mage armor)"',
+        '  hp: "81"',
+        '  speed: "30 ft."',
+        "abilities:",
+        "  str: -1",
+        "  dex: 2",
+        "  con: 1",
+        "  int: 6",
+        "  wis: 4",
+        "  cha: 1",
+        "ranks:",
+        '  "1":',
+        '    name: "Mage Apprentice"',
+        "    stats:",
+        '      hp: "27"',
+        '  "6": "Mage"',
+        '  "12":',
+        '    name: "Archmage"',
+        "    stats:",
+        '      hp: "155"',
+        "shared_features:",
+        '  - name: "Magic Resistance"',
+        "    type: trait",
+        "    min_cr: 10",
+        '    text: "Advantage on saving throws against spells."',
+        "features:",
+        '  - name: "Multiattack"',
+        "    type: action",
+        "    min_cr: 2",
+        '    text: "The mage makes three Arcane Burst attacks."',
+        '  - name: "Arcane Burst"',
+        "    type: action",
+        '    text: "*Ranged Spell Attack:* +6 to hit, range 120 ft., one target. *Hit:* 13 (2d10 + 2) force damage."',
+        "themes:",
+        "  Frost:",
+        '    name: "Frost Mage ᴷ"',
+        '    cr: "7"',
+        '    role: "controller"',
+        '    subrole: "zoner"',
+        '    lore: "Boreal winter lore."',
+        "    stats:",
+        '      ac: "16 (Mantle of Rime)"',
+        '      hp: "152"',
+        '      resistant: "cold"',
+        "    abilities:",
+        "      str: 0",
+        "      dex: 2",
+        "      con: 2",
+        "      int: 7",
+        "      wis: 4",
+        "      cha: 0",
+        "    features:",
+        '      - name: "Ice Shard"',
+        "        type: action",
+        '        text: "*Ranged Spell Attack:* +7 to hit, range 120 ft., one target. *Hit:* 18 (4d8) cold damage."',
+        "```",
+        "",
+      ].join("\n")
+    );
+
+    const ctx = boot(root);
+    const state = readMonsterNote(ctx, `${BESTIARY}/npcs/Mage.md`);
+    expect(state.kind).toBe("monster");
+    if (state.kind === "monster") {
+      expect(bestiaryVariantSpecs(state).map((v) => `${v.data.name}@${v.data.cr}`)).toEqual([
+        "Mage Apprentice@1",
+        "Mage@6",
+        "Archmage@12",
+        "Frost Mage ᴷ@7",
+      ]);
+    }
+
+    const main = await loadMonster(ctx, "Mage");
+    expect(main.cr).toBe("6");
+    expect(main.actor.maxHp).toBe(81);
+
+    const apprentice = await loadMonster(ctx, "Mage Apprentice");
+    expect(apprentice.cr).toBe("1");
+    expect(apprentice.name).toBe("Mage Apprentice");
+    expect(apprentice.actor.maxHp).toBe(27);
+    expect(noteRef(ctx, apprentice.note)).toBe("Mage Apprentice");
+
+    const frost = await loadMonster(ctx, "Frost Mage");
+    expect(frost.cr).toBe("7");
+    expect(frost.name).toBe("Frost Mage ᴷ");
+    expect(frost.actor.maxHp).toBe(152);
+    expect(noteRef(ctx, frost.note)).toBe("Frost Mage ᴷ");
+
+    const frostScaled = await loadMonster(ctx, "Mage@theme=Frost,cr=2");
+    expect(frostScaled.cr).toBe("2");
+    expect(frostScaled.actor.maxHp).toBeLessThan(152);
+
+    const lookedUpFrost = await lookupNote(ctx, "Frost Mage ᴷ");
+    expect(lookedUpFrost.prose).toBe("Boreal winter lore.");
+    expect(lookedUpFrost.resolvedFeatures?.map((f) => f.name)).toEqual(["Ice Shard"]);
   });
 });

@@ -24,16 +24,18 @@ import {
   type MonsterRole,
   type Subrole,
 } from "lib/domains/encounter-sim/monster-role";
-import { applyTemplateBlock, choosesHumanoid } from "lib/domains/statblocks/template-block";
 import { homebrewNoteText, homebrewPath } from "lib/domains/statblocks/homebrew-note";
+import { mapMonster } from "lib/domains/statblocks/monster-fields";
 import { templateFits } from "lib/domains/statblocks/monster-template";
+import { applyTemplateBlock, choosesHumanoid } from "lib/domains/statblocks/template-block";
+import { parseInlineMonsterModifiers } from "lib/domains/statblocks/variable-cr";
 import type { Ctx } from "../app";
 import { fencesOf } from "../fences";
 import { readNote, writeNote } from "../write";
 import { noteRef } from "./brief";
 import type { SimHandler } from "./dispatch";
 import { UsageError, type SimOptions } from "./flags";
-import { crNumber, loadMonster } from "./monsters";
+import { crNumber, loadMonster, readMonsterNote } from "./monsters";
 import { featuresNoteText, findTemplate, loadTemplates, TEMPLATE_FEATURES_NOTE, TEMPLATES_FOLDER } from "./templates";
 
 /** The subrole a role template leans to (the book's example for it). */
@@ -66,15 +68,67 @@ export function readStatblock(ctx: Ctx, path: string, ref = path): { data: Recor
 
 export const simHomebrew: SimHandler = async (ctx: Ctx, options: SimOptions) => {
   const baseRef = options.args[0];
+  const inlineMods = parseInlineMonsterModifiers(baseRef);
   let basePath: string;
-  try {
-    basePath = ctx.note(baseRef).path;
-  } catch {
-    throw new UsageError(`No monster note "${baseRef}".`);
+  const st = readMonsterNote(ctx, inlineMods.cleanText);
+  if (st.kind === "monster") {
+    basePath = st.file.path;
+  } else {
+    try {
+      basePath = ctx.note(inlineMods.cleanText).path;
+    } catch {
+      throw new UsageError(`No monster note "${baseRef}".`);
+    }
   }
   const name = options.name!;
-  const { data, rest } = readStatblock(ctx, basePath, baseRef);
-  const base = await loadMonster(ctx, basePath);
+  const rawBlock = readStatblock(ctx, basePath, baseRef);
+  let data = rawBlock.data;
+  let rest = rawBlock.rest;
+  if ((data.ranks && typeof data.ranks === "object") || (data.themes && typeof data.themes === "object")) {
+    const mapped = mapMonster({
+      ...data,
+      _targetHint: inlineMods.cleanText,
+      ...(inlineMods.theme ? { _theme: inlineMods.theme } : {}),
+      ...(inlineMods.cr ? { _cr: inlineMods.cr } : {}),
+    });
+    const cleanFeatures = mapped.features.map((f) => {
+      const copy: Record<string, unknown> = { ...(f as unknown as Record<string, unknown>) };
+      delete copy.min_cr;
+      delete copy.max_cr;
+      delete copy.shared;
+      return copy;
+    });
+    const flat: Record<string, unknown> = { ...data };
+    delete flat.ranks;
+    delete flat.themes;
+    delete flat.shared_features;
+    delete flat.theme_label;
+    delete flat.default_theme;
+    delete flat.cr_range;
+    delete flat.fluid_cr;
+    delete flat.lore;
+    flat.name = mapped.name;
+    flat.type = mapped.type;
+    if (mapped.cr) flat.cr = mapped.cr;
+    if (mapped.role) flat.role = mapped.role;
+    else delete flat.role;
+    if (mapped.subrole) flat.subrole = mapped.subrole;
+    else delete flat.subrole;
+    if (mapped.habitat) flat.habitat = mapped.habitat;
+    else delete flat.habitat;
+    if (mapped.treasure) flat.treasure = mapped.treasure;
+    else delete flat.treasure;
+    if (mapped.category) flat.category = mapped.category;
+    else delete flat.category;
+    if (mapped.image) flat.image = mapped.image;
+    else delete flat.image;
+    flat.stats = { ...mapped.stats };
+    flat.abilities = { ...mapped.abilities };
+    flat.features = cleanFeatures;
+    data = flat;
+    if (mapped.text) rest = `---\n${mapped.text}`;
+  }
+  const base = await loadMonster(ctx, baseRef);
   const baseCr = crNumber(base.cr);
   const cr = options.cr !== undefined ? crNumber(options.cr) : baseCr;
 

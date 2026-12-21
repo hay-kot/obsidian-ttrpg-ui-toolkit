@@ -210,4 +210,139 @@ describe("scaleMonsterStatblock", () => {
     expect(down.changes.shedFeatures).toContain("Multiattack");
     expect(down.after.status).toBe("balanced");
   });
+
+  it("preserves exact canonical stats/HP/dice at stepDelta === 0 and freezes features on stats-only upscale", () => {
+    const exact = scaleMonsterStatblock(goblin, {
+      cr: "1/4",
+      rankOverrides: { name: "Goblin Scout" },
+    });
+    expect(exact.data.name).toBe("Goblin Scout");
+    expect((exact.data.stats as Record<string, string>).hp).toBe("12");
+    expect((exact.data.stats as Record<string, string>).ac).toBe("14 (leather armor, shield)");
+    expect(exact.features.find((f) => f.name === "Scimitar")?.text).toContain("5 (1d6 + 2)");
+
+    // Stats-only upscale above maxAuthoredCr: numbers scale to target CR, but no Multiattack is invented
+    const statsOnly = scaleMonsterStatblock(goblin, {
+      cr: "4",
+      upscaleMode: "stats-only",
+      maxAuthoredCr: 0.25,
+    });
+    expect(statsOnly.features.some((f) => f.name === "Multiattack")).toBe(false);
+    expect(statsOnly.changes.addedFeatures).toEqual([]);
+    expect(statsOnly.after.cr.stepDelta).toBe(0);
+    expect(statsOnly.changes.hp.to).toBeGreaterThan(statsOnly.changes.hp.from);
+    expect(statsOnly.changes.dpr3Round.to).toBeGreaterThan(statsOnly.changes.dpr3Round.from);
+  });
+
+  it("separates save-proficiency additions from passive Perception and keeps 1st-circle At-will wards above CR 0", () => {
+    const caster = {
+      name: "Court Mage",
+      type: "Medium Humanoid",
+      cr: "6",
+      role: "striker",
+      subrole: "artillery",
+      stats: {
+        ac: "12 (15 with mage armor)",
+        hp: "81",
+        speed: "30 ft.",
+        pas_perception: "11",
+      },
+      abilities: { str: -1, dex: 2, con: 1, int: 6, wis: 1, cha: 1 },
+      features: [
+        {
+          name: "Multiattack",
+          type: "action",
+          text: "The court mage makes three Arcane Burst attacks.",
+        },
+        {
+          name: "Arcane Burst",
+          type: "action",
+          text: "*Ranged Spell Attack:* +6 to hit, range 120 ft., one target. *Hit:* 13 (2d10 + 2) force damage.",
+        },
+        {
+          name: "Spellcasting",
+          type: "action",
+          text: [
+            "The court mage casts one of the following spells, using INT as the spellcasting ability (spell save DC 14):",
+            "At will: [[Detect Magic]], [[Mage Armor]], [[Mage Hand]]",
+            "2/day each: [[Fireball]], [[Fly]]",
+            "1/day: [[Cone of Cold]]",
+          ].join("\n"),
+        },
+      ],
+    };
+
+    // Scale up to CR 13 where WIS save proficiency is added: passive Perception should not gain +PB from save proficiency
+    const cr13 = scaleMonsterStatblock(caster, { cr: "13", upscaleMode: "stats-only", maxAuthoredCr: 6 });
+    expect(cr13.changes.saveProficienciesAdded).toContain("wis");
+    const newPerc = Number((cr13.data.stats as Record<string, string>).pas_perception);
+    expect(newPerc).toBeLessThanOrEqual(13);
+
+    // Scale down to CR 1: Cone of Cold & Fireball shed, but 1st-circle At-will wards (Detect Magic, Mage Armor) stay
+    const cr1 = scaleMonsterStatblock(caster, { cr: "1" });
+    const spellText = cr1.features.find((f) => f.name === "Spellcasting")?.text ?? "";
+    expect(spellText).toContain("[[Detect Magic]]");
+    expect(spellText).toContain("[[Mage Armor]]");
+    expect(spellText).not.toContain("Cone of Cold");
+    expect(spellText).not.toContain("Fireball");
+  });
+
+  it("preserves exact authored Multiattack/single-attack action economy at rankCrs and avoids doubling rank suffixes", () => {
+    const bugbear = {
+      name: "Bugbear",
+      type: "Medium Humanoid (Goblinoid)",
+      cr: "1",
+      role: "striker",
+      subrole: "ambusher",
+      stats: {
+        ac: "14 (hide armor)",
+        hp: "33",
+        speed: "30 ft.",
+      },
+      abilities: { str: 2, dex: 2, con: 1, int: -1, wis: 0, cha: -1 },
+      features: [
+        {
+          name: "Brutal",
+          type: "trait",
+          text: "A melee weapon deals one extra die of its damage when the bugbear hits with it.",
+        },
+        {
+          name: "Multiattack",
+          type: "action",
+          min_cr: 3,
+          text: "The bugbear champion makes two Spiked Club attacks and one Shield Smash attack.",
+        },
+        {
+          name: "Spiked Club",
+          type: "action",
+          text: "*Melee Weapon Attack:* +4 to hit, reach 5 ft., one target. *Hit:* 11 (2d8 + 2) piercing damage.",
+        },
+      ],
+    };
+
+    // At exact authored rank CR 5 without Multiattack (single-attacker), no Multiattack is synthesized
+    const singleAttackerAtRank = scaleMonsterStatblock(
+      {
+        ...bugbear,
+        features: [bugbear.features[0], bugbear.features[2]],
+      },
+      {
+        cr: "5",
+        rankCrs: [1, 5],
+        rankOverrides: { name: "Bugbear Brute", stats: { hp: "95", ac: "16" } },
+      }
+    );
+    expect(singleAttackerAtRank.features.some((f) => f.name === "Multiattack")).toBe(false);
+
+    // Rewrites "the bugbear" -> "the bugbear champion" without turning "the bugbear champion" into "the bugbear champion champion"
+    const champion = scaleMonsterStatblock(bugbear, {
+      cr: "5",
+      rankCrs: [1, 5],
+      rankOverrides: { name: "Bugbear Champion", stats: { hp: "102", ac: "17" } },
+    });
+    expect(champion.features.find((f) => f.name === "Brutal")?.text).toContain("the bugbear champion hits");
+    const multiText = champion.features.find((f) => f.name === "Multiattack")?.text ?? "";
+    expect(multiText).toContain("The bugbear champion makes two Spiked Club attacks");
+    expect(multiText).not.toContain("champion champion");
+  });
 });

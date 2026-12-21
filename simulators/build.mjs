@@ -62,17 +62,22 @@ function obsidianCss() {
   const cache = path.join(os.homedir(), ".cache", "rpg-obsidian");
   const out = path.join(cache, "app.css");
   if (fs.existsSync(out)) return fs.readFileSync(out, "utf8");
-  const asar = fs
-    .readdirSync(cache, { withFileTypes: true })
-    .filter((d) => d.isDirectory() && d.name.startsWith("obsidian-"))
-    .map((d) => path.join(cache, d.name, "squashfs-root", "resources", "obsidian.asar"))
-    .find((f) => fs.existsSync(f));
+  const macAsar = "/Applications/Obsidian.app/Contents/Resources/obsidian.asar";
+  const asar =
+    (fs.existsSync(cache)
+      ? fs
+          .readdirSync(cache, { withFileTypes: true })
+          .filter((d) => d.isDirectory() && d.name.startsWith("obsidian-"))
+          .map((d) => path.join(cache, d.name, "squashfs-root", "resources", "obsidian.asar"))
+          .find((f) => fs.existsSync(f))
+      : undefined) ?? (fs.existsSync(macAsar) ? macAsar : undefined);
   if (!asar) {
     console.warn(
       "No Obsidian app.css found: the simulator will not look like Obsidian. Run `node scripts/cloud-obsidian.mjs prepare`, or set OBSIDIAN_APP_CSS."
     );
     return "";
   }
+  fs.mkdirSync(cache, { recursive: true });
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sim-asar-"));
   execFileSync("npx", ["--yes", "@electron/asar", "extract-file", asar, "app.css"], { cwd: tmp, stdio: "ignore" });
   fs.copyFileSync(path.join(tmp, "app.css"), out);

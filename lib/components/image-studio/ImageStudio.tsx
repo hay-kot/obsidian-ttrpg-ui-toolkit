@@ -156,10 +156,13 @@ export function ImageStudio({ app, settings, initial, card, onSaved, focus, onCl
           : [],
     [text, file, card, focus]
   );
-  // A note opened for one picture (a character's portrait) starts on it.
+  // A note opened for one picture (a character's portrait or a specific rank/theme) starts on it.
   useEffect(() => {
     if (!focus || targets.length === 0) return;
-    const at = targets.findIndex((t) => t.label.toLowerCase().includes(focus.toLowerCase()));
+    let at = targets.findIndex((t) => t.label.toLowerCase().includes(focus.toLowerCase()));
+    if (at < 0 && focus.startsWith('"')) {
+      at = targets.findIndex((t) => t.kind === "fence" && t.label.toLowerCase().includes("image"));
+    }
     if (at >= 0) setTargetIndex(at);
   }, [file, targets.length]);
 
@@ -387,9 +390,11 @@ export function ImageStudio({ app, settings, initial, card, onSaved, focus, onCl
           });
         } else {
           await app.vault.process(file, (t) => {
-            const set = setFenceKey(t, target.fence, target.key, value);
+            const set = setFenceKey(t, target.fence, target.key, value, target.sectionPath);
             // A card's picture is the art alone: the block draws the frame around it.
-            return IMAGE_KINDS[kindId].framed ? setFenceFlag(set, target.fence, "framed", true) : set;
+            return IMAGE_KINDS[kindId].framed && !target.sectionPath
+              ? setFenceFlag(set, target.fence, "framed", true)
+              : set;
           });
         }
       }

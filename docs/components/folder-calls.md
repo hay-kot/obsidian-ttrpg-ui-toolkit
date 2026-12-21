@@ -15,6 +15,8 @@ A call on a folder shows each note in it through a view, and sweeps its subfolde
 | `.paginate(n)`  | Shows `n` notes a page. `.paginate(0)` shows them all at once.                                                         |
 | `.facets(a, b)` | The fields offered as selects to narrow the list (`rarity`, `type`, `cr`, `circle`, `school`…).                        |
 | `.omit(id)`     | Leaves out the notes' `rpg` blocks whose YAML has `id: <id>` (a lineage's NPC block: `.omit(npc)`).                    |
+| `.expand()`     | Expands every rank and theme of a multi-variant `stat.monster` note into separate entries in `.stat()` / `.bare()`.    |
+| `.collapse()`   | Keeps one entry per file in `.h1()`–`.h6()` and `.row()` calls instead of expanding multi-variant monsters.            |
 
 ## Pages and filters
 
@@ -38,7 +40,7 @@ When nothing matches, the call says so and offers **Clear filters**.
 ![Paginated folder call with live search, rarity and type facets, and sticky page bar](../images/folder-calls-pager.webp){.dark-only}
 ![Paginated folder call with live search, rarity and type facets, and sticky page bar](../images/folder-calls-pager-light.webp){.light-only}
 
-*A `.magic()` folder call rendering search, `Rarity` and `Type` facet filters, live item count, and the alphabetical page selector.*
+_A `.magic()` folder call rendering search, `Rarity` and `Type` facet filters, live item count, and the alphabetical page selector._
 
 `.paginate(n)` sets another page size, `.paginate(0)` turns paging off, and `.facets(…)` chooses the fields. These options (and `.shallow()`, `.highlight()`, `.omit(id)`) can also come after the view: `.stat().paginate(4)`.
 Calls that list notes as lines (rows of a list) are not paged unless they ask with `.paginate(n)`.

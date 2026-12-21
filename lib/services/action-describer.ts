@@ -12,8 +12,8 @@ import { parseYaml, TFile, type App } from "obsidian";
 import { EntityResolver } from "./entity-resolver";
 import { buildEntityContext, entityTypeOf } from "./entity-context";
 import { SystemRegistry } from "lib/systems/registry";
-import { normalizeFeatures } from "lib/domains/statblocks/monster-fields";
 import { resolveStatFeatures } from "lib/domains/statblocks/resolve-features";
+import { resolveMonsterAtCall } from "lib/domains/statblocks/resolve-monster-call";
 import { splitFenceBody } from "lib/utils/fence-split";
 import type { SessionAction } from "lib/domains/session-log/session-actions";
 import { extractCardsFromEntity } from "./session-feature-loader";
@@ -88,12 +88,35 @@ async function describe(app: App, page: string, name: string, sourcePath: string
   resolver ??= new EntityResolver(app);
   const entity = await resolver.resolveEntity({ file: file.path });
 
-  // A statblock's own feature, filled with its numbers.
+  // A statblock's own feature, filled with its numbers (respecting alias/theme/rank overrides).
   const raw = entity.codeBlocks.get("stat.monster")?.[0];
   if (raw) {
     const monster = (parseYaml(splitFenceBody(raw).yaml) ?? {}) as Record<string, unknown>;
-    const refs = normalizeFeatures(monster.features);
-    const feature = (await resolveStatFeatures(refs, file.path, monster)).find((f) => f.name && sameName(f.name, name));
+    const resolved = await resolveMonsterAtCall(monster, file.path, { targetHint: page });
+    let feature = resolved.features.find((f) => f.name && sameName(f.name, name));
+    if (!feature && resolved.data.allFeatures) {
+      const ungated = await resolveStatFeatures(resolved.data.allFeatures, file.path, {
+        name: resolved.data.name.toLowerCase(),
+        cr: resolved.data.cr,
+        abilities: resolved.data.abilities,
+        stats: resolved.data.stats,
+        _keepGated: true,
+      });
+      feature = ungated.find((f) => f.name && sameName(f.name, name));
+    }
+    if (!feature && resolved.data.themes) {
+      for (const theme of resolved.data.themes) {
+        const themeFeats = await resolveStatFeatures(theme.allFeatures, file.path, {
+          name: theme.name.toLowerCase(),
+          cr: theme.cr,
+          abilities: theme.abilities,
+          stats: theme.stats,
+          _keepGated: true,
+        });
+        feature = themeFeats.find((f) => f.name && sameName(f.name, name));
+        if (feature) break;
+      }
+    }
     if (feature?.text) return `**${feature.name}.** ${feature.text}`;
   }
 

@@ -1371,3 +1371,19 @@ body.is-mobile {
 .is-mobile .rpg-enc-board button.rpg-enc-tag-more {
   min-height: 32px;
 }
+
+/* Variable-CR progression controls & CR adjuster: compact visual profile with comfortable tap width. */
+.is-mobile .rpg-statblock-progression .rpg-sheet-seg button,
+.is-mobile .rpg-statblock-drawer-adjust .rpg-sheet-seg button,
+.is-mobile .rpg-statblock-monster button.rpg-statblock-cr-reset {
+  height: 22px;
+  min-height: 22px;
+  padding-inline: 7px;
+}
+.is-mobile .rpg-statblock-stepper-val {
+  height: 22px;
+}
+.is-mobile .rpg-statblock-stepper button.rpg-statblock-step-btn {
+  min-width: 22px;
+  height: 22px;
+}

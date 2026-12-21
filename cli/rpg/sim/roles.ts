@@ -29,6 +29,7 @@ import { UsageError, type SimOptions } from "./flags";
 import {
   BESTIARY_PREFIX,
   bestiaryPaths,
+  bestiaryVariantSpecs,
   categoryHabitat,
   crNumber,
   linkNames,
@@ -68,7 +69,9 @@ function noteOf(ctx: Ctx, ref: string): string {
 
 /** The bestiary folder a note is filed under, its family ("families/humanoids"). */
 function familyOf(note: string): string {
-  return note.slice(BESTIARY_PREFIX.length).split("/").slice(0, -1).join("/");
+  const clean = note.replace(/(?:@.+|\s+at\s+CR\s+.+)$/i, "");
+  if (!clean.startsWith(BESTIARY_PREFIX)) return "";
+  return clean.slice(BESTIARY_PREFIX.length).split("/").slice(0, -1).join("/");
 }
 
 /** A monster as the equivalents search compares it. */
@@ -138,17 +141,19 @@ export async function roledBestiary(
       unreadable++;
       continue;
     }
-    if (options.cr !== undefined && crNumber(state.data.cr ?? "") !== crNumber(options.cr)) continue;
-    if (type && !state.data.type.toLowerCase().includes(type)) continue;
-    if (habitat) {
-      const where = linkNames(state.data.habitat ?? categoryHabitat(ctx, state.data.category, state.file.path));
-      if (!where.some((h) => wordKey(h) === habitat)) continue;
-    }
-    try {
-      monsters.push(roled(await loadMonster(ctx, state.file.path)));
-    } catch (e) {
-      if (only) throw e;
-      unreadable++;
+    for (const variant of bestiaryVariantSpecs(state, ctx)) {
+      if (options.cr !== undefined && crNumber(variant.data.cr ?? "") !== crNumber(options.cr)) continue;
+      if (type && !variant.data.type.toLowerCase().includes(type)) continue;
+      if (habitat) {
+        const where = linkNames(variant.data.habitat ?? categoryHabitat(ctx, variant.data.category, state.file.path));
+        if (!where.some((h) => wordKey(h) === habitat)) continue;
+      }
+      try {
+        monsters.push(roled(await loadMonster(ctx, variant.spec)));
+      } catch (e) {
+        if (only) throw e;
+        unreadable++;
+      }
     }
   }
   return { monsters, unreadable };
@@ -271,7 +276,7 @@ export async function simRoles(ctx: Ctx, options: SimOptions): Promise<{ doc: un
     const floor = CONFIDENCE_ORDER[options.minConfidence];
     written = writeRoles(
       ctx,
-      kept.filter((m) => m.from === "guess" && CONFIDENCE_ORDER[m.guess.confidence] <= floor)
+      kept.filter((m) => m.note.endsWith(".md") && m.from === "guess" && CONFIDENCE_ORDER[m.guess.confidence] <= floor)
     );
   }
   const limit = options.limitSet ? options.limit : kept.length;

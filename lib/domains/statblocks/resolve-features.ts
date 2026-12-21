@@ -354,10 +354,11 @@ export async function resolveStatFeatures(
     if (baseSelfProps.cr_num === undefined) baseSelfProps.cr_num = crNum;
     if (baseSelfProps.pb === undefined) baseSelfProps.pb = pbForCrNumeric(crNum);
   }
+  const keepGated = baseSelfProps._keepGated === true;
   const selfProps = baseSelfProps;
   const entries = refs
     .map((raw) => normalizeFeatureEntry(raw))
-    .filter((entry): entry is StatFeatureEntry => entry === null || isFeatureActiveAtCr(entry, crNum));
+    .filter((entry): entry is StatFeatureEntry => entry === null || keepGated || isFeatureActiveAtCr(entry, crNum));
   const app = (
     globalThis as unknown as {
       app?: {
@@ -386,6 +387,8 @@ export async function resolveStatFeatures(
       results.push({
         ...(name !== undefined ? { name } : {}),
         ...(entry.type !== undefined ? { type: entry.type } : {}),
+        ...(entry.min_cr !== undefined ? { min_cr: entry.min_cr } : {}),
+        ...(entry.max_cr !== undefined ? { max_cr: entry.max_cr } : {}),
         text,
       });
       continue;
@@ -437,6 +440,8 @@ export async function resolveStatFeatures(
           ? substituteText(feature.name, mergedParams, selfProps)
           : feature.name,
       type: feature.type,
+      ...(ref.min_cr !== undefined ? { min_cr: ref.min_cr } : {}),
+      ...(ref.max_cr !== undefined ? { max_cr: ref.max_cr } : {}),
       text,
       params: mergedParams,
       source: blockName ? `${fileStem}#${blockName}` : fileStem,

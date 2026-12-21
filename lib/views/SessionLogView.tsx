@@ -67,8 +67,9 @@ import {
 } from "lib/domains/battlemap/square-map";
 import { riderNames, sessionActionCards, type SessionAction } from "lib/domains/session-log/session-actions";
 import { statActions } from "lib/domains/statblocks/session-actions";
-import { normalizeFeatures } from "lib/domains/statblocks/monster-fields";
-import { resolveStatFeatures } from "lib/domains/statblocks/resolve-features";
+import { mapMonster } from "lib/domains/statblocks/monster-fields";
+import { resolveMonsterAtCall } from "lib/domains/statblocks/resolve-monster-call";
+import { parseInlineMonsterModifiers } from "lib/domains/statblocks/variable-cr";
 import { splitFenceBody } from "lib/utils/fence-split";
 import { parse as parseYaml } from "yaml";
 import { LazyMount } from "lib/components/session-log/lazy-mount";
@@ -612,7 +613,8 @@ class SessionLogMarkdown extends ReactMarkdown {
     const out = new Map<string, CardStack[]>();
     for (const foe of foesInPlay(groupIntoProse(entries))) {
       const actor = foeName(foe.name);
-      const link = foe.name.match(/\[\[([^\]|#]+)/)?.[1]?.trim();
+      const mod = parseInlineMonsterModifiers(foe.name);
+      const link = mod.linkTarget ?? foe.name.match(/\[\[([^\]|#]+)/)?.[1]?.trim();
       const file = link ? this.resolveLink(link) : null;
       if (!file) continue;
       try {
@@ -624,9 +626,13 @@ class SessionLogMarkdown extends ReactMarkdown {
         const raw = entity.codeBlocks.get("stat.monster")?.[0];
         if (raw) {
           const monster = (parseYaml(splitFenceBody(raw).yaml) ?? {}) as Record<string, unknown>;
-          const refs = normalizeFeatures(monster.features);
-          const features = await resolveStatFeatures(refs, file.path, monster);
-          statCards = sessionActionCards(statActions(features), actor, `foe:${actor}`, {
+          const resolvedCall = await resolveMonsterAtCall(monster, file.path, {
+            targetHint: mod.linkAlias ?? link,
+            args: [actor],
+            cr: mod.cr,
+            theme: mod.theme,
+          });
+          statCards = sessionActionCards(statActions(resolvedCall.features), actor, `foe:${actor}`, {
             page: this.pageOf(entity),
             label: actor,
           });
@@ -672,15 +678,30 @@ class SessionLogMarkdown extends ReactMarkdown {
    * leads to no statblock.
    */
   private lookupCreature = async (link: string): Promise<CreatureInfo> => {
-    const file = this.resolveLink(link);
+    const mod = parseInlineMonsterModifiers(link);
+    const linkTarget =
+      mod.linkTarget ??
+      mod.cleanText
+        .replace(/^\[\[|\]\]$/g, "")
+        .split("|")[0]
+        .trim();
+    const file = this.resolveLink(linkTarget);
     if (!file) return { found: false };
     try {
       const entity = await this.entityResolver.resolveEntity({ file: file.path });
       const raw = entity.codeBlocks.get("stat.monster")?.[0];
       if (!raw) return { found: false };
-      const monster = (parseYaml(splitFenceBody(raw).yaml) ?? {}) as { stats?: { hp?: unknown } };
-      const hp = parseInt(String(monster.stats?.hp ?? ""), 10);
-      const initiative = this.entityModifier(entity, "Initiative");
+      const monster = (parseYaml(splitFenceBody(raw).yaml) ?? {}) as Record<string, unknown>;
+      const resolved = await resolveMonsterAtCall(monster, file.path, {
+        targetHint: mod.linkAlias ?? linkTarget,
+        cr: mod.cr,
+        theme: mod.theme,
+      });
+      const hp = parseInt(String(resolved.data.stats?.hp ?? ""), 10);
+      const initiative =
+        resolved.isScaled || resolved.data.themes
+          ? resolved.data.abilities.dex
+          : (this.entityModifier(entity, "Initiative") ?? resolved.data.abilities.dex);
       return {
         found: true,
         ...(Number.isFinite(hp) ? { hp } : {}),
@@ -803,12 +824,16 @@ class SessionLogMarkdown extends ReactMarkdown {
    * the statblock its name links.
    */
   private initiativeOf = async (name: string): Promise<number | undefined> => {
-    const link = name.match(/\[\[([^\]|#]+)/)?.[1]?.trim();
-    const key = combatantKey(link ?? name);
+    const mod = parseInlineMonsterModifiers(name);
+    const link = mod.linkTarget ?? name.match(/\[\[([^\]|#]+)/)?.[1]?.trim();
+    const key = combatantKey(link ?? mod.cleanText);
     const names = logNames(this.entities.map((e) => e.name));
     const pc = this.entities.find((e) => combatantKey(e.name) === key || combatantKey(names.get(e.name) ?? "") === key);
     if (pc) return this.resolveRef?.(names.get(pc.name) ?? pc.name, "Initiative");
-    return link ? (await this.lookupCreature(link)).initiative : undefined;
+    if (!link) return undefined;
+    const modSuffix = [mod.theme ? `theme=${mod.theme}` : "", mod.cr ? `cr=${mod.cr}` : ""].filter(Boolean).join(",");
+    const lookupArg = `${mod.linkAlias ? `[[${link}|${mod.linkAlias}]]` : link}${modSuffix ? `@${modSuffix}` : ""}`;
+    return (await this.lookupCreature(lookupArg)).initiative;
   };
 
   /** Maps to choose from, and pictures to make one from — for Start Combat. */
@@ -1472,7 +1497,22 @@ class SessionLogMarkdown extends ReactMarkdown {
     let image: unknown;
     if (raw) {
       try {
-        image = ((parseYaml(splitFenceBody(raw).yaml) ?? {}) as Record<string, unknown>).image;
+        const parsed = (parseYaml(splitFenceBody(raw).yaml) ?? {}) as Record<string, unknown>;
+        if (
+          (parsed.ranks && typeof parsed.ranks === "object") ||
+          (parsed.themes && typeof parsed.themes === "object")
+        ) {
+          const mods = parseInlineMonsterModifiers(name);
+          const mapped = mapMonster({
+            ...parsed,
+            _targetHint: mods.cleanText,
+            ...(mods.theme ? { _theme: mods.theme } : {}),
+            ...(mods.cr ? { _cr: mods.cr } : {}),
+          });
+          image = mapped.image;
+        } else {
+          image = parsed.image;
+        }
       } catch {
         /* an unreadable statblock has no face */
       }
@@ -1550,7 +1590,7 @@ class SessionLogMarkdown extends ReactMarkdown {
     }
     openImageStudio(this.baseView.app, {
       file,
-      focus: this.entities.includes(e) ? "portrait" : "image",
+      focus: this.entities.includes(e) ? "portrait" : `"${parseInlineMonsterModifiers(drawerName).cleanText}"`,
       onSaved: () => void this.processAndRender(),
     });
   };
@@ -4362,7 +4402,9 @@ function linkKey(ref: string): string {
 /** The name a foe acts under: its tag's text with links read as their text
  *  (`Fat [[Kobold, A]]` → `Fat Kobold, A`). */
 function foeName(name: string): string {
-  return name.replace(/\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]/g, (_m, t: string, a?: string) => a ?? t).trim();
+  return parseInlineMonsterModifiers(name)
+    .cleanText.replace(/\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]/g, (_m, t: string, a?: string) => a ?? t)
+    .trim();
 }
 
 /** `1` → `1st-circle`. */

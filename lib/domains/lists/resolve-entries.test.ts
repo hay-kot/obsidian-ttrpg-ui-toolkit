@@ -430,4 +430,78 @@ describe("resolveListLines", () => {
     expect(byName["[[Hex º]]"]).toBe(true); // marked → highlighted
     expect(byName["[[Mage Hand]]"]).toBe(false); // official → not highlighted
   });
+
+  it("expands stat.monster ranks and themes into separate records with per-variant source and alphabetical order", async () => {
+    const src = new FakeSource();
+    src.files.set(
+      "bestiary/Mage.md",
+      [
+        "```rpg stat.monster",
+        'name: "Mage"',
+        'type: "Medium Humanoid (Any Lineage)"',
+        'cr: "6"',
+        'habitat: "Any"',
+        "ranks:",
+        '  "1":',
+        '    name: "Mage Apprentice"',
+        '    label: "Apprentice"',
+        '  "6":',
+        '    name: "Mage"',
+        '    label: "Mage"',
+        '  "12":',
+        '    name: "Archmage"',
+        '    label: "Archmage"',
+        "themes:",
+        "  Frost:",
+        '    name: "Frost Mage"',
+        '    cr: "7"',
+        '    habitat: ""',
+        '    source: "Deep Magic Volume 2"',
+        "```",
+      ].join("\n")
+    );
+    src.fm.set("bestiary/Mage.md", { source: "From Tales of the Valiant Monster Vault" });
+    src.files.set(
+      "bestiary/Berserker.md",
+      ["```rpg stat.monster", 'name: "Berserker"', 'type: "Medium Humanoid"', 'cr: "2"', 'habitat: "Any"', "```"].join(
+        "\n"
+      )
+    );
+    src.fm.set("bestiary/Berserker.md", { source: "From Tales of the Valiant Monster Vault" });
+    src.folders.set("/bestiary/", [
+      { path: "bestiary/Berserker.md", basename: "Berserker" },
+      { path: "bestiary/Mage.md", basename: "Mage" },
+    ]);
+
+    const byType = await resolveListLines(
+      block([
+        {
+          call: "@[[/bestiary/]].filter(type like /Humanoid/).highlight().block(0)",
+          formatCells: ["[[${name}]]", "${cr}"],
+        },
+      ]),
+      "host.md",
+      src,
+      ["Tales of the Valiant Monster Vault"]
+    );
+
+    expect(byType.map((l) => l.cells)).toEqual([
+      ["[[Archmage]]", "12"],
+      ["[[Berserker]]", "2"],
+      ["[[Frost Mage]]", "7"],
+      ["[[Mage]]", "6"],
+      ["[[Mage Apprentice]]", "1"],
+    ]);
+    const frostRow = byType.find((l) => l.cells?.[0] === "[[Frost Mage]]");
+    const archRow = byType.find((l) => l.cells?.[0] === "[[Archmage]]");
+    expect(frostRow?.highlight).toEqual({ label: undefined, color: undefined });
+    expect(archRow?.highlight).toBeUndefined();
+
+    const byCr12 = await resolveListLines(
+      block([{ call: "@[[/bestiary/]].filter(cr == 12).block(0)", format: "${link}" }]),
+      "host.md",
+      src
+    );
+    expect(byCr12.map((l) => l.markdown)).toEqual(["[[Mage|Archmage]]"]);
+  });
 });

@@ -70,6 +70,11 @@ import { StatblockVehicle } from "lib/components/statblock-vehicle";
 import { StatblockMonster } from "lib/components/statblock-monster";
 import { StatblockCategory } from "lib/components/statblock-group";
 import { mapMonster, mapCategory, normalizeFeatures } from "lib/domains/statblocks/monster-fields";
+import {
+  injectMonsterFenceCallOverrides,
+  monsterVariantsOfYaml,
+  shouldExpandFolderMonsterVariants,
+} from "lib/domains/statblocks/variable-cr";
 import { isUnknownScore } from "lib/domains/statblocks/types";
 import { resolveStatFeatures } from "lib/domains/statblocks/resolve-features";
 import type { ResolvedStatFeature } from "lib/domains/statblocks/types";
@@ -500,11 +505,13 @@ function resolveCall(
           : (targetPath.split("/").pop()?.replace(/\.md$/, "") ?? targetPath);
         const fileFm =
           (deps.app.metadataCache.getCache(targetPath)?.frontmatter as Record<string, unknown> | undefined) ?? {};
+        const hasStatParams = Object.keys(call.params).length > 0;
         const statCtx: RuleViewCtx = {
           name: fileName,
           content: cleaned,
-          frontmatter: fileFm,
+          frontmatter: { ...fileFm, _targetHint: call.target },
           file: targetPath,
+          params: hasStatParams ? interpolateParams(call.params, fileFm) : undefined,
         };
         try {
           const node = statView.render(statCtx, call.args);
@@ -1114,12 +1121,24 @@ function StatblockMonsterCallInline({
   self,
   sourcePath,
   name,
+  callArgs,
+  callParams,
 }: {
   self: Record<string, unknown>;
   sourcePath: string;
   name: string;
+  callArgs?: unknown[];
+  callParams?: Record<string, unknown>;
 }) {
-  const data = React.useMemo(() => mapMonster(self), [self]);
+  const data = React.useMemo(
+    () =>
+      mapMonster({
+        ...self,
+        ...(callArgs?.length ? { _callArgs: callArgs } : {}),
+        ...(callParams && Object.keys(callParams).length ? { _callParams: callParams } : {}),
+      }),
+    [self, callArgs, callParams]
+  );
   const [resolved, setResolved] = React.useState<ResolvedStatFeature[]>([]);
   const displayName = data.name || name;
 
@@ -1144,10 +1163,13 @@ function StatblockMonsterCallInline({
     };
   }, [data, displayName, sourcePath]);
 
+  const hideLore = Boolean(callArgs?.some((a) => String(a).trim().toLowerCase() === "no-lore"));
+
   return React.createElement(StatblockMonster, {
     name: displayName,
     type: data.type,
     cr: data.cr,
+    mainCr: data.mainCr,
     habitat: data.habitat,
     treasure: data.treasure,
     category: data.category,
@@ -1156,12 +1178,18 @@ function StatblockMonsterCallInline({
     abilities: data.abilities,
     unknownAbilities: data.unknownAbilities,
     features: resolved,
-    body: data.text,
+    allFeatures: data.allFeatures,
+    ranks: data.ranks,
+    crRange: data.crRange,
+    themes: data.themes,
+    activeTheme: data.activeTheme,
+    body: hideLore ? undefined : data.text,
     sourcePath,
     role: data.role,
     subrole: data.subrole,
     balance: data.balance,
     source: data.source,
+    hostSource: data.hostSource,
   });
 }
 
@@ -1551,6 +1579,79 @@ function resolveFolderCall(
       const system = deps.registry.getSystemForFile(ctx.sourcePath);
       const view = system?.ruleViews?.[call.fn];
 
+      interface FolderWorkEntry {
+        file: TFile;
+        raw: string;
+        fences: ReturnType<typeof extractAllRpgFences>;
+        dotless: ReturnType<typeof findAllFences>;
+        virtualKey?: string;
+        virtualName?: string;
+        virtualTheme?: string;
+        virtualCr?: string;
+        virtualIsNonDefault?: boolean;
+        virtualData?: Record<string, unknown>;
+      }
+
+      const chainFns = call.chain.map((s) => s.fn);
+      const expandVariants = shouldExpandFolderMonsterVariants(call.fn, chainFns, view?.wrapper);
+      const workEntries: FolderWorkEntry[] = [];
+      let hadVirtualExpansion = false;
+      for (const e of entries) {
+        if (!expandVariants) {
+          workEntries.push(e);
+          continue;
+        }
+        const monsterFence = e.fences.find((fn) => fn.entity === "stat" && fn.block === "monster" && fn.body);
+        const bodyObj = monsterFence?.body;
+        const hasMonsterVariants =
+          bodyObj &&
+          ((bodyObj.ranks && typeof bodyObj.ranks === "object" && !Array.isArray(bodyObj.ranks)) ||
+            (bodyObj.themes && typeof bodyObj.themes === "object" && !Array.isArray(bodyObj.themes)));
+        if (!bodyObj || !hasMonsterVariants) {
+          workEntries.push(e);
+          continue;
+        }
+        const variants = monsterVariantsOfYaml(bodyObj, e.file.basename);
+        if (variants.length <= 1 && (!variants[0] || variants[0].isDefaultMain)) {
+          workEntries.push(e);
+          continue;
+        }
+        hadVirtualExpansion = true;
+        for (const v of variants) {
+          const mapped = mapMonster({
+            ...bodyObj,
+            ...(v.theme ? { _theme: v.theme } : {}),
+            _cr: v.cr,
+          });
+          workEntries.push({
+            ...e,
+            virtualKey: `${e.file.path}#${v.theme ?? ""}@${v.cr}`,
+            virtualName: v.name,
+            ...(v.theme ? { virtualTheme: v.theme } : {}),
+            virtualCr: v.cr,
+            virtualIsNonDefault: !v.isDefaultMain,
+            virtualData: {
+              ...bodyObj,
+              name: v.name,
+              basename: v.name,
+              type: mapped.type,
+              cr: v.cr,
+              role: mapped.role ?? "",
+              subrole: mapped.subrole ?? "",
+              habitat: mapped.habitat ?? "",
+              treasure: mapped.treasure ?? "",
+              category: mapped.category ?? "",
+              ...(mapped.source ? { source: mapped.source } : {}),
+              ...(v.theme ? { _theme: v.theme } : {}),
+              _cr: v.cr,
+            },
+          });
+        }
+      }
+      if (hadVirtualExpansion) {
+        workEntries.sort((a, b) => (a.virtualName ?? a.file.basename).localeCompare(b.virtualName ?? b.file.basename));
+      }
+
       // ── Terminal heading for folder: `.h4()` renders each file with heading ──
       const folderHTerminal = call.fn.match(/^h([1-6])$/);
       if (folderHTerminal) {
@@ -1577,19 +1678,30 @@ function resolveFolderCall(
         const callerFm =
           (deps.app.metadataCache.getCache(ctx.sourcePath)?.frontmatter as Record<string, unknown> | undefined) ?? {};
         const callerSource = normalizeSource(callerFm.source ? String(callerFm.source) : "");
-        for (const { file: f, raw, fences, dotless } of entries) {
+        for (const {
+          file: f,
+          raw,
+          fences,
+          dotless,
+          virtualName,
+          virtualTheme,
+          virtualCr,
+          virtualIsNonDefault,
+          virtualData,
+        } of workEntries) {
           const cleaned = stripLocalFences(raw, call);
           if (call.chain.length > 0) {
             const chainFm =
               (deps.app.metadataCache.getCache(f.path)?.frontmatter as Record<string, unknown> | undefined) ?? {};
             const blockSpec = call.chain.find((s) => s.fn === "block");
-            const fileData = extractFileData(
+            const baseFileData = extractFileData(
               cleaned,
               chainFm,
               blockSpec ? String(blockSpec.args[0] ?? "") : undefined,
-              f.basename,
+              virtualName ?? f.basename,
               hasOmit ? undefined : { fences, dotless }
             );
+            const fileData = virtualData ? { ...baseFileData, ...virtualData } : baseFileData;
             const { pass } = applyChain(call.chain, fileData);
             if (!pass) continue;
           }
@@ -1604,11 +1716,19 @@ function resolveFolderCall(
             body = match;
           } else {
             body = stripFirstHeading(inlineContentFences(stripFileFrontmatter(cleaned)));
+            if (virtualIsNonDefault && (virtualTheme || virtualCr)) {
+              body = injectMonsterFenceCallOverrides(body, {
+                theme: virtualTheme,
+                cr: virtualCr,
+                stripOuterProse: Boolean(virtualTheme),
+              });
+            }
           }
+          const headingTitle = virtualName ?? f.basename;
           const section = document.createElement("div");
           section.classList.add("rpg-call-folder-section");
           wrapper.appendChild(section);
-          const source = "#".repeat(hLevel) + " " + f.basename + "\n" + body;
+          const source = "#".repeat(hLevel) + " " + headingTitle + "\n" + body;
           const renderer = MarkdownRenderer as any;
           if (typeof renderer.render === "function") {
             void Promise.resolve(renderer.render(deps.app, source, section, f.path, comp)).then(() =>
@@ -1622,8 +1742,9 @@ function resolveFolderCall(
           if (highlight.active) {
             const entryFm =
               (deps.app.metadataCache.getCache(f.path)?.frontmatter as Record<string, unknown> | undefined) ?? {};
-            const entrySource = normalizeSource(entryFm.source ? String(entryFm.source) : "");
-            if (isImportHomebrew(entryFm.source, f.path, callerSource)) {
+            const effectiveRawSource = virtualData?.source ?? entryFm.source;
+            const entrySource = normalizeSource(effectiveRawSource ? String(effectiveRawSource) : "");
+            if (isImportHomebrew(effectiveRawSource, f.path, callerSource)) {
               applyHighlight(section, highlight, entrySource);
             }
           }
@@ -1748,7 +1869,18 @@ function resolveFolderCall(
       const folderCallerSource = normalizeSource(folderCallerFm.source ? String(folderCallerFm.source) : "");
       // What each note is told apart by in the pager: its name and its fields.
       const itemData = new Map<string, { name: string; data: Record<string, unknown> }>();
-      for (const { file: f, raw, fences, dotless } of entries) {
+      for (const {
+        file: f,
+        raw,
+        fences,
+        dotless,
+        virtualKey,
+        virtualName,
+        virtualTheme,
+        virtualCr,
+        virtualData,
+      } of workEntries) {
+        const entryKey = virtualKey ?? f.path;
         const cleaned = stripLocalFences(raw, call);
 
         // Apply chain operations (filter, block)
@@ -1757,13 +1889,14 @@ function resolveFolderCall(
           const chainFm =
             (deps.app.metadataCache.getCache(f.path)?.frontmatter as Record<string, unknown> | undefined) ?? {};
           const blockSpec = call.chain.find((s) => s.fn === "block");
-          const fileData = extractFileData(
+          const baseFileData = extractFileData(
             cleaned,
             chainFm,
             blockSpec ? String(blockSpec.args[0] ?? "") : undefined,
-            f.basename,
+            virtualName ?? f.basename,
             hasOmit ? undefined : { fences, dotless }
           );
+          const fileData = virtualData ? { ...baseFileData, ...virtualData } : baseFileData;
           const { pass, headingLevel } = applyChain(call.chain, fileData);
           if (!pass) continue;
           chainHeadingLevel = headingLevel;
@@ -1798,16 +1931,22 @@ function resolveFolderCall(
             }
             const fileFm =
               (deps.app.metadataCache.getCache(f.path)?.frontmatter as Record<string, unknown> | undefined) ?? {};
-            const mergedFm = { ...fileFm, ...fenceFm };
-            itemData.set(f.path, { name: f.basename, data: mergedFm });
-            const fileName = f.basename;
+            const mergedFm: Record<string, unknown> = {
+              ...fileFm,
+              ...fenceFm,
+              ...(virtualData ? { ...virtualData } : {}),
+              ...(virtualTheme ? { _theme: virtualTheme } : {}),
+              ...(virtualCr ? { _cr: virtualCr } : {}),
+            };
+            const fileName = virtualName ?? f.basename;
+            itemData.set(entryKey, { name: fileName, data: mergedFm });
             if (view.wrapper === "table") {
               try {
                 const row = view.render(
                   { name: fileName, content: bodyText ?? cleaned, frontmatter: mergedFm, file: f.path },
                   call.args
                 );
-                nodes.push(React.createElement(React.Fragment, { key: f.path }, row));
+                nodes.push(React.createElement(React.Fragment, { key: entryKey }, row));
               } catch (err) {
                 console.error(`rpg-call folder ${f.path} render threw`, err);
               }
@@ -1836,6 +1975,10 @@ function resolveFolderCall(
                           self: mergedFm,
                           sourcePath: f.path,
                           name: fileName,
+                          callArgs: call.args,
+                          callParams: Object.keys(call.params).length
+                            ? interpolateParams(call.params, mergedFm)
+                            : undefined,
                         })
                       : React.createElement(StatblockCallInline, {
                           parsed: mergedFm,
@@ -1843,7 +1986,7 @@ function resolveFolderCall(
                           sourcePath: f.path,
                         });
                   const node = React.createElement(React.Fragment, null, headingEl, statNode);
-                  nodes.push(React.createElement(React.Fragment, { key: f.path }, node));
+                  nodes.push(React.createElement(React.Fragment, { key: entryKey }, node));
                 } catch (err) {
                   console.error(`rpg-call folder ${f.path} render threw`, err);
                 }
@@ -1879,7 +2022,7 @@ function resolveFolderCall(
                         React.createElement(
                           "div",
                           {
-                            key: f.path,
+                            key: entryKey,
                             className: "rpg-call-highlight",
                             style: folderHighlight.color
                               ? ({ "--text-accent": `var(--color-${folderHighlight.color})` } as React.CSSProperties)
@@ -1891,14 +2034,14 @@ function resolveFolderCall(
                         )
                       );
                     } else {
-                      nodes.push(React.createElement(React.Fragment, { key: f.path }, headingEl, terminalNode));
+                      nodes.push(React.createElement(React.Fragment, { key: entryKey }, headingEl, terminalNode));
                     }
                   } else if (shouldHighlight && call.fn === "magic") {
                     nodes.push(
                       React.createElement(
                         "div",
                         {
-                          key: f.path,
+                          key: entryKey,
                           className: "rpg-call--magic-highlight",
                           style: folderHighlight.color
                             ? ({ "--text-accent": `var(--color-${folderHighlight.color})` } as React.CSSProperties)
@@ -1913,7 +2056,7 @@ function resolveFolderCall(
                       React.createElement(
                         "div",
                         {
-                          key: f.path,
+                          key: entryKey,
                           className: "rpg-call-highlight",
                           style: folderHighlight.color
                             ? ({ "--text-accent": `var(--color-${folderHighlight.color})` } as React.CSSProperties)
@@ -1924,7 +2067,7 @@ function resolveFolderCall(
                       )
                     );
                   } else {
-                    nodes.push(React.createElement(React.Fragment, { key: f.path }, terminalNode));
+                    nodes.push(React.createElement(React.Fragment, { key: entryKey }, terminalNode));
                   }
                 } catch (err) {
                   console.error(`rpg-call folder ${f.path} render threw`, err);
