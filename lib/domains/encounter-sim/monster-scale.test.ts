@@ -286,4 +286,63 @@ describe("scaleMonsterStatblock", () => {
     expect(spellText).not.toContain("Cone of Cold");
     expect(spellText).not.toContain("Fireball");
   });
+
+  it("preserves exact authored Multiattack/single-attack action economy at rankCrs and avoids doubling rank suffixes", () => {
+    const bugbear = {
+      name: "Bugbear",
+      type: "Medium Humanoid (Goblinoid)",
+      cr: "1",
+      role: "striker",
+      subrole: "ambusher",
+      stats: {
+        ac: "14 (hide armor)",
+        hp: "33",
+        speed: "30 ft.",
+      },
+      abilities: { str: 2, dex: 2, con: 1, int: -1, wis: 0, cha: -1 },
+      features: [
+        {
+          name: "Brutal",
+          type: "trait",
+          text: "A melee weapon deals one extra die of its damage when the bugbear hits with it.",
+        },
+        {
+          name: "Multiattack",
+          type: "action",
+          min_cr: 3,
+          text: "The bugbear champion makes two Spiked Club attacks and one Shield Smash attack.",
+        },
+        {
+          name: "Spiked Club",
+          type: "action",
+          text: "*Melee Weapon Attack:* +4 to hit, reach 5 ft., one target. *Hit:* 11 (2d8 + 2) piercing damage.",
+        },
+      ],
+    };
+
+    // At exact authored rank CR 5 without Multiattack (single-attacker), no Multiattack is synthesized
+    const singleAttackerAtRank = scaleMonsterStatblock(
+      {
+        ...bugbear,
+        features: [bugbear.features[0], bugbear.features[2]],
+      },
+      {
+        cr: "5",
+        rankCrs: [1, 5],
+        rankOverrides: { name: "Bugbear Brute", stats: { hp: "95", ac: "16" } },
+      }
+    );
+    expect(singleAttackerAtRank.features.some((f) => f.name === "Multiattack")).toBe(false);
+
+    // Rewrites "the bugbear" -> "the bugbear champion" without turning "the bugbear champion" into "the bugbear champion champion"
+    const champion = scaleMonsterStatblock(bugbear, {
+      cr: "5",
+      rankCrs: [1, 5],
+      rankOverrides: { name: "Bugbear Champion", stats: { hp: "102", ac: "17" } },
+    });
+    expect(champion.features.find((f) => f.name === "Brutal")?.text).toContain("the bugbear champion hits");
+    const multiText = champion.features.find((f) => f.name === "Multiattack")?.text ?? "";
+    expect(multiText).toContain("The bugbear champion makes two Spiked Club attacks");
+    expect(multiText).not.toContain("champion champion");
+  });
 });

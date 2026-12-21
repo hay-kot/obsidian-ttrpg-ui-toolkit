@@ -345,7 +345,7 @@ describe("loadMonster", () => {
 // The real bestiary, when the testing vault is beside the plugin (as in CI).
 const VAULT = process.env.RPG_VAULT_ROOT ?? resolve(__dirname, "../../../../testing-vault");
 const HOBGOBLIN = `${BESTIARY}/families/humanoids/Hobgoblin.md`;
-const CONJURER = `${BESTIARY}/families/humanoids/Hobgoblin Conjurer.md`;
+const CONJURER = "Hobgoblin Conjurer";
 
 describe.skipIf(!existsSync(join(VAULT, HOBGOBLIN)))("the vault's bestiary", () => {
   const ctx = boot(VAULT);

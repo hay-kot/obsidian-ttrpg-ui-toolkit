@@ -529,14 +529,25 @@ function pruneSpellcastingText(
 
 function rewriteCreatureName(text: string, oldName: string, newName: string): string {
   if (!oldName || !newName || oldName.toLowerCase() === newName.toLowerCase()) return text;
-  const cleanOld = oldName.replace(/[ᴷᴰº]/g, "").trim();
-  const cleanNew = newName.replace(/[ᴷᴰº]/g, "").trim();
+  const cleanOld = oldName.replace(/[ᴷᴰºᴴ]/g, "").trim();
+  const cleanNew = newName.replace(/[ᴷᴰºᴴ]/g, "").trim();
   const oldNatural = cleanOld.includes(", ") ? `${cleanOld.split(", ")[1]} ${cleanOld.split(", ")[0]}` : cleanOld;
   const newNatural = cleanNew.includes(", ") ? `${cleanNew.split(", ")[1]} ${cleanNew.split(", ")[0]}` : cleanNew;
+  const oldLo = oldNatural.toLowerCase();
+  const newLo = newNatural.toLowerCase();
+  if (oldLo === newLo) return text;
   const escaped = oldNatural.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return text.replace(new RegExp(`\\bthe\\s+${escaped}\\b`, "gi"), (m) => {
+  let pattern = `\\bthe\\s+${escaped}\\b`;
+  if (newLo.startsWith(`${oldLo} `)) {
+    const suffix = newNatural.slice(oldNatural.length).trim();
+    if (suffix) {
+      const escapedSuffix = suffix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      pattern += `(?!\\s+${escapedSuffix}\\b)`;
+    }
+  }
+  return text.replace(new RegExp(pattern, "gi"), (m) => {
     const cap = m.startsWith("The");
-    return `${cap ? "The" : "the"} ${newNatural.toLowerCase()}`;
+    return `${cap ? "The" : "the"} ${newLo}`;
   });
 }
 
@@ -953,6 +964,7 @@ export function scaleMonsterStatblock(input: ScaleMonsterInput, options: ScaleMo
 
   // Filter features by fluid `min_cr` / `max_cr` gates + boss downscaling gates
   const rankCrs = options.rankCrs ?? [];
+  const isAtExactAuthoredRank = rankCrs.some((r) => Math.abs(r - toCr) < 1e-6);
   const inferFeatureRefCr = (f: ScalableFeature, wasActive: boolean): number => {
     if (f.authored_cr !== undefined) {
       const explicit = parseCrNumeric(f.authored_cr);
@@ -1002,6 +1014,7 @@ export function scaleMonsterStatblock(input: ScaleMonsterInput, options: ScaleMo
 
     // Shed Legendary Resistance & Legendary Actions when scaling a high-CR boss down below CR 3
     if (
+      !isAtExactAuthoredRank &&
       toCr < 3 &&
       fromCr >= 5 &&
       !isBossKeep &&
@@ -1050,7 +1063,8 @@ export function scaleMonsterStatblock(input: ScaleMonsterInput, options: ScaleMo
   const fromSwings = Math.max(1, before.offense.attackCount);
   const existingMulti = workingFeatures.find((f) => /^multiattack\b/i.test(f.name.trim()));
   const multiAuthoredForToCr =
-    hadAuthoredMultiattackChange && (!existingMulti || Math.abs(crStep(toCr) - crStep(existingMulti.refCr)) <= 2);
+    isAtExactAuthoredRank ||
+    (hadAuthoredMultiattackChange && (!existingMulti || Math.abs(crStep(toCr) - crStep(existingMulti.refCr)) <= 2));
   if (!statsOnlyUpscale && !multiAuthoredForToCr) {
     const refMap = new Map(workingFeatures.map((f) => [f.name, f.refCr]));
     const desiredSwings = targetSwingsForCr(fromCr, toCr, fromSwings, { isCaster, isSwarm });
