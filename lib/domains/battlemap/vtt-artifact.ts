@@ -34,6 +34,35 @@ export interface VttArtifactOptions {
   levels: VttArtifactLevel[];
   initialView?: "player" | "gm";
   initialVisionFeet?: number;
+  /** Another page around the map (the fight picks page): its own parts, and hooks into the map's script. */
+  embed?: VttArtifactEmbed;
+}
+
+/**
+ * A page that holds the map as one of its parts. The map's script calls these
+ * globals when they are set: `window.__pickTap(col, row)` on a tap (return true
+ * to take the tap), `window.__drawExtra(ctx, state, CELL)` at the end of each
+ * frame, `window.__onHud()` when the token strip changes; it sets
+ * `window.__vtt` to { cur, sqName, parseSq, draw, refreshHud, zoomBy, showToast,
+ * fit, stamp } once it runs. A second finger pinches to zoom in every page.
+ */
+export interface VttArtifactEmbed {
+  /** The page's <title> (else "<title> — Interactive VTT Map"). */
+  pageTitle?: string;
+  /** The page's one claude:search description. */
+  search?: string;
+  /** CSS added after the map's own. */
+  css?: string;
+  /** HTML put after the map (the cards). */
+  bodyHtml?: string;
+  /** A script run after the map's own. */
+  script?: string;
+  /** The line under the map before anything is hovered. */
+  hint?: string;
+  /** The squares Fit shows (0-based, inclusive), else the whole map. */
+  fitRegion?: { c0: number; r0: number; c1: number; r1: number };
+  /** Off: no +PC, +Foe and Remove buttons. */
+  editing?: boolean;
 }
 
 function escapeHtml(text: string): string {
@@ -58,6 +87,8 @@ export function buildVttArtifactHtml(opts: VttArtifactOptions): string {
     title: opts.title,
     initialView: opts.initialView ?? "player",
     initialVisionFeet: opts.initialVisionFeet ?? 60,
+    fitRegion: opts.embed?.fitRegion ?? null,
+    editing: opts.embed?.editing ?? true,
     levels: opts.levels.map((lv) => ({
       id: lv.id,
       name: lv.name,
@@ -76,12 +107,26 @@ export function buildVttArtifactHtml(opts: VttArtifactOptions): string {
     })),
   };
 
+  const embed = opts.embed;
+  const viewport = embed
+    ? "width=device-width,initial-scale=1"
+    : "width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no";
+  const pageTitle = embed?.pageTitle ?? `${opts.title} — Interactive VTT Map`;
+  const search = embed?.search ? `\n<meta name="claude:search" content="${escapeHtml(embed.search)}">` : "";
+  const hint = embed?.hint
+    ? escapeHtml(embed.hint)
+    : "Click a square to walk &middot; Arrows/WASD step &middot; Click doors to open &middot; Drag to pan";
+  // A script's text must not close its own tag.
+  const extraScript = embed?.script
+    ? `<script>\n${embed.script.replace(/<\/script/gi, "<\\/script")}\n</script>\n`
+    : "";
+
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>${escapeHtml(opts.title)} — Interactive VTT Map</title>
+<meta name="viewport" content="${viewport}">
+<title>${escapeHtml(pageTitle)}</title>${search}
 <style>
   :root {
     --bg: #0e1117;
@@ -267,6 +312,7 @@ export function buildVttArtifactHtml(opts: VttArtifactOptions): string {
     background: rgba(59, 130, 246, 0.12);
   }
   .mv-log:hover { background: rgba(59, 130, 246, 0.24); }
+${embed?.css ?? ""}
 </style>
 </head>
 <body>
@@ -313,12 +359,13 @@ export function buildVttArtifactHtml(opts: VttArtifactOptions): string {
   <footer class="hud">
     <div class="tokens-strip" id="tokens-strip"></div>
     <div class="status-right">
-      <span id="coord-readout">Click a square to walk &middot; Arrows/WASD step &middot; Click doors to open &middot; Drag to pan</span>
+      <span id="coord-readout">${hint}</span>
       <span id="mv-copy" class="mv-log" style="display:none" title="Click to copy Lonelog move tag"></span>
     </div>
   </footer>
 </div>
 
+${embed?.bodyHtml ?? ""}
 <script id="vtt-data" type="application/json">${safeJsonForScript(payload)}</script>
 <script>
 (() => {
@@ -570,12 +617,13 @@ export function buildVttArtifactHtml(opts: VttArtifactOptions): string {
 
   function fitCamera(s) {
     const rect = stage.getBoundingClientRect();
-    const bw = s.lv.cols * CELL, bh = s.lv.rows * CELL;
-    const pad = 36;
-    const z = Math.min((rect.width - pad) / bw, (rect.height - pad) / bh, 2);
+    const F = DATA.fitRegion || { c0: 0, r0: 0, c1: s.lv.cols - 1, r1: s.lv.rows - 1 };
+    const bw = (F.c1 - F.c0 + 1) * CELL, bh = (F.r1 - F.r0 + 1) * CELL;
+    const pad = DATA.fitRegion ? 12 : 36;
+    const z = Math.min((rect.width - pad) / bw, (rect.height - pad) / bh, DATA.fitRegion ? 3 : 2);
     s.cam.zoom = Math.max(0.15, z);
-    s.cam.x = (rect.width - bw * s.cam.zoom) / 2;
-    s.cam.y = (rect.height - bh * s.cam.zoom) / 2;
+    s.cam.x = (rect.width - bw * s.cam.zoom) / 2 - F.c0 * CELL * s.cam.zoom;
+    s.cam.y = (rect.height - bh * s.cam.zoom) / 2 - F.r0 * CELL * s.cam.zoom;
     s.cam.fitted = true;
   }
 
@@ -604,6 +652,7 @@ export function buildVttArtifactHtml(opts: VttArtifactOptions): string {
   }
 
   function refreshHud() {
+    if (window.__onHud) setTimeout(window.__onHud);
     const s = cur();
     const sel = selectedToken();
     document.getElementById("btn-player").className = viewMode === "player" ? "on" : "";
@@ -631,15 +680,15 @@ export function buildVttArtifactHtml(opts: VttArtifactOptions): string {
     addPc.type = "button";
     addPc.textContent = "+ PC";
     addPc.onclick = () => addToken("pc");
-    stripEl.appendChild(addPc);
+    if (DATA.editing) stripEl.appendChild(addPc);
 
     const addFoe = document.createElement("button");
     addFoe.type = "button";
     addFoe.textContent = "+ Foe";
     addFoe.onclick = () => addToken("foe");
-    stripEl.appendChild(addFoe);
+    if (DATA.editing) stripEl.appendChild(addFoe);
 
-    if (sel && s.tokens.length > 1) {
+    if (DATA.editing && sel && s.tokens.length > 1) {
       const rem = document.createElement("button");
       rem.type = "button";
       rem.textContent = "Remove";
@@ -973,6 +1022,7 @@ export function buildVttArtifactHtml(opts: VttArtifactOptions): string {
       ctx.restore();
     }
 
+    if (window.__drawExtra) window.__drawExtra(ctx, s, CELL);
     ctx.restore();
   }
 
@@ -1046,13 +1096,36 @@ export function buildVttArtifactHtml(opts: VttArtifactOptions): string {
   document.getElementById("btn-zoom-out").onclick = () => zoomBy(0.8);
   document.getElementById("btn-zoom-fit").onclick = () => { fitCamera(cur()); draw(); };
 
-  // Pointer pan, click-to-move, door toggle
+  // Pointer pan, click-to-move, door toggle; two fingers pinch to zoom
   let dragging = null;
+  const fingers = new Map();
+  let pinch = null;
+  const endFinger = (e) => {
+    fingers.delete(e.pointerId);
+    if (fingers.size < 2) pinch = null;
+  };
+  canvas.addEventListener("pointerup", endFinger, true);
+  canvas.addEventListener("pointercancel", endFinger, true);
   canvas.addEventListener("pointerdown", (e) => {
+    fingers.set(e.pointerId, e);
+    if (fingers.size === 2) {
+      const [a, b] = [...fingers.values()];
+      pinch = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) };
+      dragging = null;
+      return;
+    }
     canvas.setPointerCapture(e.pointerId);
     dragging = { id: e.pointerId, x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY, moved: false };
   });
   canvas.addEventListener("pointermove", (e) => {
+    if (fingers.has(e.pointerId)) fingers.set(e.pointerId, e);
+    if (pinch && fingers.size >= 2) {
+      const [a, b] = [...fingers.values()];
+      const d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+      if (pinch.d > 0) zoomBy(d / pinch.d, (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2);
+      pinch.d = d;
+      return;
+    }
     const s = cur();
     if (dragging && dragging.id === e.pointerId) {
       const dx = e.clientX - dragging.x, dy = e.clientY - dragging.y;
@@ -1112,6 +1185,7 @@ export function buildVttArtifactHtml(opts: VttArtifactOptions): string {
 
     const c = Math.floor(pt.x / CELL), r = Math.floor(pt.y / CELL);
     if (c < 0 || r < 0 || c >= s.lv.cols || r >= s.lv.rows) return;
+    if (window.__pickTap && window.__pickTap(c, r)) return;
 
     // 2. Click another token to select it?
     const clickedToken = s.tokens.find((t) => t.col === c && t.row === r);
@@ -1166,10 +1240,23 @@ export function buildVttArtifactHtml(opts: VttArtifactOptions): string {
   });
   window.addEventListener("resize", draw);
 
+  window.__vtt = {
+    cur, sqName, draw, refreshHud, zoomBy, showToast,
+    parseSq: (name) => {
+      const m = /^([A-Z]+)(\\d+)$/.exec(String(name || "").toUpperCase());
+      if (!m) return null;
+      let c = 0;
+      for (const ch of m[1]) c = c * 26 + (ch.charCodeAt(0) - 64);
+      return { col: c - 1, row: Number(m[2]) - 1 };
+    },
+    fit: () => { fitCamera(cur()); draw(); },
+    stamp: () => stampExplored(cur(), currentVisPolys(cur())),
+  };
   refreshHud();
   draw();
 })();
 </script>
+${extraScript}
 </body>
 </html>
 `;

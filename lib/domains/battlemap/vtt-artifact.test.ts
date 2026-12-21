@@ -57,6 +57,45 @@ describe("vtt-artifact", () => {
     expect(html).toContain('"name":"Level 2"');
   });
 
+  it("holds another page's parts and hooks when embedded", () => {
+    const html = buildVttArtifactHtml({
+      title: "Hall",
+      levels: [{ id: "l1", name: "Level 1", cols: 10, rows: 10, vtt: null }],
+      embed: {
+        pageTitle: "Round 1: the Hall",
+        search: "A fight's picks",
+        css: ".pk-card{color:red}",
+        bodyHtml: '<div id="picks-wrap"></div>',
+        script: "window.__x = '</script>';",
+        hint: "Tap a square",
+        fitRegion: { c0: 1, r0: 2, c1: 5, r1: 6 },
+        editing: false,
+      },
+    });
+    expect(html).toContain("<title>Round 1: the Hall</title>");
+    expect(html).toContain(`<meta name="claude:search" content="A fight's picks">`);
+    expect(html).not.toContain("user-scalable=no");
+    expect(html).toContain(".pk-card{color:red}");
+    expect(html.indexOf('<div id="picks-wrap"></div>')).toBeLessThan(html.indexOf('<script id="vtt-data"'));
+    expect(html).toContain("window.__x = '<\\/script>';");
+    expect(html).toContain('<span id="coord-readout">Tap a square</span>');
+    expect(html).toContain('"fitRegion":{"c0":1,"r0":2,"c1":5,"r1":6}');
+    expect(html).toContain('"editing":false');
+    expect(html).toContain("window.__pickTap");
+    expect(html).toContain("window.__vtt =");
+  });
+
+  it("keeps the standalone map as it was without embed", () => {
+    const html = buildVttArtifactHtml({
+      title: "Hall",
+      levels: [{ id: "l1", name: "L1", cols: 4, rows: 4, vtt: null }],
+    });
+    expect(html).toContain("user-scalable=no");
+    expect(html).toContain("<title>Hall — Interactive VTT Map</title>");
+    expect(html).not.toContain("claude:search");
+    expect(html).toContain('"editing":true');
+  });
+
   it("throws when called with zero levels", () => {
     expect(() => buildVttArtifactHtml({ title: "Empty", levels: [] })).toThrow(/at least one map level/i);
   });

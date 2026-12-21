@@ -54,7 +54,10 @@ import {
 } from "./gm/commands";
 import { consult, renderPassages, renderShelf, shelf, systemRoot } from "./gm/consult";
 import { partyInventory, renderInventory } from "./gm/inventory";
+import { renderPicksMapPage } from "./gm/picks-map";
 import { renderPicksPage } from "./gm/picks-page";
+import { picksMapSetup } from "./gm/picks-map-setup";
+import { squareName } from "lib/domains/battlemap/square-map";
 import { applyOverlay, askSpec, campSpec, type PicksOverlay, turnSpec } from "./gm/picks";
 import { partyReactions, renderReactions } from "./gm/reactions";
 import GUIDE from "./gm/guide.md";
@@ -134,6 +137,11 @@ Game Master (the session's log and GM notebook are written; rpg gm guide explain
                                        a page of each PC's options to pick from, with a Copy picks
                                        button (camp: rest and Campcraft; turn: a round's actions;
                                        ask: questions from --spec); --json gives the spec to edit
+  rpg gm picks <session> turn --map <level.vtt.json> [--token "[pc:|foe:]Name@C4"]… [--focus P15:AE28]
+              [--vision 60] [--view gm]
+                                       the turn page on the real battle map (fog of war, walls): tap
+                                       "Move on map" or "Aim on map", then a square; tokens from the
+                                       log's [Mv:] positions, --token for the rest (or to override)
   rpg gm consult <words> [--in folder]… [--limit N]
                                        passages of the books that hold the words
   rpg gm shelf <session>               what the vault holds, by folder
@@ -287,6 +295,7 @@ async function main(): Promise<number> {
       token: { type: "string", multiple: true },
       view: { type: "string" },
       vision: { type: "string" },
+      focus: { type: "string" },
       help: { type: "boolean", short: "h", default: false },
     },
   });
@@ -459,13 +468,27 @@ async function main(): Promise<number> {
           r = { value: spec, text: "" };
           break;
         }
-        const page = renderPicksPage(spec);
+        let mapNote = "";
+        let page: string;
+        if (values.map) {
+          if (kind !== "turn") throw new Error("--map goes with rpg gm picks <session> turn.");
+          const setup = await picksMapSetup(ctx, session(), values.map, {
+            tokens: values.token ?? [],
+            focus: values.focus,
+          });
+          page = renderPicksMapPage(spec, {
+            ...setup,
+            view: values.view === "gm" ? "gm" : "player",
+            vision: values.vision !== undefined ? Number(values.vision) : undefined,
+          });
+          mapNote = `On the map: ${setup.levels[0]?.tokens?.map((t) => `${t.name} ${t.side === "pc" ? "" : "(foe) "}@${squareName({ col: t.col, row: t.row })}`).join(", ") || "no tokens (give --token)"}.`;
+        } else page = renderPicksPage(spec);
         const to = values.out ?? `picks-${kind}.html`;
         writeFileSync(to, page);
         const fields = spec.pcs.reduce((n, p) => n + p.fields.length, 0) + spec.questions.length;
         r = {
           value: { out: to, spec },
-          text: `Wrote ${to}: ${spec.pcs.length} PC card${spec.pcs.length === 1 ? "" : "s"}, ${fields} fields, ${spec.questions.length} party question${spec.questions.length === 1 ? "" : "s"}. Publish it as an artifact; the player pastes back what Copy picks writes.`,
+          text: `Wrote ${to}: ${spec.pcs.length} PC card${spec.pcs.length === 1 ? "" : "s"}, ${fields} fields, ${spec.questions.length} party question${spec.questions.length === 1 ? "" : "s"}. ${mapNote ? `${mapNote} ` : ""}Publish it as an artifact; the player pastes back what Copy picks writes.`,
         };
         break;
       }

@@ -26,10 +26,22 @@ page from the vault. Below, `rpg` means `./rpg` at the vault's root.
   their casting time, the basic actions), a target from the open fight's
   foes, the bonus action, the reaction (the `rpg gm reactions` list, "keep
   it; ask me" first), words said, notes.
-  The page has no map: for the map of the fight (tokens, walls, fog of war,
-  moves to copy as `[Mv:]`), build `rpg vtt artifact <battle map> --token
-"pc:Talon@D4" …` beside it when the place has a Dungeon Alchemist map, and
-  give the player both links.
+  **When the fight has a battle map, build the turn page on it** (the
+  owner's pick, 2026-12-21; it replaces a separate map artifact beside a
+  plain page): `rpg gm picks "<s>" turn --map <level>.vtt.json [--token
+"Kowyn@W21"]… [--focus P15:AE28] --out …`. One page, phone first: the real
+  map (artwork, walls, fog of war, 60 ft darkvision by `--vision`) above a
+  card a PC in initiative order. Everything is by tap: **Move on map** then a
+  square walks that PC's token there round walls (the card and the copied
+  text show the path and the feet, `move: W21 > Y20 (10 ft)`, Undo puts it
+  back); **Aim on map** then a creature or a square sets the target and its
+  square (an area's point of origin), marked on the map; the other fields are
+  selects. Drag pans, pinch or +/− zooms, ⌖ fits `--focus` (else the tokens).
+  Tokens come from the log's `[Mv:]` positions; give `--token` for anyone
+  who has not moved yet, or to put someone elsewhere (the side is the log's:
+  a party member is a PC). The command's answer lists who stands where: check
+  it against the fight before publishing. Foes cannot be moved from the page.
+  Without a Dungeon Alchemist map the plain page stays.
 - **ask**: questions only, all from `--spec` (the seals questionnaire kind).
 
 ## Steps
@@ -89,7 +101,8 @@ page from the vault. Below, `rpg` means `./rpg` at the vault's root.
 
 3. `rpg gm picks "<s>" <kind> --spec overlay.json --out <scratchpad>/picks/index.html`.
 4. Look at it before showing it: a screenshot at 390 px and at desktop width,
-   and no console errors (Playwright is installed).
+   and no console errors (Playwright is installed). For the map page, also
+   tap Move on map and a square once and read `#pk-out`.
 5. Show it as a private artifact (publish the file as `index.html`). For the
    same scene, republish to the same artifact so the link the player has
    keeps working; a new scene or a new rest gets a new one. Tell the player you

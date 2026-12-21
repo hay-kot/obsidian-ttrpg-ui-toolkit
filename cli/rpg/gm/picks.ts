@@ -115,6 +115,14 @@ export interface PicksOverlay {
   copyHeader?: string;
 }
 
+/** `[[path|Shown]]` → `Shown`, `[[a/b/Name]]` → `Name`: a log's names as a page shows them. */
+export function plainName(s: string): string {
+  return s
+    .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, "$2")
+    .replace(/\[\[([^\]]+)\]\]/g, (_, p: string) => p.split("/").pop()!.replace(/\.md$/, ""))
+    .trim();
+}
+
 // ---------------------------------------------------------------- Campcraft
 
 export interface CampActivity {
@@ -681,7 +689,7 @@ export async function turnSpec(ctx: Ctx, ref: string): Promise<PicksSpec> {
   const targets: PickOption[] = [
     { label: "—" },
     ...foes.map((f) => ({
-      label: f.name,
+      label: plainName(f.name),
       detail:
         [f.current !== undefined ? `HP ${f.current}${f.max ? `/${f.max}` : ""}` : "", ...(f.conditions ?? [])]
           .filter(Boolean)
@@ -761,7 +769,7 @@ export async function turnSpec(ctx: Ctx, ref: string): Promise<PicksSpec> {
     title: `Round ${state.combat?.round ?? "?"}: ${state.scenes[state.scenes.length - 1]?.context ?? file.basename}`,
     subtitle: file.basename,
     intro: order.length
-      ? [`Order: ${order.map((o) => `${o.name}${o.init !== undefined ? ` (${o.init})` : ""}`).join(", ")}.`]
+      ? [`Order: ${order.map((o) => `${plainName(o.name)}${o.init !== undefined ? ` (${o.init})` : ""}`).join(", ")}.`]
       : [],
     pcs,
     questions: [],
@@ -770,7 +778,7 @@ export async function turnSpec(ctx: Ctx, ref: string): Promise<PicksSpec> {
           {
             title: "Foes",
             items: foes.map((f) => ({
-              name: f.name,
+              name: plainName(f.name),
               detail: [
                 f.current !== undefined ? `HP ${f.current}${f.max ? `/${f.max}` : ""}` : "",
                 ...(f.conditions ?? []),

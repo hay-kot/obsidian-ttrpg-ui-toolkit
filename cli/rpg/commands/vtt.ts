@@ -379,24 +379,18 @@ function dataUrlFromFile(filePath: string): string {
   return `data:${imageMimeType(ext)};base64,${bytesToBase64(bytes)}`;
 }
 
-/** Build a standalone interactive HTML battle-map artifact from a `.vtt.json`, `.dd2vtt`, or folder. */
-export function buildVttArtifactCommand(
+/** The levels of a `.vtt.json`, `.dd2vtt` or folder of them, images embedded, the tokens on the first. */
+export function vttArtifactLevels(
   vaultRoot: string,
   target: string,
-  opts: {
-    out?: string;
-    title?: string;
-    tokens?: string[];
-    view?: "player" | "gm";
-    vision?: number;
-    recursive?: boolean;
-  } = {}
-): VttArtifactResult {
+  tokens: VttArtifactToken[] = [],
+  recursive = false
+): { levels: VttArtifactLevel[]; absTarget: string; isDir: boolean } {
   const absTarget = resolveTarget(vaultRoot, target);
   const st = statSync(absTarget);
   const metaFiles = st.isFile()
     ? [absTarget]
-    : collectFiles(absTarget, (name) => isVttMetaPath(name) || isVttBundlePath(name), Boolean(opts.recursive));
+    : collectFiles(absTarget, (name) => isVttMetaPath(name) || isVttBundlePath(name), recursive);
 
   // Prefer .vtt.json over sibling .dd2vtt when both sit in the same folder
   const byStem = new Map<string, string>();
@@ -409,7 +403,6 @@ export function buildVttArtifactCommand(
     throw new Error(`No .vtt.json or .dd2vtt files found in ${target}.`);
   }
 
-  const extraTokens = (opts.tokens ?? []).map(parseArtifactToken);
   const levels: VttArtifactLevel[] = [];
 
   for (const filePath of chosen) {
@@ -438,11 +431,33 @@ export function buildVttArtifactCommand(
       scale: 5,
       imageDataUrl,
       vtt,
-      tokens: levels.length === 0 ? extraTokens : [],
+      tokens: levels.length === 0 ? tokens : [],
     });
   }
+  return { levels, absTarget, isDir: st.isDirectory() };
+}
 
-  const defaultStem = st.isDirectory() ? basename(absTarget) : vttStem(basename(absTarget));
+/** Build a standalone interactive HTML battle-map artifact from a `.vtt.json`, `.dd2vtt`, or folder. */
+export function buildVttArtifactCommand(
+  vaultRoot: string,
+  target: string,
+  opts: {
+    out?: string;
+    title?: string;
+    tokens?: string[];
+    view?: "player" | "gm";
+    vision?: number;
+    recursive?: boolean;
+  } = {}
+): VttArtifactResult {
+  const { levels, absTarget, isDir } = vttArtifactLevels(
+    vaultRoot,
+    target,
+    (opts.tokens ?? []).map(parseArtifactToken),
+    Boolean(opts.recursive)
+  );
+
+  const defaultStem = isDir ? basename(absTarget) : vttStem(basename(absTarget));
   const title = opts.title ?? prettyLevelName(defaultStem);
   const outPath = opts.out ? resolve(opts.out) : resolve(dirname(absTarget), `${defaultStem}-vtt.html`);
   mkdirSync(dirname(outPath), { recursive: true });
