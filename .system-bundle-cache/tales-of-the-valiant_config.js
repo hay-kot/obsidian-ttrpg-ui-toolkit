@@ -6655,6 +6655,7 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
         name,
         type: data.type,
         cr: data.cr,
+        mainCr: data.mainCr,
         habitat: data.habitat,
         treasure: data.treasure,
         category: data.category,
@@ -6663,11 +6664,18 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
         abilities: data.abilities,
         unknownAbilities: data.unknownAbilities,
         features: resolved,
+        allFeatures: data.allFeatures,
+        ranks: data.ranks,
+        crRange: data.crRange,
+        themes: data.themes,
+        activeTheme: data.activeTheme,
         body: data.text,
+        sourcePath: filePath,
         role: data.role,
         subrole: data.subrole,
         balance: data.balance,
-        source: data.source
+        source: data.source,
+        hostSource: data.hostSource
       }
     );
   };
@@ -7028,10 +7036,14 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
         cancelled = true;
       };
     }, [data, name, sourcePath]);
+    const hideLore = Boolean(
+      Array.isArray(self._callArgs) && self._callArgs.some((a) => String(a).trim().toLowerCase() === "no-lore")
+    );
     return React27.createElement(import_rpg_ui_toolkit26.StatblockMonster, {
       name: data.name || name,
       type: data.type,
       cr: data.cr,
+      mainCr: data.mainCr,
       habitat: data.habitat,
       treasure: data.treasure,
       category: data.category,
@@ -7040,10 +7052,18 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
       abilities: data.abilities,
       unknownAbilities: data.unknownAbilities,
       features: resolved,
-      body: data.text,
+      allFeatures: data.allFeatures,
+      ranks: data.ranks,
+      crRange: data.crRange,
+      themes: data.themes,
+      activeTheme: data.activeTheme,
+      body: hideLore ? void 0 : data.text,
       sourcePath,
       role: data.role,
-      subrole: data.subrole
+      subrole: data.subrole,
+      balance: data.balance,
+      source: data.source,
+      hostSource: data.hostSource
     });
   }
   function StatGroupCall({
@@ -7420,6 +7440,7 @@ ${ctx.content.slice(firstNl)}` : `**${name}.** ${ctx.content}`;
           const raw2 = m[3];
           const sepIdx2 = raw2.indexOf("\n---\n");
           const head = sepIdx2 >= 0 ? raw2.slice(0, sepIdx2) : raw2;
+          const monsterBody = sepIdx2 >= 0 ? raw2.slice(sepIdx2 + 5).trim() || void 0 : void 0;
           if (head.trim()) {
             try {
               const { parseYaml } = __require("obsidian");
@@ -7430,7 +7451,13 @@ ${ctx.content.slice(firstNl)}` : `**${name}.** ${ctx.content}`;
             } catch (e) {
             }
           }
-          const self = { ...ctx.frontmatter, ...fenceFm };
+          const self = {
+            ...ctx.frontmatter,
+            ...fenceFm,
+            ...monsterBody && !fenceFm.text && !fenceFm.lore ? { text: monsterBody } : {},
+            ...(args == null ? void 0 : args.length) ? { _callArgs: args } : {},
+            ...ctx.params && Object.keys(ctx.params).length ? { _callParams: ctx.params } : {}
+          };
           return React27.createElement(StatMonsterCall, {
             self,
             sourcePath: ctx.file,

@@ -46,6 +46,7 @@ import type { SimHandler } from "./dispatch";
 import { rulesOf, UsageError, type Rank, type SimOptions } from "./flags";
 import {
   bestiaryPaths,
+  bestiaryVariantSpecs,
   categoryHabitat,
   linkNames,
   loadMonster,
@@ -236,99 +237,103 @@ export const simSuggest: SimHandler = async (ctx: Ctx, options: SimOptions) => {
       exclude("unresolvable");
       continue;
     }
-    let cr: Rational;
-    try {
-      cr = parseCr(state.data.cr ?? "");
-    } catch {
-      exclude("unresolvable");
-      continue;
-    }
 
-    // Nothing to add to a total, whatever the filters say: counted as cr-0 so `excluded` tells it apart.
-    if (cr.num === 0) {
-      exclude("cr-0");
-      continue;
-    }
+    for (const variant of bestiaryVariantSpecs(state, ctx)) {
+      let cr: Rational;
+      try {
+        cr = parseCr(variant.data.cr ?? "");
+      } catch {
+        exclude("unresolvable");
+        continue;
+      }
 
-    if (habitatFilter !== undefined) {
-      const habitat = linkNames(state.data.habitat ?? categoryHabitat(ctx, state.data.category, state.file.path));
-      if (!habitat.some((h) => wordKey(h) === habitatFilter)) {
+      // Nothing to add to a total, whatever the filters say: counted as cr-0 so `excluded` tells it apart.
+      if (cr.num === 0) {
+        exclude("cr-0");
+        continue;
+      }
+
+      if (habitatFilter !== undefined) {
+        const habitat = linkNames(variant.data.habitat ?? categoryHabitat(ctx, variant.data.category, state.file.path));
+        if (!habitat.some((h) => wordKey(h) === habitatFilter)) {
+          exclude("filtered");
+          continue;
+        }
+      }
+      if (typeFilter !== undefined && !plainType(variant.data.type).toLowerCase().includes(typeFilter)) {
         exclude("filtered");
         continue;
       }
-    }
-    if (typeFilter !== undefined && !plainType(state.data.type).toLowerCase().includes(typeFilter)) {
-      exclude("filtered");
-      continue;
-    }
-    if (keywords.length > 0) {
-      const source = ctx.metadataCache.frontmatterOf(state.file)?.source;
-      const texts = [
-        state.file.basename,
-        plainType(state.data.type ?? ""),
-        ...linkNames(state.data.category),
-        ...(typeof source === "string" ? [source] : []),
-      ];
-      if (!anyWordIn(keywords, texts)) {
+      if (keywords.length > 0) {
+        const source = variant.data.source ?? ctx.metadataCache.frontmatterOf(state.file)?.source;
+        const texts = [
+          variant.data.name || state.file.basename,
+          state.file.basename,
+          plainType(variant.data.type ?? ""),
+          ...linkNames(variant.data.category),
+          ...(typeof source === "string" ? [source] : []),
+        ];
+        if (!anyWordIn(keywords, texts)) {
+          exclude("filtered");
+          continue;
+        }
+      }
+      if (crFilter !== undefined && cmpCr(cr, crFilter) !== 0) {
         exclude("filtered");
         continue;
       }
-    }
-    if (crFilter !== undefined && cmpCr(cr, crFilter) !== 0) {
-      exclude("filtered");
-      continue;
-    }
 
-    if (maxSingle !== undefined && cmpCr(cr, maxSingle) > 0) {
-      exclude("above-tier");
-      continue;
-    }
-    if (cmpCr(addCr(baseCr, cr), cap) > 0) {
-      exclude("out-of-range");
-      continue;
-    }
+      if (maxSingle !== undefined && cmpCr(cr, maxSingle) > 0) {
+        exclude("above-tier");
+        continue;
+      }
+      if (cmpCr(addCr(baseCr, cr), cap) > 0) {
+        exclude("out-of-range");
+        continue;
+      }
 
-    let monster;
-    try {
-      monster = await loadMonster(ctx, path);
-    } catch {
-      exclude("unresolvable");
-      continue;
-    }
-    if (!monster.actor.actions.some(isDamaging)) {
-      exclude("no-damaging-action");
-      continue;
-    }
+      let monster;
+      try {
+        monster = await loadMonster(ctx, variant.spec);
+      } catch {
+        exclude("unresolvable");
+        continue;
+      }
+      if (!monster.actor.actions.some(isDamaging)) {
+        exclude("no-damaging-action");
+        continue;
+      }
 
-    // The actor is shared across counts; the engine copies it per combatant.
-    for (let count = 1; count <= maxCount; count++) {
-      const total = addCr(baseCr, mulCr(cr, { num: count, den: 1 }));
-      if (cmpCr(total, cap) > 0) break;
-      const summary = runMonteCarlo({
-        party: party.actors,
-        monsters: [
-          ...baseGroups.map(({ monster: b, count: n }) => ({ actor: b.actor, count: n })),
-          { actor: monster.actor, count },
-        ],
-        seed: options.seed,
-        trials: options.trials,
-        roundCap: options.rounds,
-        rules: rulesOf(options),
-      });
-      const compact = compactSummary(summary);
-      found.push({
-        total,
-        outcome: Math.round(outcomeDistance(compact, difficulty) * 1e9) / 1e9,
-        entry: {
-          composition: { note: monster.note, count, cr: formatCr(cr) },
-          ...(options.base.length > 0 ? { base: baseSummary } : {}),
-          totalCr: formatCr(total),
-          label: labelEncounter(levels, total).label,
-          ...compact,
-          fit: classifyFit(compact, difficulty),
-        },
-      });
-      if (options.rank === "outcome" && compact.tpkRate >= OUTCOME_STOP_TPK) break;
+      // The actor is shared across counts; the engine copies it per combatant.
+      for (let count = 1; count <= maxCount; count++) {
+        const total = addCr(baseCr, mulCr(cr, { num: count, den: 1 }));
+        if (cmpCr(total, cap) > 0) break;
+        const summary = runMonteCarlo({
+          party: party.actors,
+          monsters: [
+            ...baseGroups.map(({ monster: b, count: n }) => ({ actor: b.actor, count: n })),
+            { actor: monster.actor, count },
+          ],
+          seed: options.seed,
+          trials: options.trials,
+          roundCap: options.rounds,
+          rules: rulesOf(options),
+        });
+        const compact = compactSummary(summary);
+        found.push({
+          total,
+          outcome: Math.round(outcomeDistance(compact, difficulty) * 1e9) / 1e9,
+          entry: {
+            composition: { note: monster.note, count, cr: formatCr(cr) },
+            ...(options.base.length > 0 ? { base: baseSummary } : {}),
+            totalCr: formatCr(total),
+            label: labelEncounter(levels, total).label,
+            ...compact,
+            fit: classifyFit(compact, difficulty),
+          },
+        });
+        if (options.rank === "outcome" && compact.tpkRate >= OUTCOME_STOP_TPK) break;
+      }
     }
   }
 

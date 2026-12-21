@@ -26,7 +26,7 @@ import type { Ctx } from "../app";
 import { bestiaryAliases, bestiaryNoteNamed } from "./aliases";
 import { UsageError } from "./flags";
 import { loadTemplates, templateNamed, type LoadedTemplate } from "./templates";
-import { bestiaryPaths, categoryHabitat, linkNames, readMonsterNote } from "./monsters";
+import { bestiaryPaths, bestiaryVariantSpecs, categoryHabitat, linkNames, readMonsterNote } from "./monsters";
 
 /** The bestiary as the draft reads it: the name index and each note's habitat names. */
 interface Bestiary {
@@ -46,11 +46,13 @@ export function bestiaryOf(ctx: Ctx): Bestiary {
   for (const path of bestiaryPaths(ctx)) {
     const state = readMonsterNote(ctx, path);
     if (state.kind !== "monster") continue;
-    entries.push({
-      note: path,
-      name: state.data.name || state.file.basename,
-      ...(state.data.cr ? { cr: state.data.cr } : {}),
-    });
+    for (const variant of bestiaryVariantSpecs(state, ctx)) {
+      entries.push({
+        note: variant.spec,
+        name: variant.data.name || state.file.basename,
+        ...(variant.data.cr ? { cr: variant.data.cr } : {}),
+      });
+    }
   }
   const habitats = new Map<string, string[]>();
   let vocabulary: Set<string> | undefined;
@@ -61,16 +63,17 @@ export function bestiaryOf(ctx: Ctx): Bestiary {
       return vocabulary;
     },
     habitat(note) {
-      let names = habitats.get(note);
+      const baseNote = note.replace(/@.+$/, "");
+      let names = habitats.get(baseNote);
       if (!names) {
-        const state = readMonsterNote(ctx, note);
+        const state = readMonsterNote(ctx, baseNote);
         names =
           state.kind === "monster"
             ? linkNames(state.data.habitat ?? categoryHabitat(ctx, state.data.category, state.file.path)).map((h) =>
                 h.toLowerCase()
               )
             : [];
-        habitats.set(note, names);
+        habitats.set(baseNote, names);
       }
       return names;
     },

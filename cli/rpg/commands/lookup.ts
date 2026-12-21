@@ -6,6 +6,8 @@
 
 import { parse as parseYaml } from "yaml";
 import type { StatblockActionGuidance } from "lib/domains/encounter-sim/action-guidance";
+import { mapMonster } from "lib/domains/statblocks/monster-fields";
+import { parseInlineMonsterModifiers } from "lib/domains/statblocks/variable-cr";
 import type { Ctx } from "../app";
 import { loadMonster } from "../sim/monsters";
 
@@ -23,7 +25,9 @@ export interface LookupResult {
 const FENCE = /^(`{3,})\s*rpg\s+([\w.-]+)[^\n]*\n(?:([\s\S]*?)\n)??\1\s*$/gm;
 
 export async function lookupNote(ctx: Ctx, ref: string, full = false): Promise<LookupResult> {
-  const file = ctx.note(ref);
+  const mod = parseInlineMonsterModifiers(ref);
+  const cleanRef = mod.cleanText;
+  const file = ctx.note(cleanRef);
   const raw = ctx.vault.readSync(file).replace(/^---\n[\s\S]*?\n---\n?/, "");
   const blocks: LookupResult["blocks"] = [];
   for (const m of raw.matchAll(FENCE)) {
@@ -51,19 +55,29 @@ export async function lookupNote(ctx: Ctx, ref: string, full = false): Promise<L
     .replace(/!\[\[[^\]]*\]\]/g, "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
-  if (!full && prose.length > 6000) prose = `${prose.slice(0, 6000)} … (more with --full)`;
 
   let resolvedFeatures: LookupResult["resolvedFeatures"];
   let roleplayBaseline: LookupResult["roleplayBaseline"];
-  if (blocks.some((b) => b.meta === "stat.monster")) {
+  const monsterBlock = blocks.find((b) => b.meta === "stat.monster");
+  if (monsterBlock && monsterBlock.data && typeof monsterBlock.data === "object" && !Array.isArray(monsterBlock.data)) {
+    const mappedVariant = mapMonster({
+      ...(monsterBlock.data as Record<string, unknown>),
+      ...(!cleanRef.includes("/") ? { _targetHint: cleanRef } : {}),
+      ...(mod.theme ? { _theme: mod.theme } : {}),
+      ...(mod.cr ? { _cr: mod.cr } : {}),
+    });
+    if (mappedVariant.text && (!prose || /^#\s+[^\n]+$/.test(prose))) {
+      prose = mappedVariant.text;
+    }
     try {
-      const loaded = await loadMonster(ctx, file.path);
+      const loaded = await loadMonster(ctx, ref);
       if (loaded.features.length > 0) resolvedFeatures = loaded.features;
       if (loaded.guidance) roleplayBaseline = loaded.guidance;
     } catch {
       // Partial or malformed statblocks fall back cleanly to raw block data.
     }
   }
+  if (!full && prose.length > 6000) prose = `${prose.slice(0, 6000)} … (more with --full)`;
 
   return {
     note: file.path,

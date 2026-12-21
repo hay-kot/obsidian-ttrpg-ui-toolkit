@@ -5,6 +5,8 @@
  * names (an image named for it in the icons folder).
  */
 
+import { parse as parseYaml } from "yaml";
+
 /** The frontmatter key holding a battle map token's picture (a PC's sheet, a foe's statblock). */
 export const TOKEN_IMAGE_KEY = "token_image";
 
@@ -15,7 +17,17 @@ const FENCE_IMAGE_KEYS = ["image", "icon", "art", "portrait", "src"];
 
 export type ImageTarget =
   | { kind: "frontmatter"; key: string; value?: string; label: string }
-  | { kind: "fence"; fence: number; meta: string; key: string; value?: string; owner?: string; label: string }
+  | {
+      kind: "fence";
+      fence: number;
+      meta: string;
+      key: string;
+      value?: string;
+      owner?: string;
+      /** Nested YAML mapping path inside `stat.monster` (`["ranks", "12"]` or `["themes", "Frost"]`). */
+      sectionPath?: string[];
+      label: string;
+    }
   | { kind: "icon"; name: string; label: string };
 
 interface Fence {
@@ -85,8 +97,9 @@ export function imageTargets(text: string, basename: string, add?: string): Imag
     }
     // Its own label, now its name is known; and an image it could add.
     for (const t of out)
-      if (t.kind === "fence" && t.fence === fence) t.label = `${f.meta}${owner ? ` "${owner}"` : ""} · ${t.key}`;
-    const addable = /^item\./.test(f.meta) ? "image" : /^(feature|stat)\./.test(f.meta) ? "icon" : undefined;
+      if (t.kind === "fence" && t.fence === fence && !t.sectionPath)
+        t.label = `${f.meta}${owner ? ` "${owner}"` : ""} · ${t.key}`;
+    const addable = /^(item|stat)\./.test(f.meta) ? "image" : /^feature\./.test(f.meta) ? "icon" : undefined;
     if (addable && !present.has(addable)) {
       out.push({
         kind: "fence",
@@ -96,6 +109,66 @@ export function imageTargets(text: string, basename: string, add?: string): Imag
         ...(owner ? { owner } : {}),
         label: `${f.meta}${owner ? ` "${owner}"` : ""} · add ${addable}`,
       });
+    }
+    if (f.meta === "stat.monster") {
+      try {
+        const parsed = parseYaml(lines.slice(from, to).join("\n"));
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          const obj = parsed as Record<string, unknown>;
+          const mainCr = obj.cr !== undefined ? String(obj.cr).trim() : "";
+          const baseName = typeof obj.name === "string" && obj.name.trim() ? obj.name.trim() : basename;
+          if (obj.ranks && typeof obj.ranks === "object" && !Array.isArray(obj.ranks)) {
+            for (const [crKey, rawRank] of Object.entries(obj.ranks as Record<string, unknown>)) {
+              if (!rawRank || typeof rawRank !== "object" || Array.isArray(rawRank)) continue;
+              if (crKey.trim() === mainCr) continue;
+              const r = rawRank as Record<string, unknown>;
+              const rName =
+                typeof r.name === "string" && r.name.trim()
+                  ? r.name.trim()
+                  : `${baseName} (${typeof r.label === "string" && r.label.trim() ? r.label.trim() : `CR ${crKey}`})`;
+              const rImg =
+                typeof r.image === "string" && r.image.trim() && !/^none$/i.test(r.image.trim())
+                  ? r.image.trim()
+                  : undefined;
+              names.add(rName);
+              out.push({
+                kind: "fence",
+                fence,
+                meta: f.meta,
+                key: "image",
+                owner: rName,
+                sectionPath: ["ranks", crKey],
+                ...(rImg ? { value: rImg } : {}),
+                label: `stat.monster "${rName}" (CR ${crKey}) · ${rImg ? "image" : "add image"}`,
+              });
+            }
+          }
+          if (obj.themes && typeof obj.themes === "object" && !Array.isArray(obj.themes)) {
+            for (const [themeKey, rawTheme] of Object.entries(obj.themes as Record<string, unknown>)) {
+              if (!rawTheme || typeof rawTheme !== "object" || Array.isArray(rawTheme)) continue;
+              const t = rawTheme as Record<string, unknown>;
+              const tName = typeof t.name === "string" && t.name.trim() ? t.name.trim() : `${themeKey} ${baseName}`;
+              const tImg =
+                typeof t.image === "string" && t.image.trim() && !/^none$/i.test(t.image.trim())
+                  ? t.image.trim()
+                  : undefined;
+              names.add(tName);
+              out.push({
+                kind: "fence",
+                fence,
+                meta: f.meta,
+                key: "image",
+                owner: tName,
+                sectionPath: ["themes", themeKey],
+                ...(tImg ? { value: tImg } : {}),
+                label: `stat.monster "${tName}" (${themeKey}) · ${tImg ? "image" : "add image"}`,
+              });
+            }
+          }
+        }
+      } catch {
+        /* ignore malformed YAML head */
+      }
     }
     // A character's sheet can hold a portrait, even before it has one.
     if (
@@ -154,13 +227,80 @@ export function imageValue(file: string, old: string | undefined): string {
   return `![[${file}${size ? `|${size}` : ""}]]`;
 }
 
-/** The note with a block's key set to `value` — replaced where it is, else added after `name:`. */
-export function setFenceKey(text: string, fence: number, key: string, value: string): string {
+/** The note with a block's key set to `value` — replaced where it is, else added after `name:` (or inside `sectionPath`). */
+export function setFenceKey(text: string, fence: number, key: string, value: string, sectionPath?: string[]): string {
   const lines = text.split("\n");
   const f = rpgFences(text)[fence];
   if (!f) return text;
   const [from, to] = headRange(lines, f);
-  const line = `${key}: "${value.replace(/"/g, '\\"')}"`;
+  const escapedVal = `"${value.replace(/"/g, '\\"')}"`;
+
+  if (sectionPath && sectionPath.length > 0) {
+    let segStart = from;
+    let segEnd = to;
+    let parentIndent = -1;
+    for (const step of sectionPath) {
+      let foundLine = -1;
+      let foundIndent = 0;
+      const escStep = step.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const keyRe = new RegExp(`^(\\s*)(?:["']${escStep}["']|${escStep}):\\s*(?:#.*)?$`);
+      for (let i = segStart; i < segEnd; i++) {
+        const trimmed = lines[i].trim();
+        if (!trimmed || trimmed.startsWith("#")) continue;
+        const ind = lines[i].match(/^(\s*)/)?.[1].length ?? 0;
+        if (parentIndent >= 0 && ind <= parentIndent) break;
+        if (parentIndent >= 0 && ind > parentIndent + 4) continue;
+        if (keyRe.test(lines[i])) {
+          foundLine = i;
+          foundIndent = ind;
+          break;
+        }
+      }
+      if (foundLine < 0) return text;
+      segStart = foundLine + 1;
+      parentIndent = foundIndent;
+      let nextEnd = segEnd;
+      for (let j = segStart; j < segEnd; j++) {
+        const trimmed = lines[j].trim();
+        if (!trimmed || trimmed.startsWith("#")) continue;
+        const ind = lines[j].match(/^(\s*)/)?.[1].length ?? 0;
+        if (ind <= foundIndent) {
+          nextEnd = j;
+          break;
+        }
+      }
+      segEnd = nextEnd;
+    }
+
+    let childIndent = parentIndent + 2;
+    for (let i = segStart; i < segEnd; i++) {
+      const trimmed = lines[i].trim();
+      if (!trimmed || trimmed.startsWith("#")) continue;
+      childIndent = lines[i].match(/^(\s*)/)?.[1].length ?? childIndent;
+      break;
+    }
+    const pad = " ".repeat(childIndent);
+    const childLine = `${pad}${key}: ${escapedVal}`;
+    const childKeyRe = new RegExp(`^${pad}${key}:`);
+    for (let i = segStart; i < segEnd; i++) {
+      if (childKeyRe.test(lines[i])) {
+        lines[i] = childLine;
+        return lines.join("\n");
+      }
+    }
+    const nameRe = new RegExp(`^${pad}name:`);
+    let insertAt = segStart;
+    for (let i = segStart; i < segEnd; i++) {
+      if (nameRe.test(lines[i])) {
+        insertAt = i + 1;
+        break;
+      }
+    }
+    lines.splice(insertAt, 0, childLine);
+    return lines.join("\n");
+  }
+
+  const line = `${key}: ${escapedVal}`;
   for (let i = from; i < to; i++) {
     if (new RegExp(`^${key}:`).test(lines[i])) {
       lines[i] = line;

@@ -87,4 +87,37 @@ describe("a battle map token's picture", () => {
     expect(labels).toContain("Frontmatter · token_image");
     expect(labels).not.toContain("Frontmatter · add token_image");
   });
+
+  it("exposes and writes per-rank and per-theme image targets on consolidated stat.monster notes", () => {
+    const F = "```";
+    const mage = [
+      "# Mage",
+      `${F}rpg stat.monster`,
+      'name: "Mage"',
+      'image: "![[mage.webp|384]]"',
+      'cr: "6"',
+      "ranks:",
+      '  "6":',
+      '    name: "Mage"',
+      '    label: "Mage"',
+      '  "12":',
+      '    name: "Archmage"',
+      '    label: "Archmage"',
+      "themes:",
+      "  Frost:",
+      '    name: "Frost Mage"',
+      '    cr: "7"',
+      F,
+    ].join("\n");
+    const targets = imageTargets(mage, "Mage");
+    expect(targets.filter((t) => t.kind === "fence").map((t) => t.label)).toEqual([
+      'stat.monster "Mage" · image',
+      'stat.monster "Archmage" (CR 12) · add image',
+      'stat.monster "Frost Mage" (Frost) · add image',
+    ]);
+    const withArch = setFenceKey(mage, 0, "image", "![[archmage.webp|384]]", ["ranks", "12"]);
+    expect(withArch).toContain('  "12":\n    name: "Archmage"\n    image: "![[archmage.webp|384]]"');
+    const withFrost = setFenceKey(withArch, 0, "image", "![[frost-mage.webp|384]]", ["themes", "Frost"]);
+    expect(withFrost).toContain('  Frost:\n    name: "Frost Mage"\n    image: "![[frost-mage.webp|384]]"');
+  });
 });

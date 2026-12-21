@@ -14,7 +14,9 @@ import {
   type MonsterAlias,
   type MonsterIndex,
 } from "lib/domains/encounter-catalog/monster-index";
+import { monsterVariantsOfYaml } from "lib/domains/statblocks/variable-cr";
 import type { Ctx } from "../app";
+import { fencesOf } from "../fences";
 import { noteStem } from "lib/domains/encounter-catalog/words";
 
 export const ALIASES_NOTE = "tales-of-the-valiant/gm-tools/encounter-catalog/Bestiary aliases.md";
@@ -89,10 +91,11 @@ export function bestiaryAliases(ctx: Ctx): AliasRead {
 }
 
 const indexes = new WeakMap<Ctx, MonsterIndex>();
+const deepIndexes = new WeakMap<Ctx, MonsterIndex>();
 
 /**
  * The bestiary note a name stands for when it is not a note: "Goblin" is `Goblin, A`, "dire wolf" is
- * `Wolf, Dire`, an alias its note. Undefined when nothing answers.
+ * `Wolf, Dire`, an alias or merged rank/theme ("Frost Mage", "Bandit Captain") its host note.
  */
 export function bestiaryNoteNamed(ctx: Ctx, name: string): string | undefined {
   let index = indexes.get(ctx);
@@ -103,5 +106,40 @@ export function bestiaryNoteNamed(ctx: Ctx, name: string): string | undefined {
     );
     indexes.set(ctx, index);
   }
-  return lookupName(index, name)?.note;
+  const fast = lookupName(index, name)?.note;
+  if (fast) return fast;
+
+  let deep = deepIndexes.get(ctx);
+  if (!deep) {
+    const extraAliases: MonsterAlias[] = [...bestiaryAliases(ctx).aliases];
+    for (const p of notePaths(ctx)) {
+      const f = ctx.vault.getFileByPath(p);
+      if (!f) continue;
+      const fm = ctx.metadataCache.frontmatterOf(f);
+      const fmAliases = fm?.aliases ?? fm?.alias;
+      const list = Array.isArray(fmAliases) ? fmAliases : typeof fmAliases === "string" ? [fmAliases] : [];
+      for (const a of list) {
+        if (typeof a === "string" && a.trim()) extraAliases.push({ phrase: a.trim(), note: p });
+      }
+      const fence = fencesOf(ctx.vault.readSync(f), "stat.monster")[0];
+      if (fence && /\b(?:ranks|themes)\s*:/.test(fence)) {
+        try {
+          const parsed = parseYaml(fence.split(/\n---\s*\n/)[0]);
+          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+            for (const v of monsterVariantsOfYaml(parsed as Record<string, unknown>, f.basename)) {
+              extraAliases.push({ phrase: v.name, note: p });
+            }
+          }
+        } catch {
+          // Ignore malformed YAML
+        }
+      }
+    }
+    deep = buildMonsterIndex(
+      notePaths(ctx).map((p) => ({ note: p, name: basename(p) })),
+      extraAliases
+    );
+    deepIndexes.set(ctx, deep);
+  }
+  return lookupName(deep, name)?.note;
 }

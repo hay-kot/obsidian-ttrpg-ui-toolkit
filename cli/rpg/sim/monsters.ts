@@ -44,9 +44,10 @@ import {
   type WeaponAttackAction,
 } from "lib/domains/encounter-sim/types";
 import { parseRole, parseSubrole, type MonsterRole, type Subrole } from "lib/domains/encounter-sim/monster-role";
-import { mapCategory, mapMonster } from "lib/domains/statblocks/monster-fields";
+import { mapCategory, mapMonster, parseCrNumeric } from "lib/domains/statblocks/monster-fields";
 import { resolveStatFeatures } from "lib/domains/statblocks/resolve-features";
 import { isStatFeatureRef, type ResolvedStatFeature, type StatMonsterData } from "lib/domains/statblocks/types";
+import { matchMonsterCallOverride, monsterVariantsOfYaml } from "lib/domains/statblocks/variable-cr";
 import type { Ctx } from "../app";
 import { fencesOf } from "../fences";
 import { bestiaryNoteNamed } from "./aliases";
@@ -165,6 +166,46 @@ export function readMonsterNote(ctx: Ctx, path: string): MonsterNoteState {
   if (!data.cr) missing.push("cr");
   if (missing.length) return { kind: "unresolvable", why: `the stat.monster fence lacks ${missing.join(", ")}` };
   return { kind: "monster", data, file, yaml: raw };
+}
+
+/**
+ * Enumerates all distinct authored variants (themes × explicit ranks) of a monster note so
+ * bestiary sweeps (`suggest`, `roles`, `build`) see every merged creature at its own CR and theme.
+ */
+export function bestiaryVariantSpecs(
+  state: Extract<MonsterNoteState, { kind: "monster" }>,
+  ctx?: Ctx
+): Array<{ spec: string; data: StatMonsterData; isDefaultMain: boolean }> {
+  const variants = monsterVariantsOfYaml(state.yaml, state.file.basename);
+  if (variants.length <= 1 && (!variants[0] || variants[0].isDefaultMain)) {
+    return [{ spec: state.file.path, data: state.data, isDefaultMain: true }];
+  }
+  const defaultMainName = (state.data.name || state.file.basename).trim().toLowerCase();
+  return variants.map((v) => {
+    if (v.isDefaultMain) {
+      return { spec: state.file.path, data: state.data, isDefaultMain: true };
+    }
+    const data = mapMonster({
+      ...state.yaml,
+      ...(v.theme ? { _theme: v.theme } : {}),
+      _cr: v.cr,
+    });
+    if (
+      ctx &&
+      v.name.trim().toLowerCase() !== defaultMainName &&
+      (ctx.vault.resolveLink(v.name)?.path === state.file.path || bestiaryNoteNamed(ctx, v.name) === state.file.path)
+    ) {
+      return { spec: v.name, data, isDefaultMain: false };
+    }
+    const themeMainCr = v.theme
+      ? state.data.themes?.find((t) => t.key === v.theme)?.cr
+      : (state.data.mainCr ?? state.data.cr);
+    const modParts: string[] = [];
+    if (v.theme) modParts.push(`theme=${v.theme}`);
+    if (v.cr !== themeMainCr) modParts.push(`cr=${v.cr}`);
+    const spec = modParts.length > 0 ? `${state.file.path}@${modParts.join(",")}` : state.file.path;
+    return { spec, data, isDefaultMain: false };
+  });
 }
 
 /** A CR as a number: "1/2" is 0.5. */
@@ -538,18 +579,23 @@ function monsterSpells(
 }
 
 /** A bestiary note as a combatant. Throws naming the note (or the note and feature ref) it cannot load. */
-/** "Mage with Void-Blessed" / "Owlbear at CR 6" / "Goblin@cr=2": optional template and fluid CR override. */
-function splitTemplateAndCr(ref: string): { note: string; template?: string; crSpec?: string } {
+/** "Mage with Void-Blessed" / "Owlbear at CR 6" / "Mage@theme=Frost,cr=3": optional template, theme, and CR override. */
+function splitTemplateAndCr(ref: string): { note: string; template?: string; crSpec?: string; themeSpec?: string } {
   let rest = ref.trim();
   let crSpec: string | undefined;
+  let themeSpec: string | undefined;
   let template: string | undefined;
 
-  // Match trailing `@cr=<val>` or `at CR <val>` before or after `with <template>`
-  const extractCr = (s: string): string => {
-    const atTag = s.match(/^(.+?)(?:\s*@cr=([+-]?\d+(?:\/\d+)?))$/i);
-    if (atTag) {
-      crSpec = atTag[2].trim();
-      return atTag[1].trim();
+  const extractMods = (s: string): string => {
+    const atMods = s.match(/^(.+?)\s*@((?:(?:cr|theme)=[^,\s]+,?)+)$/i);
+    if (atMods) {
+      for (const part of atMods[2].split(",")) {
+        const kv = part.trim().match(/^(cr|theme)=(.+)$/i);
+        if (!kv) continue;
+        if (kv[1].toLowerCase() === "cr") crSpec = kv[2].trim();
+        else themeSpec = kv[2].trim();
+      }
+      return atMods[1].trim();
     }
     const atWords = s.match(/^(.+?)\s+at\s+CR\s+([+-]?\d+(?:\/\d+)?)$/i);
     if (atWords) {
@@ -559,13 +605,18 @@ function splitTemplateAndCr(ref: string): { note: string; template?: string; crS
     return s;
   };
 
-  rest = extractCr(rest);
+  rest = extractMods(rest);
   const m = rest.match(/^(.+?)\s+with\s+(?:the\s+)?(.+?)(?:\s+template)?$/i);
   if (m) {
     template = m[2].trim();
-    rest = extractCr(m[1].trim());
+    rest = extractMods(m[1].trim());
   }
-  return { note: rest, ...(template ? { template } : {}), ...(crSpec ? { crSpec } : {}) };
+  return {
+    note: rest,
+    ...(template ? { template } : {}),
+    ...(crSpec ? { crSpec } : {}),
+    ...(themeSpec ? { themeSpec } : {}),
+  };
 }
 
 /** A creature and a template as the one reference the simulator loads: "Mage with Void-Blessed". */
@@ -574,7 +625,7 @@ export function withTemplate(note: string, template: string | undefined): string
 }
 
 export async function loadMonster(ctx: Ctx, ref: string): Promise<LoadedMonster> {
-  const { note: baseRef, template, crSpec } = splitTemplateAndCr(ref);
+  const { note: baseRef, template, crSpec: explicitCrSpec, themeSpec } = splitTemplateAndCr(ref);
   const file = findFile(ctx, baseRef);
   if (!file) throw new Error(`No monster note "${baseRef}"`);
   // A name ("Goblin") reads through readMonsterNote, which looks past a note of the same name that is no monster.
@@ -582,25 +633,70 @@ export async function loadMonster(ctx: Ctx, ref: string): Promise<LoadedMonster>
   if (state.kind === "non-monster") throw new Error(`"${baseRef}" is not a monster note (no stat.monster block)`);
   if (state.kind === "unresolvable") throw new Error(`"${baseRef}" cannot be read as a monster: ${state.why}`);
 
-  let workingYaml = state.yaml;
+  // Resolve merged theme/rank alias hints ("Frost Mage", "Bandit Captain", "Archmage")
+  const aliasHint = !baseRef.includes("/") ? baseRef : undefined;
+  const matched = matchMonsterCallOverride(state.data, {
+    targetHint: aliasHint,
+    params: {
+      ...(themeSpec ? { theme: themeSpec } : {}),
+    },
+  });
+  const defaultThemeKey = state.data.themes?.[0]?.key;
+  const effectiveTheme = matched.theme && matched.theme !== defaultThemeKey ? matched.theme : undefined;
+  let workingYaml: Record<string, unknown> = effectiveTheme ? { ...state.yaml, _theme: effectiveTheme } : state.yaml;
+
+  const themeMapped = mapMonster(workingYaml);
+  const themeMainCr = themeMapped.mainCr ?? themeMapped.cr;
+  const effectiveCrSpec = explicitCrSpec ?? matched.cr;
+  const isNamedRankMatch =
+    explicitCrSpec !== undefined && !/^[+-]\d+$/.test(explicitCrSpec)
+      ? Boolean(themeMapped.ranks?.some((r) => Math.abs(r.crNum - (parseCrNumeric(explicitCrSpec) ?? -999)) < 1e-6))
+      : Boolean(matched.cr);
+
   let scaledTag: string | undefined;
-  if (crSpec !== undefined) {
+  let variantKeySuffix: string | undefined;
+  if (
+    effectiveCrSpec !== undefined &&
+    (/^[+-]\d+$/.test(effectiveCrSpec) ||
+      Math.abs((parseCrNumeric(effectiveCrSpec) ?? -1) - (parseCrNumeric(themeMainCr) ?? -2)) > 1e-6)
+  ) {
     const { parseCrOrSteps, scaleNoteInVault } = await import("./scale");
-    const scaled = await scaleNoteInVault(ctx, state.file.path, workingYaml, parseCrOrSteps(crSpec));
+    const scaled = await scaleNoteInVault(ctx, state.file.path, workingYaml, {
+      ...parseCrOrSteps(effectiveCrSpec),
+      upscaleMode: "stats-only",
+    });
     workingYaml = scaled.data;
-    scaledTag = `CR ${scaled.changes.toCr}`;
+    if (isNamedRankMatch) {
+      const parts = [effectiveTheme ? `theme=${effectiveTheme}` : "", `cr=${scaled.changes.toCr}`].filter(Boolean);
+      variantKeySuffix = `@${parts.join(",")}`;
+    } else {
+      scaledTag = `CR ${scaled.changes.toCr}`;
+    }
+  } else if (effectiveTheme) {
+    variantKeySuffix = `@theme=${effectiveTheme}`;
   }
 
   if (!template) {
     const loaded = await monsterOf(ctx, state.file, workingYaml);
-    if (!scaledTag) return loaded;
-    const key = `${state.file.path} at ${scaledTag}`;
-    const displayName = `${loaded.name} (${scaledTag})`;
+    if (!scaledTag && !variantKeySuffix) return loaded;
+    const defaultMainName = (state.data.name || state.file.basename).trim().toLowerCase();
+    const canUseVariantAlias =
+      !scaledTag &&
+      loaded.name.trim().toLowerCase() !== defaultMainName &&
+      (ctx.vault.resolveLink(loaded.name)?.path === state.file.path ||
+        bestiaryNoteNamed(ctx, loaded.name) === state.file.path);
+    const key = scaledTag
+      ? `${state.file.path}${effectiveTheme ? `@theme=${effectiveTheme}` : ""} at ${scaledTag}`
+      : canUseVariantAlias
+        ? loaded.name
+        : `${state.file.path}${variantKeySuffix}`;
+    const displayName = scaledTag ? `${loaded.name} (${scaledTag})` : loaded.name;
     return {
       ...loaded,
       note: key,
       name: displayName,
       actor: { ...loaded.actor, key, name: displayName },
+      fidelity: loaded.fidelity.map((f) => ({ ...f, owner: key })),
     };
   }
 
@@ -616,7 +712,9 @@ export async function loadMonster(ctx: Ctx, ref: string): Promise<LoadedMonster>
     cr: crNumber(base.cr),
   });
   const monster = await monsterOf(ctx, state.file, applied.data, { templated: true });
-  const keyBase = scaledTag ? `${state.file.path} at ${scaledTag}` : state.file.path;
+  const keyBase = scaledTag
+    ? `${state.file.path}${effectiveTheme ? `@theme=${effectiveTheme}` : ""} at ${scaledTag}`
+    : `${state.file.path}${variantKeySuffix ?? ""}`;
   const key = withTemplate(keyBase, t.name);
   const suffix = scaledTag ? `${scaledTag}, ${t.name}` : t.name;
   return {
@@ -624,6 +722,7 @@ export async function loadMonster(ctx: Ctx, ref: string): Promise<LoadedMonster>
     note: key,
     name: `${base.name} (${suffix})`,
     actor: { ...monster.actor, key, name: `${base.name} (${suffix})` },
+    fidelity: monster.fidelity.map((f) => ({ ...f, owner: key })),
     template: t.name,
   };
 }
@@ -639,7 +738,14 @@ async function monsterOf(
   const labels = data.features.map((f) => (isStatFeatureRef(f) ? f.ref : (f.name ?? "")));
   // resolveStatFeatures reads the global `app`, which the last boot() set: point it at this vault.
   (globalThis as Record<string, unknown>).app = ctx.app;
-  const resolved = await resolveStatFeatures(data.features, file.path, yaml);
+  const resolved = await resolveStatFeatures(data.features, file.path, {
+    ...yaml,
+    name: (data.name || file.basename).toLowerCase(),
+    type: data.type,
+    cr: data.cr,
+    abilities: data.abilities,
+    stats: data.stats,
+  });
   if (resolved.length !== labels.length) {
     throw new Error(`Monster "${file.path}": its feature refs could not be resolved (no app to resolve them with)`);
   }

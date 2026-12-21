@@ -20,9 +20,14 @@ import {
 } from "lib/domains/encounter-sim/monster-scale";
 import { parseRole, parseSubrole, roleOfSubrole } from "lib/domains/encounter-sim/monster-role";
 import { homebrewNoteText, homebrewPath } from "lib/domains/statblocks/homebrew-note";
-import { mapMonster, normalizeFeatureEntry } from "lib/domains/statblocks/monster-fields";
+import { mapMonster, normalizeFeatureEntry, parseCrNumeric } from "lib/domains/statblocks/monster-fields";
 import { resolveStatFeatures } from "lib/domains/statblocks/resolve-features";
 import { isStatFeatureRef } from "lib/domains/statblocks/types";
+import {
+  authoredRankCrsOf,
+  maxAuthoredCrOfMonster,
+  resolveRankOverridesForCr,
+} from "lib/domains/statblocks/variable-cr";
 import type { Ctx } from "../app";
 import { readNote, writeNote } from "../write";
 import { noteRef } from "./brief";
@@ -66,35 +71,57 @@ export function parseCrOrSteps(raw: string): { cr?: string; steps?: number } {
 export async function resolveAllScalableFeatures(
   ctx: Ctx,
   filePath: string,
-  yaml: Record<string, unknown>
+  yaml: Record<string, unknown>,
+  targetCr?: string
 ): Promise<ScalableFeature[]> {
-  const rawList = Array.isArray(yaml.features) ? yaml.features : [];
+  const mapped = mapMonster(yaml);
+  const rawList = mapped.allFeatures ?? (Array.isArray(yaml.features) ? yaml.features : []);
   (globalThis as Record<string, unknown>).app = ctx.app;
 
-  // Strip min_cr/max_cr temporarily during resolution so every gated ref's text is loaded
-  const strippedEntries = rawList
+  const entries = rawList
     .map((raw) => normalizeFeatureEntry(raw))
     .filter((e): e is NonNullable<typeof e> => e !== null);
 
-  const ungated = strippedEntries.map((entry) => {
-    const copy = { ...(entry as unknown as Record<string, unknown>) };
-    delete copy.min_cr;
-    delete copy.max_cr;
-    return copy as unknown as typeof entry;
-  });
+  const mainCr = mapped.mainCr ?? mapped.cr;
+  const baseProps: Record<string, unknown> = {
+    ...yaml,
+    name: (mapped.name || String(yaml.name ?? "")).toLowerCase(),
+    type: mapped.type,
+    cr: mainCr,
+    abilities: mapped.abilities,
+    stats: mapped.stats,
+    _keepGated: true,
+  };
+  const resolvedMain = await resolveStatFeatures(entries, filePath, baseProps);
+  const targetCrNum = targetCr ? parseCrNumeric(targetCr) : null;
+  const targetRankOv =
+    targetCrNum !== null ? resolveRankOverridesForCr(mapped.ranks, targetCrNum).overrides : undefined;
+  const resolvedTarget =
+    targetCr && targetCr !== mainCr
+      ? await resolveStatFeatures(entries, filePath, {
+          ...baseProps,
+          name: (targetRankOv?.name ?? mapped.name ?? String(yaml.name ?? "")).toLowerCase(),
+          type: targetRankOv?.type ?? mapped.type,
+          cr: targetCr,
+          abilities: { ...mapped.abilities, ...(targetRankOv?.abilities ?? {}) },
+          stats: { ...mapped.stats, ...(targetRankOv?.stats ?? {}) },
+        })
+      : null;
 
-  const resolved = await resolveStatFeatures(ungated, filePath, { ...yaml, cr: undefined });
-  return resolved.map((r, idx) => {
-    const orig = strippedEntries[idx] as unknown as Record<string, unknown>;
-    const fallbackName = isStatFeatureRef(strippedEntries[idx])
-      ? (strippedEntries[idx].ref.split("#").pop() ?? strippedEntries[idx].ref)
-      : (strippedEntries[idx].name ?? "Feature");
+  return resolvedMain.map((r, idx) => {
+    const t = resolvedTarget?.[idx];
+    const dynamicChanged = Boolean(t && t.text !== r.text);
+    const orig = entries[idx] as unknown as Record<string, unknown>;
+    const fallbackName = isStatFeatureRef(entries[idx])
+      ? (entries[idx].ref.split("#").pop() ?? entries[idx].ref)
+      : (entries[idx].name ?? "Feature");
     return {
-      name: r.name?.trim() || fallbackName,
+      name: (dynamicChanged ? t?.name : r.name)?.trim() || fallbackName,
       ...(r.type ? { type: r.type } : {}),
-      text: r.text,
+      text: dynamicChanged ? (t?.text ?? r.text) : r.text,
       ...(orig.min_cr !== undefined ? { min_cr: orig.min_cr as string | number } : {}),
       ...(orig.max_cr !== undefined ? { max_cr: orig.max_cr as string | number } : {}),
+      ...(dynamicChanged && targetCr ? { authored_cr: targetCr } : {}),
       ...(r.source ? { source: r.source } : {}),
     };
   });
@@ -106,15 +133,23 @@ export async function scaleNoteInVault(
   yaml: Record<string, unknown>,
   scaleOpts: ScaleMonsterOptions
 ): Promise<ScaleMonsterResult> {
-  const mapped = mapMonster(yaml);
-  const allFeatures = await resolveAllScalableFeatures(ctx, filePath, yaml);
+  // Always map from the theme's canonical main CR so rank overrides and scaling anchor properly
+  const yamlWithoutCrOverride = { ...yaml };
+  delete yamlWithoutCrOverride._cr;
+  const mapped = mapMonster(yamlWithoutCrOverride);
+  const targetCrStr = scaleOpts.cr !== undefined ? String(scaleOpts.cr) : undefined;
+  const allFeatures = await resolveAllScalableFeatures(ctx, filePath, yamlWithoutCrOverride, targetCrStr);
   const spellCircles = vaultSpellCircles(ctx);
+  const maxAuthoredCr = scaleOpts.maxAuthoredCr ?? maxAuthoredCrOfMonster(mapped);
+  const targetCrNum = targetCrStr !== undefined ? parseCrNumeric(targetCrStr) : null;
+  const rankInfo =
+    targetCrNum !== null && mapped.ranks?.length ? resolveRankOverridesForCr(mapped.ranks, targetCrNum) : {};
 
   return scaleMonsterStatblock(
     {
       name: mapped.name || filePath.split("/").pop()?.replace(/\.md$/, "") || "Monster",
       type: mapped.type,
-      cr: mapped.cr ?? "0",
+      cr: mapped.mainCr ?? mapped.cr ?? "0",
       role: mapped.role,
       subrole: mapped.subrole,
       habitat: mapped.habitat,
@@ -128,7 +163,13 @@ export async function scaleNoteInVault(
       features: allFeatures,
       body: mapped.text,
     },
-    { ...scaleOpts, spellCircles }
+    {
+      ...scaleOpts,
+      maxAuthoredCr,
+      rankOverrides: scaleOpts.rankOverrides ?? rankInfo.overrides,
+      rankCrs: scaleOpts.rankCrs ?? authoredRankCrsOf(mapped.ranks, parseCrNumeric(mapped.mainCr ?? mapped.cr)),
+      spellCircles,
+    }
   );
 }
 

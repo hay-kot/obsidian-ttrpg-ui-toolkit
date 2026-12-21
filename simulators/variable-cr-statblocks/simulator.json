@@ -1,0 +1,22 @@
+{
+  "id": "variable-cr-statblocks",
+  "title": "Variable-CR & Multi-Theme Statblocks",
+  "about": "Fluid CR ranks, multi-theme monster lineages with isolated lore, live feature gating, stats-only upscaling, and CR-drawer adjustment.",
+  "entry": "index.tsx",
+  "system": false,
+  "vault": {
+    "include": [
+      "tales-of-the-valiant/worldbuilding/bestiary/npcs/Mage.md",
+      "tales-of-the-valiant/worldbuilding/bestiary/npcs/Bandit.md",
+      "tales-of-the-valiant/worldbuilding/bestiary/npcs/Scavenger.md",
+      "tales-of-the-valiant/worldbuilding/bestiary/families/dragons/Red Dragon.md",
+      "tales-of-the-valiant/worldbuilding/bestiary/families/aberrations/Lunarchidna ᴷ.md",
+      "tales-of-the-valiant/worldbuilding/traits/features/Monster Vault Humanoid Traits.md",
+      "tales-of-the-valiant/worldbuilding/traits/features/Monster Vault 2 Humanoid Traits.md",
+      "tales-of-the-valiant/worldbuilding/traits/features/Monster Vault Dragon Traits.md",
+      "tales-of-the-valiant/worldbuilding/traits/features/Monster Manual 2024 Humanoid Traits ᴰ.md",
+      "tales-of-the-valiant/worldbuilding/traits/features/Deep Magic Volume 2 Humanoid Traits ᴷ.md",
+      "tales-of-the-valiant/worldbuilding/traits/features/The Old Margreve Aberration Traits ᴷ.md"
+    ]
+  }
+}

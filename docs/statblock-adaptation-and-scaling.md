@@ -141,55 +141,57 @@ rpg sim run --monster "Goblin@cr=2:4" --monster "Hobgoblin Captain@cr=+1" --brie
 
 ---
 
-## 5. Fluid Statblocks: Foundation & Authoring Spec
+## 5. Variable-CR Ranks, Multi-Theme Families & Fluid Statblocks
 
-The plugin's feature resolver (`lib/domains/statblocks/resolve-features.ts`), field mapper (`lib/domains/statblocks/monster-fields.ts`), and CR scaler (`lib/domains/encounter-sim/monster-scale.ts`) now include the core building blocks for **fluid statblocks**—single creature notes authored at a baseline CR that adapt their skills, actions, and numbers when called at another CR.
+A single `rpg stat.monster` note can represent a full CR progression (such as a four-age dragon family or an _Apprentice → Mage → Archmage_ ladder) and lateral thematic variants (such as _Frost Mage_ and _Pyromancer_, or _Psychic Gray Ooze_) without duplicating shared scaffolding.
 
-### Available Today in `rpg stat.monster` & `rpg feature.details`
+### A. Authoring `ranks:`, `themes:`, and `shared_features:`
 
-1. **Per-Feature CR Gates (`min_cr` / `max_cr`)**:
-   Any entry in `features:` (either a `ref:` or an inline feature) may declare `min_cr` and/or `max_cr` (`"1/4"`, `2`, `9`, etc.). Both `<StatblockMonster />` in Obsidian and `rpg sim` (`run`, `balance`, `scale`) automatically include the feature only when the statblock's active `cr` falls within `[min_cr, max_cr]`:
+1. **Main Archetype & Named `ranks:`**:
+   Anchor the top-level `name:`, `cr:`, `stats:`, and `abilities:` on the unqualified signature root (for example, `Mage` at CR `6` or `Adult Red Dragon` at CR `17`). Add `ranks:` keyed by CR string (`"1/8"`, `"2"`, `"17"`) to define canonical milestones along the same creature ladder:
 
    ```yaml
-   features:
-     - ref: "@[[Bandit Traits]]#Dagger"
-       max_cr: 1
-     - name: Multiattack
-       type: action
-       min_cr: 2
-       text: "The bandit makes {{ self.cr_num >= 8 ? 'three' : 'two' }} Scimitar attacks."
-     - ref: "@[[Bandit Traits]]#Scimitar"
-       min_cr: "1/2"
-     - name: Smoke Bomb (Recharge 5–6)
-       type: bonus
-       min_cr: 5
-       text: "The bandit hurls a smoke bomb (save DC {{ 8 + self.pb + self.abilities.dex }})."
+   name: Bandit
+   theme_label: Outlaw
+   cr: 1/8
+   ranks:
+     1/8:
+       name: Bandit
+       label: Bandit
+     "2":
+       name: Bandit Captain
+       label: Captain
+       role: soldier
+       subrole: guardian
+       stats:
+         ac: 15 (studded leather)
+         hp: "68"
+       abilities:
+         str: 2
+         dex: 3
+         con: 2
+         int: 2
+         wis: 0
+         cha: 2
    ```
 
-2. **Automatic `self.cr_num` & `self.pb` Formula Variables**:
-   Whenever a `stat.monster` has a numeric `cr`, `resolveStatFeatures` injects `self.cr_num` (`0.125`, `0.25`, `0.5`, `1..30`) and `self.pb` (`2..9`) into `{{ … }}` expressions across both inline features and shared `rpg feature.details` blocks—so attack bonuses (`+{{ self.pb + self.abilities.dex }} to hit`) and save DCs (`DC {{ 8 + self.pb + self.abilities.wis }}`) scale dynamically without hardcoding numbers.
+   - **Clearing inherited optional stats**: Set `vulnerable: ""`, `resistant: ""`, or `immune: ""` inside a rank's or theme's `stats:` when that tier lacks a defense present on the main chassis.
+   - **Provenance badges**: Keep source glyphs (`ᴰ`, `ᴷ`, `º`, `ᴴ`) in the note's frontmatter `aliases:` list and set `source:` on cross-book ranks or themes. `<StatblockMonster />` adds the matching superscript glyph to rank pills, theme tabs, and card titles whenever a variant's `source:` differs from its host note.
+   - **Portraits**: Ranks inherit their theme's `image:` unless a rank sets its own `image:` (such as age-specific dragon art) or clears it with `image: none`. Image Studio lists each rank and theme as a separate save target (`ranks[cr].image`, `themes[key].image`).
 
-3. **CR-Band `tiers:` Keys in `rpg feature.details`**:
-   Shared `feature.details` blocks with `auto: "cr"` support range keys (`"0-1"`, `"2-4"`, `"5-8"`, `"9-12"`, `"13+"`, `"<=1/2"`) in addition to exact tier keys:
+2. **Lateral `themes:` & Isolated Lore**:
+   Use `themes:` for lateral specializations or mutations that should not replace the base creature when a GM steps CR up or down (for example, `Frost Mage` on `Mage.md`, `Psychic Gray Ooze` on `Gray Ooze.md`, or `Vampiric` on `Child of the Briar ᴷ.md`).
+   - Put cross-theme capstone or low-CR traits in `shared_features:` so secondary themes inherit outer CR scaffolding when scaled away from their own `cr:`.
+   - Each theme isolates its own `lore:` and body text unless it sets `inherit_lore: true`. Set `category: ""`, `habitat: ""`, or `treasure: ""` on a secondary theme to clear metadata inherited from the default theme.
 
-   ````markdown
-   ```rpg feature.details
-   name: Arcane Bolt
-   type: action
-   auto: "cr"
-   tiers:
-     0-1: { dice: "1d10" }
-     2-4: { dice: "2d10" }
-     5-8: { dice: "3d10" }
-     9+:  { dice: "4d10" }
-   ---
-   *Ranged Spell Attack:* +{{ self.pb + self.abilities.int }} to hit, range 120 ft., one target. *Hit:* {{ dice }} force damage.
-   ```
-   ````
+3. **Per-Feature CR Gates (`min_cr` / `max_cr`) & Formulas**:
+   - Gate tier-specific traits, `Multiattack`, recharge breaths, reactions, or legendary actions with `min_cr` and `max_cr` on `features:` entries.
+   - Use `{{ self.pb }}`, `{{ self.cr_num }}`, and `{{ self.name() }}` in inline or shared feature text (`+{{ self.pb + self.abilities.str }} to hit`, `DC {{ 8 + self.pb + self.abilities.wis }}`), or pair `auto: "cr"` with CR-band `tiers:` keys (`0-1`, `2-4`, `5-8`, `9+`) in `rpg feature.details`.
+   - Above the highest authored rank (`maxAuthoredCr`), stepping CR up scales HP, AC, abilities, saves, PB, passives, `+to hit`, `DC`, and existing damage dice (`upscaleMode: "stats-only"`) so `effectiveCr` matches the target CR while keeping the feature list, `Multiattack` swing count, and spell list fixed.
 
-### Next-Phase UI Roadmap for Fluid Statblocks
+### B. Interactive Controls, Call Overrides & Alias Links
 
-With `scaleMonsterStatblock`, `min_cr`/`max_cr`, `self.cr_num`/`self.pb`, and `"<Monster> at CR <C>"` already working end-to-end in the domain and CLI layers, adding interactive fluid rendering in Obsidian requires only two thin UI/call surfaces:
-
-1. **Call-site CR Override**: Allow `@[[Bandit]].stat(cr=4)` in notes and `[F:Bandit Veteran [[Bandit]]@cr=4]` in session logs to pass `{ cr: "4" }` into `scaleMonsterStatblock` before rendering `<StatblockMonster />`.
-2. **Interactive CR Stepper on Fluid Cards**: Opt-in `fluid_cr: { min: "1/4", max: 8 }` on `rpg stat.monster` rendering a compact CR stepper bar (reusing `StatblockSummon`'s `controls` slot in `<StatblockMonster />`) that runs `scaleMonsterStatblock` live in memory as the GM steps CR up or down.
+- **On-card controls**: Statblocks with `ranks:`, `themes:`, `fluid_cr:`, or CR-gated features render a slim inline bar below the subtitle with theme tabs, rank pills, and a `− / +` CR stepper. Plain single-CR monsters stay clean at rest and expose an inline CR adjuster inside the clickable `CR X` balance drawer.
+- **Rule calls & embeds**: Pass a rank label, rank name, theme key/label, CR (`cr=4` or `"CR 4"`), or `no-lore` to `.stat()` — for example, `@[[Mage]].stat(Archmage)` or `@[[Tar Elemental º]].stat(Mini, no-lore)`.
+- **Contextual wikilinks & Lonelog foes**: Linking to a variant alias (`[[Archmage]]`, `![[Bandit Captain]]`, or `[[Bandit]] at CR 4`) or writing `[F:Bandit Veteran [[Bandit]]@cr=4]` in a session log opens hover previews, reading-view embeds, and combat actors at the requested rank, theme, and CR.
+- **Folder & list expansion**: Compact card folder calls (`.stat()`, `.bare()`) render one interactive card per note unless `.expand()` is appended, while alphabetical heading/row lists (`.h1()`–`.h6()`, `.row()`, and `rpg list`) expand every rank and theme alphabetically unless `.collapse()` is appended.

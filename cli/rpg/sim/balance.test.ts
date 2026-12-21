@@ -237,4 +237,78 @@ describe("rpg sim balance", () => {
     expect(rendered).toContain("## Roleplay & CR Baseline");
     expect(rendered).toContain("Recommended 3-Round Rotation");
   });
+
+  it("audits every authored rank and theme on consolidated stat.monster notes with per-variant source", async () => {
+    const { root } = makeVault();
+    const mageNote = [
+      "---",
+      "aliases:",
+      '  - "Mage Apprentice"',
+      '  - "Frost Mage"',
+      'source: From **Tales of the Valiant** "Monster Vault" by **Kobold Press**.',
+      "---",
+      "# Mage",
+      "```rpg stat.monster",
+      'name: "Mage"',
+      'type: "Medium Humanoid"',
+      'cr: "1"',
+      'role: "soldier"',
+      "stats:",
+      '  ac: "14"',
+      '  hp: "39"',
+      '  speed: "30 ft."',
+      "abilities:",
+      "  str: 2",
+      "  dex: 2",
+      "  con: 2",
+      "  int: 0",
+      "  wis: 0",
+      "  cha: 0",
+      "ranks:",
+      '  "1":',
+      '    name: "Mage"',
+      '    label: "Mage"',
+      '  "2":',
+      '    name: "Mage Apprentice"',
+      '    label: "Senior"',
+      "    stats:",
+      '      ac: "14"',
+      '      hp: "20"',
+      '      speed: "30 ft."',
+      "features:",
+      '  - ref: "@[[Traits]]#Multiattack"',
+      '  - ref: "@[[Traits]]#Claw"',
+      "themes:",
+      "  Frost:",
+      '    name: "Frost Mage"',
+      '    cr: "1"',
+      "    source: 'From **D&D 5e** \"Deep Magic\" by **Kobold Press** and adapted to **Tales of the Valiant**.'",
+      "    stats:",
+      '      ac: "13"',
+      '      hp: "20"',
+      '      speed: "30 ft."',
+      "    features:",
+      '      - ref: "@[[Traits]]#Weak Scratch"',
+      "```",
+    ].join("\n");
+    const magePath = join(root, `${BESTIARY}/npcs/Mage.md`);
+    mkdirSync(join(root, `${BESTIARY}/npcs`), { recursive: true });
+    writeFileSync(magePath, mageNote, "utf8");
+
+    const ctx = boot(root);
+    const all = (await simBalance(ctx, opts("balance", "Mage", "--brief"))).doc as {
+      monsters: number;
+      list: Array<{ monster: string; cr: string; source: string; status: string }>;
+    };
+    expect(all.monsters).toBe(3);
+    expect(all.list.map((x) => x.monster).sort()).toEqual(["Frost Mage", "Mage", "Mage Apprentice"]);
+    expect(all.list.find((x) => x.monster === "Frost Mage")?.source).toBe("kobold-5e");
+
+    const single = (await simBalance(ctx, opts("balance", "Frost Mage", "--brief"))).doc as {
+      monsters: number;
+      list: Array<{ monster: string }>;
+    };
+    expect(single.monsters).toBe(1);
+    expect(single.list[0].monster).toBe("Frost Mage");
+  });
 });

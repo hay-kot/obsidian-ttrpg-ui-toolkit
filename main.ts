@@ -77,6 +77,7 @@ import { setProcessFencesRegistry } from "lib/plugin/process-rpg-fences";
 import { ValueResolver, setActiveValueResolver } from "lib/domains/rules/value-resolver-api";
 import { setImageResolverApp } from "lib/domains/rules/image-resolver-api";
 import { buildSingleBlockTitleProcessor } from "lib/plugin/single-block-title";
+import { installMonsterLinkIntentListeners } from "lib/domains/statblocks/monster-link-intent";
 import { buildFolderLinkProcessor } from "lib/plugin/folder-link-processor";
 import { buildVocabularyProcessor, installVocabularyCards } from "lib/plugin/vocabulary-terms";
 import { buildFolderLinkEditorExtension } from "lib/plugin/folder-link-editor-extension";
@@ -868,6 +869,11 @@ export default class DndUIToolkitPlugin extends Plugin {
     };
     this.registerMarkdownPostProcessor(buildVocabularyProcessor(vocabulary));
     this.register(installVocabularyCards(vocabulary));
+    this.register(
+      installMonsterLinkIntentListeners(
+        (href, fromPath) => this.app.metadataCache.getFirstLinkpathDest(href, fromPath)?.path
+      )
+    );
 
     this.registerMarkdownPostProcessor((el: HTMLElement, ctx: MarkdownPostProcessorContext) => {
       const cache = this.app.metadataCache.getCache(ctx.sourcePath);

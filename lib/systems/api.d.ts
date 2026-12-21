@@ -1904,6 +1904,49 @@ export interface StatMonsterData {
   /** Scores not known (an import could not read them; written as "—"): shown as "—". */
   unknownAbilities?: Array<keyof AbilityScores>;
   features: StatFeatureEntry[];
+  allFeatures?: StatFeatureEntry[];
+  mainCr?: string;
+  ranks?: Array<{
+    cr: string;
+    crNum: number;
+    label: string;
+    name?: string;
+    type?: string;
+    role?: string;
+    subrole?: string;
+    image?: string;
+    source?: string;
+    habitat?: string;
+    treasure?: string;
+    stats?: Record<string, string>;
+    abilities?: Partial<AbilityScores>;
+    lore?: string;
+  }>;
+  crRange?: { min?: string; max?: string };
+  themes?: Array<{
+    key: string;
+    name: string;
+    type: string;
+    cr?: string;
+    role?: string;
+    subrole?: string;
+    habitat?: string;
+    treasure?: string;
+    category?: string;
+    source?: string;
+    balance?: unknown;
+    image?: string;
+    stats: Record<string, string>;
+    abilities: AbilityScores;
+    unknownAbilities?: Array<keyof AbilityScores>;
+    features: StatFeatureEntry[];
+    allFeatures: StatFeatureEntry[];
+    ranks?: StatMonsterData["ranks"];
+    crRange?: { min?: string; max?: string };
+    text?: string;
+  }>;
+  activeTheme?: string;
+  hostSource?: string;
   text?: string;
   [key: string]: unknown;
 }
@@ -1912,6 +1955,7 @@ export interface StatblockMonsterProps {
   name: string;
   type: string;
   cr?: string;
+  mainCr?: string;
   habitat?: string;
   treasure?: string;
   /** Link to a `stat.category` note (`[[Bears]]`). When set, the monster's own
@@ -1923,6 +1967,11 @@ export interface StatblockMonsterProps {
   /** Scores not known (an import could not read them; written as "—"): shown as "—". */
   unknownAbilities?: Array<keyof AbilityScores>;
   features: ResolvedStatFeature[];
+  allFeatures?: StatFeatureEntry[];
+  ranks?: StatMonsterData["ranks"];
+  crRange?: { min?: string; max?: string };
+  themes?: StatMonsterData["themes"];
+  activeTheme?: string;
   body?: string;
   hideTitle?: boolean;
   sourcePath?: string;
@@ -1934,6 +1983,8 @@ export interface StatblockMonsterProps {
   balance?: unknown;
   /** Note `source:` frontmatter, when present. */
   source?: string;
+  /** Host note `source:` before rank/theme overrides. */
+  hostSource?: string;
   /** No role chip. */
   hideRole?: boolean;
   /** A kind shown in the title bar ("Summon"). */

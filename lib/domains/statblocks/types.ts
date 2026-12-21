@@ -13,12 +13,74 @@ export interface StatVehicleData {
   view?: string;
 }
 
+export interface StatMonsterCrRange {
+  min?: string;
+  max?: string;
+}
+
+export interface StatMonsterRank {
+  /** Canonical CR string for this rank, e.g. `"1/8"`, `"1"`, `"6"`, `"12"`. */
+  cr: string;
+  /** Numeric CR value (`0.125`, `1`, `6`, `12`). */
+  crNum: number;
+  /** Short pill label, e.g. `"Apprentice"`, `"Mage"`, `"Archmage"`, `"Adult"`. */
+  label: string;
+  /** Full display creature name at this rank, e.g. `"Mage Apprentice"`. */
+  name?: string;
+  type?: string;
+  role?: string;
+  subrole?: string;
+  image?: string;
+  source?: string;
+  habitat?: string;
+  treasure?: string;
+  /** Optional stat rows pinned at this rank (e.g. `ac`, `hp`, `speed`, `senses`, `resistant`). */
+  stats?: Record<string, string>;
+  /** Optional ability modifiers pinned at this rank. */
+  abilities?: Partial<AbilityScores>;
+  /** Optional isolated rank lore shown when viewing this rank. */
+  lore?: string;
+}
+
+export interface StatMonsterTheme {
+  /** Theme tab key, e.g. `"Arcane"`, `"Frost"`, `"Pyromancer"`. */
+  key: string;
+  /** Display name of this theme's main creature, e.g. `"Mage"`, `"Frost Mage"`. */
+  name: string;
+  type: string;
+  /** Main (canonical) CR for this theme, e.g. `"6"` or `"7"`. */
+  cr?: string;
+  role?: string;
+  subrole?: string;
+  habitat?: string;
+  treasure?: string;
+  category?: string;
+  source?: string;
+  balance?: unknown;
+  image?: string;
+  stats: Record<string, string>;
+  abilities: AbilityScores;
+  unknownAbilities?: Array<keyof AbilityScores>;
+  /** Active features at this theme's main CR. */
+  features: StatFeatureEntry[];
+  /** Complete ungated feature list (including `min_cr` / `max_cr` & inherited scaffolding). */
+  allFeatures: StatFeatureEntry[];
+  /** Named CR ranks for this theme, sorted ascending by `crNum`. */
+  ranks?: StatMonsterRank[];
+  /** Optional interactive CR bounds (`min` / `max`). */
+  crRange?: StatMonsterCrRange;
+  /** Isolated Markdown lore for this theme (never leaks across themes). */
+  text?: string;
+}
+
 export interface StatMonsterData {
   name: string;
   /** Full type line, e.g. `Large [[Beast]]` (may contain a wikilink). */
   type: string;
   /** Challenge-rating display value, e.g. `1` or `1/4`. */
   cr?: string;
+  /** Canonical main CR of the active theme before any CR override. */
+  mainCr?: string;
   /** Habitat line, e.g. `[[Arctic]], [[Forest]]` (may contain wikilinks). */
   habitat?: string;
   /** Treasure line, e.g. `None` / `Individual`. */
@@ -41,6 +103,18 @@ export interface StatMonsterData {
   /** Scores written as unknown (`"—"`, `"?"`): shown as "—"; they count as 0 in sums. */
   unknownAbilities?: Array<keyof AbilityScores>;
   features: StatFeatureEntry[];
+  /** Full ungated feature list (retaining `min_cr` / `max_cr` entries inactive at main CR). */
+  allFeatures?: StatFeatureEntry[];
+  /** Named CR ranks when multiple statblocks are merged across CRs. */
+  ranks?: StatMonsterRank[];
+  /** Optional CR stepper bounds (`cr_range: { min, max }`). */
+  crRange?: StatMonsterCrRange;
+  /** Multi-theme variants declared via `themes:` (length > 1 renders theme switcher). */
+  themes?: StatMonsterTheme[];
+  /** Active theme key when `themes` is present. */
+  activeTheme?: string;
+  /** Host note `source:` (before per-rank / per-theme overrides), for cross-source provenance badges. */
+  hostSource?: string;
   text?: string;
   /** Markdown image ref (`![[creature.webp|384]]`). */
   image?: string;

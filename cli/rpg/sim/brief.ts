@@ -21,8 +21,14 @@ const stemOf = noteStem;
  */
 export function noteRef(ctx: Ctx, path: string): string {
   // "…/Mage.md with Void-Blessed": the creature's reference, then its template.
-  const templated = path.match(/^(.+?\.md) with (.+)$/i);
-  if (templated) return `${noteRef(ctx, templated[1])} with ${templated[2]}`;
+  const templated = path.match(/^(.+?) with (.+)$/i);
+  if (templated && /\.md(?:@| at CR |$)/i.test(templated[1])) {
+    return `${noteRef(ctx, templated[1])} with ${templated[2]}`;
+  }
+  const atCr = path.match(/^(.+?\.md(?:@[^\s]+)?) at CR (.+)$/i);
+  if (atCr) return `${noteRef(ctx, atCr[1])} at CR ${atCr[2]}`;
+  const atMod = path.match(/^(.+?\.md)@(.+)$/);
+  if (atMod) return `${noteRef(ctx, atMod[1])}@${atMod[2]}`;
   const stem = stemOf(path);
   const found = ctx.vault.getFileByPath(`${stem}.md`) ?? ctx.vault.resolveLink(stem);
   return found?.path === path ? stem : path.replace(/\.md$/i, "");

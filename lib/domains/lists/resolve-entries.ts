@@ -23,11 +23,13 @@
  */
 
 import { parse as parseYAML } from "yaml";
-import { parseCall, type ParsedCall, type ChainSegment } from "lib/domains/references/parse-call";
-import { parseFilterExpr, evaluateFilter } from "lib/domains/references/filter-expr";
-import { parseListBlock } from "./parse-list-block";
+import { evaluateFilter, parseFilterExpr } from "lib/domains/references/filter-expr";
+import { parseCall, type ChainSegment, type ParsedCall } from "lib/domains/references/parse-call";
+import { mapMonster } from "lib/domains/statblocks/monster-fields";
+import { monsterVariantsOfYaml } from "lib/domains/statblocks/variable-cr";
 import { formatLine } from "./format-line";
 import { isHomebrewSource } from "./official-sources";
+import { parseListBlock } from "./parse-list-block";
 import type { ListBlock, ListHighlight, ListLine, ResolvedRecord } from "./types";
 
 /** A vault file reference (path + extension-less basename). */
@@ -477,23 +479,94 @@ export async function resolveRecords(
     const perFile = await Promise.all(
       files.map(async (file) => {
         const fileFm = source.frontmatter(file.path);
-        const homebrew = isHomebrewSource(fileFm?.source, officialSources);
         const raw = await harvestFileFields(file, call, source);
-        const fields = await applyCategoryInheritance(raw, source, file.path, catCache);
-        return buildRecords(fields, file, homebrew).filter((r) => passesFilters(call.chain, r.fields));
+        const expanded = await expandFileRecords(raw, file, fileFm, source, officialSources, catCache);
+        return expanded.filter((r) => passesFilters(call.chain, r.fields));
       })
     );
-    return perFile.flat();
+    const flat = perFile.flat();
+    if (flat.some((r) => typeof r.fields._monsterVariantSort === "string")) {
+      flat.sort((a, b) =>
+        String(a.fields._monsterVariantSort ?? a.fields.basename ?? a.name).localeCompare(
+          String(b.fields._monsterVariantSort ?? b.fields.basename ?? b.name)
+        )
+      );
+    }
+    return flat;
   }
 
   // Single-file target — one or more records.
   const file = source.resolveFile(call.target, sourcePath);
   if (!file) return [];
   const fileFm = source.frontmatter(file.path);
-  const homebrew = isHomebrewSource(fileFm?.source, officialSources);
   const raw = await harvestFileFields(file, call, source);
-  const fields = await applyCategoryInheritance(raw, source, file.path);
-  return buildRecords(fields, file, homebrew).filter((r) => passesFilters(call.chain, r.fields));
+  const expanded = await expandFileRecords(raw, file, fileFm, source, officialSources);
+  return expanded.filter((r) => passesFilters(call.chain, r.fields));
+}
+
+async function expandFileRecords(
+  raw: Record<string, unknown>,
+  file: ListFile,
+  fileFm: Record<string, unknown> | undefined,
+  source: ListSource,
+  officialSources: string[],
+  catCache?: Map<string, Record<string, unknown> | null>
+): Promise<ResolvedRecord[]> {
+  const hasMonsterVariants =
+    Boolean(raw.ranks && typeof raw.ranks === "object" && !Array.isArray(raw.ranks)) ||
+    Boolean(raw.themes && typeof raw.themes === "object" && !Array.isArray(raw.themes));
+  if (hasMonsterVariants) {
+    const baseName = typeof raw.name === "string" && raw.name ? raw.name : file.basename;
+    const variants = monsterVariantsOfYaml(raw, baseName);
+    if (variants.length > 0) {
+      const out: ResolvedRecord[] = [];
+      for (const v of variants) {
+        const mapped = mapMonster({
+          ...raw,
+          ...(v.theme ? { _theme: v.theme } : {}),
+          _cr: v.cr,
+        });
+        const variantSource = mapped.source ?? fileFm?.source;
+        const homebrew = isHomebrewSource(variantSource, officialSources);
+        const variantRaw: Record<string, unknown> = {
+          ...raw,
+          name: v.name,
+          type: mapped.type || raw.type,
+          cr: v.cr,
+          role: mapped.role ?? "",
+          subrole: mapped.subrole ?? "",
+          habitat: mapped.habitat ?? "",
+          treasure: mapped.treasure ?? "",
+          category: mapped.category ?? "",
+          ...(variantSource !== undefined ? { source: variantSource } : {}),
+          ...(v.theme ? { theme: v.theme } : {}),
+          _monsterVariantSort: v.name,
+        };
+        const inherited = await applyCategoryInheritance(variantRaw, source, file.path, catCache);
+        const link = file.basename === v.name ? `[[${file.basename}]]` : `[[${file.basename}|${v.name}]]`;
+        const cost = inherited.cost ?? inherited.price ?? "—";
+        out.push({
+          fields: {
+            ...inherited,
+            cost,
+            tier_label: formatTierLabel(inherited.tier),
+            name: v.name,
+            label: v.name,
+            link,
+            basename: file.basename,
+            path: file.path,
+            homebrew,
+          },
+          name: v.name,
+          file: file.path,
+        });
+      }
+      return out;
+    }
+  }
+  const homebrew = isHomebrewSource(raw.source ?? fileFm?.source, officialSources);
+  const fields = await applyCategoryInheritance(raw, source, file.path, catCache);
+  return buildRecords(fields, file, homebrew);
 }
 
 /**

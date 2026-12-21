@@ -15,6 +15,13 @@ import {
   type StatCategoryData,
   type StatMonsterData,
 } from "./types";
+import {
+  matchMonsterCallOverride,
+  parseCrRange,
+  parseMonsterRanks,
+  parseMonsterThemes,
+  resolveRankOverridesForCr,
+} from "./variable-cr";
 
 /** YAML parses bare `[[Name]]` as `[["Name"]]`; collapse it back to text. */
 function stringifyValue(value: unknown): string {
@@ -157,6 +164,16 @@ export function normalizeFeatureEntry(entry: unknown): StatFeatureEntry | null {
   return null;
 }
 
+export function normalizeAllFeaturesList(raw: unknown): StatFeatureEntry[] {
+  if (!Array.isArray(raw)) return [];
+  const out: StatFeatureEntry[] = [];
+  for (const entry of raw) {
+    const normalized = normalizeFeatureEntry(entry);
+    if (normalized) out.push(normalized);
+  }
+  return out;
+}
+
 export function normalizeFeatures(raw: unknown, activeCrNum: number | null = null): StatFeatureEntry[] {
   if (!Array.isArray(raw)) return [];
   const out: StatFeatureEntry[] = [];
@@ -228,26 +245,151 @@ export function mapMonster(self: Record<string, unknown>): StatMonsterData {
   const hasBalance =
     self.balance !== undefined && self.balance !== null && !(typeof self.balance === "string" && isBlank(self.balance));
 
+  const baseName = typeof self.name === "string" ? self.name : "";
+  const themes = parseMonsterThemes(self);
+  const rawRanks = parseMonsterRanks(self.ranks, baseName);
+  const crRange = parseCrRange(self.cr_range ?? self.fluid_cr);
+
   const cr = crDisplay(self.cr);
-  const crNum = parseCrNumeric(cr);
+
+  // Resolve optional call-site or alias overrides (`_targetHint`, `_callArgs`, `_callParams`, `_theme`, `_cr`)
+  const hasCallHint =
+    self._targetHint !== undefined ||
+    self._callArgs !== undefined ||
+    self._callParams !== undefined ||
+    self._theme !== undefined ||
+    self._cr !== undefined;
+  const callOverride = hasCallHint
+    ? matchMonsterCallOverride(
+        {
+          name: baseName,
+          cr,
+          ...(themes ? { themes } : {}),
+          ...(rawRanks.length ? { ranks: rawRanks } : {}),
+        },
+        {
+          targetHint: typeof self._targetHint === "string" ? self._targetHint : undefined,
+          args: Array.isArray(self._callArgs) ? self._callArgs : undefined,
+          params: {
+            ...(self._callParams && typeof self._callParams === "object"
+              ? (self._callParams as Record<string, unknown>)
+              : {}),
+            ...(self._theme !== undefined ? { theme: self._theme } : {}),
+            ...(self._cr !== undefined ? { cr: self._cr } : {}),
+          },
+        }
+      )
+    : {};
+
+  if (themes && themes.length > 0) {
+    const selectedTheme =
+      (callOverride.theme ? themes.find((t) => t.key === callOverride.theme) : undefined) ?? themes[0];
+    const effectiveCr = callOverride.cr ?? selectedTheme.cr;
+    const effectiveCrNum = parseCrNumeric(effectiveCr);
+    const rankInfo = effectiveCrNum !== null ? resolveRankOverridesForCr(selectedTheme.ranks, effectiveCrNum) : {};
+    const activeFeatures = selectedTheme.allFeatures.filter((f) => isFeatureActiveAtCr(f, effectiveCrNum));
+    const mergedAbilities = { ...selectedTheme.abilities };
+    if (rankInfo.exactRank?.abilities) {
+      for (const k of ["str", "dex", "con", "int", "wis", "cha"] as const) {
+        const pinned = rankInfo.exactRank.abilities[k];
+        if (typeof pinned === "number" && Number.isFinite(pinned)) mergedAbilities[k] = pinned;
+      }
+    }
+    const mergedStats: Record<string, string> = { ...selectedTheme.stats };
+    for (const [k, v] of Object.entries(rankInfo.overrides?.stats ?? {})) {
+      if (v === "") delete mergedStats[k];
+      else mergedStats[k] = v;
+    }
+
+    return {
+      name: rankInfo.overrides?.name ?? selectedTheme.name,
+      type: rankInfo.overrides?.type ?? selectedTheme.type,
+      cr: effectiveCr,
+      ...(selectedTheme.cr ? { mainCr: selectedTheme.cr } : {}),
+      habitat: rankInfo.overrides?.habitat ?? selectedTheme.habitat,
+      treasure: rankInfo.overrides?.treasure ?? selectedTheme.treasure,
+      ...((rankInfo.overrides?.role ?? selectedTheme.role)
+        ? { role: rankInfo.overrides?.role ?? selectedTheme.role }
+        : {}),
+      ...((rankInfo.overrides?.subrole ?? selectedTheme.subrole)
+        ? { subrole: rankInfo.overrides?.subrole ?? selectedTheme.subrole }
+        : {}),
+      ...(selectedTheme.balance !== undefined ? { balance: selectedTheme.balance } : {}),
+      ...((rankInfo.overrides?.source ?? selectedTheme.source)
+        ? { source: rankInfo.overrides?.source ?? selectedTheme.source }
+        : {}),
+      ...(!isBlank(source) ? { hostSource: source } : {}),
+      category: selectedTheme.category,
+      stats: mergedStats,
+      abilities: mergedAbilities,
+      ...(selectedTheme.unknownAbilities ? { unknownAbilities: selectedTheme.unknownAbilities } : {}),
+      features: activeFeatures,
+      allFeatures: selectedTheme.allFeatures,
+      ...(selectedTheme.ranks?.length ? { ranks: selectedTheme.ranks } : {}),
+      ...(selectedTheme.crRange ? { crRange: selectedTheme.crRange } : {}),
+      themes,
+      activeTheme: selectedTheme.key,
+      text: rankInfo.lore ?? selectedTheme.text,
+      image: (() => {
+        const rawImg = rankInfo.overrides?.image ?? selectedTheme.image;
+        return rawImg && !/^none$/i.test(rawImg.trim()) ? rawImg : undefined;
+      })(),
+    };
+  }
+
+  const effectiveCr = callOverride.cr ?? cr;
+  const crNum = parseCrNumeric(effectiveCr);
+  const explicitShared = normalizeAllFeaturesList(self.shared_features);
+  const ownAllFeatures = normalizeAllFeaturesList(self.features);
+  const allFeatures = [...explicitShared, ...ownAllFeatures];
+  const activeFeatures = allFeatures.filter((f) => isFeatureActiveAtCr(f, crNum));
+  const rankInfo = crNum !== null && rawRanks.length > 0 ? resolveRankOverridesForCr(rawRanks, crNum) : {};
+
+  const mergedStats: Record<string, string> = { ...stats };
+  for (const [k, v] of Object.entries(rankInfo.overrides?.stats ?? {})) {
+    if (v === "") delete mergedStats[k];
+    else mergedStats[k] = v;
+  }
+  const mergedAbilities = normalizeAbilities(abilSrc);
+  if (rankInfo.exactRank?.abilities) {
+    for (const k of ["str", "dex", "con", "int", "wis", "cha"] as const) {
+      const pinned = rankInfo.exactRank.abilities[k];
+      if (typeof pinned === "number" && Number.isFinite(pinned)) mergedAbilities[k] = pinned;
+    }
+  }
+  const rawLoreOrText =
+    typeof self.lore === "string" && self.lore.trim()
+      ? self.lore
+      : typeof self.text === "string" && self.text.trim()
+        ? self.text
+        : undefined;
 
   return {
-    name: typeof self.name === "string" ? self.name : "",
-    type: stringifyValue(self.type),
-    cr,
-    habitat: isBlank(habitat) ? undefined : habitat,
-    treasure: isBlank(treasure) ? undefined : treasure,
-    ...(isBlank(role) ? {} : { role }),
-    ...(isBlank(subrole) ? {} : { subrole }),
+    name: rankInfo.overrides?.name ?? baseName,
+    type: rankInfo.overrides?.type ?? stringifyValue(self.type),
+    cr: effectiveCr,
+    ...(cr ? { mainCr: cr } : {}),
+    habitat: rankInfo.overrides?.habitat ?? (isBlank(habitat) ? undefined : habitat),
+    treasure: rankInfo.overrides?.treasure ?? (isBlank(treasure) ? undefined : treasure),
+    ...(rankInfo.overrides?.role || !isBlank(role) ? { role: rankInfo.overrides?.role ?? role } : {}),
+    ...(rankInfo.overrides?.subrole || !isBlank(subrole) ? { subrole: rankInfo.overrides?.subrole ?? subrole } : {}),
     ...(hasBalance ? { balance: self.balance } : {}),
-    ...(isBlank(source) ? {} : { source }),
+    ...(rankInfo.overrides?.source || !isBlank(source) ? { source: rankInfo.overrides?.source ?? source } : {}),
+    ...(!isBlank(source) ? { hostSource: source } : {}),
     category: isBlank(category) ? undefined : category,
-    stats,
-    abilities: normalizeAbilities(abilSrc),
+    stats: mergedStats,
+    abilities: mergedAbilities,
     ...unknownOf(abilSrc),
-    features: normalizeFeatures(self.features, crNum),
-    text: typeof self.text === "string" && self.text.trim() ? self.text : undefined,
-    image: typeof self.image === "string" && self.image.trim() ? self.image : undefined,
+    features: activeFeatures,
+    ...(allFeatures.length > 0 ? { allFeatures } : {}),
+    ...(rawRanks.length > 0 ? { ranks: rawRanks } : {}),
+    ...(crRange ? { crRange } : {}),
+    text: rankInfo.lore ?? rawLoreOrText,
+    image: (() => {
+      const rawImg =
+        rankInfo.overrides?.image ?? (typeof self.image === "string" && self.image.trim() ? self.image : undefined);
+      return rawImg && !/^none$/i.test(rawImg.trim()) ? rawImg : undefined;
+    })(),
   };
 }
 

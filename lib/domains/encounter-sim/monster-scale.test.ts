@@ -210,4 +210,80 @@ describe("scaleMonsterStatblock", () => {
     expect(down.changes.shedFeatures).toContain("Multiattack");
     expect(down.after.status).toBe("balanced");
   });
+
+  it("preserves exact canonical stats/HP/dice at stepDelta === 0 and freezes features on stats-only upscale", () => {
+    const exact = scaleMonsterStatblock(goblin, {
+      cr: "1/4",
+      rankOverrides: { name: "Goblin Scout" },
+    });
+    expect(exact.data.name).toBe("Goblin Scout");
+    expect((exact.data.stats as Record<string, string>).hp).toBe("12");
+    expect((exact.data.stats as Record<string, string>).ac).toBe("14 (leather armor, shield)");
+    expect(exact.features.find((f) => f.name === "Scimitar")?.text).toContain("5 (1d6 + 2)");
+
+    // Stats-only upscale above maxAuthoredCr: numbers scale to target CR, but no Multiattack is invented
+    const statsOnly = scaleMonsterStatblock(goblin, {
+      cr: "4",
+      upscaleMode: "stats-only",
+      maxAuthoredCr: 0.25,
+    });
+    expect(statsOnly.features.some((f) => f.name === "Multiattack")).toBe(false);
+    expect(statsOnly.changes.addedFeatures).toEqual([]);
+    expect(statsOnly.after.cr.stepDelta).toBe(0);
+    expect(statsOnly.changes.hp.to).toBeGreaterThan(statsOnly.changes.hp.from);
+    expect(statsOnly.changes.dpr3Round.to).toBeGreaterThan(statsOnly.changes.dpr3Round.from);
+  });
+
+  it("separates save-proficiency additions from passive Perception and keeps 1st-circle At-will wards above CR 0", () => {
+    const caster = {
+      name: "Court Mage",
+      type: "Medium Humanoid",
+      cr: "6",
+      role: "striker",
+      subrole: "artillery",
+      stats: {
+        ac: "12 (15 with mage armor)",
+        hp: "81",
+        speed: "30 ft.",
+        pas_perception: "11",
+      },
+      abilities: { str: -1, dex: 2, con: 1, int: 6, wis: 1, cha: 1 },
+      features: [
+        {
+          name: "Multiattack",
+          type: "action",
+          text: "The court mage makes three Arcane Burst attacks.",
+        },
+        {
+          name: "Arcane Burst",
+          type: "action",
+          text: "*Ranged Spell Attack:* +6 to hit, range 120 ft., one target. *Hit:* 13 (2d10 + 2) force damage.",
+        },
+        {
+          name: "Spellcasting",
+          type: "action",
+          text: [
+            "The court mage casts one of the following spells, using INT as the spellcasting ability (spell save DC 14):",
+            "At will: [[Detect Magic]], [[Mage Armor]], [[Mage Hand]]",
+            "2/day each: [[Fireball]], [[Fly]]",
+            "1/day: [[Cone of Cold]]",
+          ].join("\n"),
+        },
+      ],
+    };
+
+    // Scale up to CR 13 where WIS save proficiency is added: passive Perception should not gain +PB from save proficiency
+    const cr13 = scaleMonsterStatblock(caster, { cr: "13", upscaleMode: "stats-only", maxAuthoredCr: 6 });
+    expect(cr13.changes.saveProficienciesAdded).toContain("wis");
+    const newPerc = Number((cr13.data.stats as Record<string, string>).pas_perception);
+    expect(newPerc).toBeLessThanOrEqual(13);
+
+    // Scale down to CR 1: Cone of Cold & Fireball shed, but 1st-circle At-will wards (Detect Magic, Mage Armor) stay
+    const cr1 = scaleMonsterStatblock(caster, { cr: "1" });
+    const spellText = cr1.features.find((f) => f.name === "Spellcasting")?.text ?? "";
+    expect(spellText).toContain("[[Detect Magic]]");
+    expect(spellText).toContain("[[Mage Armor]]");
+    expect(spellText).not.toContain("Cone of Cold");
+    expect(spellText).not.toContain("Fireball");
+  });
 });

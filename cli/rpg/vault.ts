@@ -21,6 +21,7 @@ export class FsVault {
   private folders = new Map<string, TFolder>();
   private byBasename = new Map<string, TFile[]>();
   private byName = new Map<string, TFile[]>();
+  private byAlias: Map<string, TFile[]> | null = null;
   private texts = new Map<string, string>();
   readonly adapter: Record<string, unknown>;
 
@@ -150,11 +151,42 @@ export class FsVault {
     } else {
       const k = target.toLowerCase();
       candidates = this.byBasename.get(k) ?? this.byName.get(k) ?? [];
+      if (candidates.length === 0) {
+        candidates = this.aliasFiles(k);
+      }
     }
     if (candidates.length <= 1) return candidates[0] ?? null;
     const dir = from.includes("/") ? from.slice(0, from.lastIndexOf("/")) : "";
     const near = candidates.find((f) => f.parent?.path === dir);
     return near ?? [...candidates].sort((a, b) => a.path.length - b.path.length)[0];
+  }
+
+  private aliasFiles(lowerAlias: string): TFile[] {
+    if (!this.byAlias) {
+      this.byAlias = new Map();
+      for (const f of this.files.values()) {
+        if (f.extension !== "md") continue;
+        const info = getFrontMatterInfo(this.readSync(f));
+        if (!info.exists) continue;
+        try {
+          const parsed = parseYaml(info.frontmatter) as Record<string, unknown> | null;
+          const rawAliases = parsed?.aliases ?? parsed?.alias;
+          const list = Array.isArray(rawAliases) ? rawAliases : typeof rawAliases === "string" ? [rawAliases] : [];
+          for (const a of list) {
+            if (typeof a !== "string" || !a.trim()) continue;
+            const k = a.trim().toLowerCase();
+            this.byAlias.set(k, [...(this.byAlias.get(k) ?? []), f]);
+            const stripped = k.replace(/[ᴷᴰº]/g, "").trim();
+            if (stripped && stripped !== k) {
+              this.byAlias.set(stripped, [...(this.byAlias.get(stripped) ?? []), f]);
+            }
+          }
+        } catch {
+          // Ignore malformed frontmatter
+        }
+      }
+    }
+    return this.byAlias.get(lowerAlias) ?? [];
   }
 }
 

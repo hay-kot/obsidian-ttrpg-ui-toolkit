@@ -6,7 +6,7 @@
  */
 
 import { parseYaml, TFile, type App } from "obsidian";
-import { normalizeFeatures } from "lib/domains/statblocks/monster-fields";
+import { mapMonster } from "lib/domains/statblocks/monster-fields";
 import { parseMonsterTemplate } from "lib/domains/statblocks/monster-template";
 import { resolveStatFeatures } from "lib/domains/statblocks/resolve-features";
 import { parseTemplateBlock, templateBlockOf, type TemplateBlock } from "lib/domains/statblocks/template-block";
@@ -50,16 +50,46 @@ export async function lineagesOf(fromPath: string): Promise<CreatureEntry[]> {
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** The system's bestiary notes, the template notes left out, by name. */
+/** The system's bestiary notes (and frontmatter aliases on multi-rank/theme notes), template notes left out, by name. */
 export function bestiaryOf(fromPath: string): CreatureEntry[] {
   const app = appOf();
   if (!app) return [];
   const prefix = `${systemRootOf(fromPath)}/worldbuilding/bestiary/`;
-  return app.vault
-    .getMarkdownFiles()
-    .filter((f) => f.path.startsWith(prefix) && !f.path.startsWith(`${prefix}templates/`))
-    .map((f) => ({ path: f.path, name: f.basename }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+  const out: CreatureEntry[] = [];
+  const seen = new Set<string>();
+  const stripGlyph = (s: string) => s.replace(/\s*[ºᴷᴰᴴ]$/u, "").trim();
+
+  for (const f of app.vault.getMarkdownFiles()) {
+    if (!f.path.startsWith(prefix) || f.path.startsWith(`${prefix}templates/`)) continue;
+    out.push({ path: f.path, name: f.basename });
+    seen.add(f.basename.toLowerCase());
+    seen.add(stripGlyph(f.basename).toLowerCase());
+
+    const cache =
+      app.metadataCache.getFileCache?.(f) ??
+      (
+        app.metadataCache as unknown as { getCache?: (p: string) => { frontmatter?: Record<string, unknown> } }
+      ).getCache?.(f.path);
+    const rawAliases = cache?.frontmatter?.aliases ?? cache?.frontmatter?.alias;
+    const aliases = Array.isArray(rawAliases)
+      ? rawAliases.filter((a): a is string => typeof a === "string" && a.trim().length > 0)
+      : typeof rawAliases === "string" && rawAliases.trim()
+        ? [rawAliases.trim()]
+        : [];
+    // Prefer glyph-free alias labels when both `"Frost Mage ᴷ"` and `"Frost Mage"` are listed.
+    const sortedAliases = [...aliases].sort(
+      (a, b) => Number(/[ºᴷᴰᴴ]$/u.test(a.trim())) - Number(/[ºᴷᴰᴴ]$/u.test(b.trim()))
+    );
+    for (const rawAlias of sortedAliases) {
+      const alias = rawAlias.trim();
+      const cleanKey = stripGlyph(alias).toLowerCase();
+      if (!cleanKey || seen.has(cleanKey) || seen.has(alias.toLowerCase())) continue;
+      seen.add(cleanKey);
+      seen.add(alias.toLowerCase());
+      out.push({ path: `${f.path}#alias=${encodeURIComponent(alias)}`, name: alias });
+    }
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export interface LoadedCreature {
@@ -74,25 +104,80 @@ export interface LoadedCreature {
 
 const STAT_FENCE = /^(`{3,})\s*rpg\s+stat\.monster\b[^\n]*\n([\s\S]*?)\n\1\s*$/m;
 
+function materializeSingleVariantYaml(
+  rawData: Record<string, unknown>,
+  mapped: ReturnType<typeof mapMonster>
+): Record<string, unknown> {
+  const hasVariants = Boolean(
+    (rawData.ranks && typeof rawData.ranks === "object") || (rawData.themes && typeof rawData.themes === "object")
+  );
+  if (!hasVariants) return rawData;
+  const cleanFeatures = mapped.features.map((f) => {
+    const copy: Record<string, unknown> = { ...(f as unknown as Record<string, unknown>) };
+    delete copy.min_cr;
+    delete copy.max_cr;
+    delete copy.shared;
+    return copy;
+  });
+  const out: Record<string, unknown> = { ...rawData };
+  delete out.ranks;
+  delete out.themes;
+  delete out.shared_features;
+  delete out.theme_label;
+  delete out.default_theme;
+  delete out.cr_range;
+  delete out.fluid_cr;
+  delete out.lore;
+  out.name = mapped.name;
+  out.type = mapped.type;
+  if (mapped.cr) out.cr = mapped.cr;
+  if (mapped.role) out.role = mapped.role;
+  else delete out.role;
+  if (mapped.subrole) out.subrole = mapped.subrole;
+  else delete out.subrole;
+  if (mapped.habitat) out.habitat = mapped.habitat;
+  else delete out.habitat;
+  if (mapped.treasure) out.treasure = mapped.treasure;
+  else delete out.treasure;
+  if (mapped.category) out.category = mapped.category;
+  else delete out.category;
+  if (mapped.image) out.image = mapped.image;
+  else delete out.image;
+  if (mapped.source) out.source = mapped.source;
+  out.stats = { ...mapped.stats };
+  out.abilities = { ...mapped.abilities };
+  out.features = cleanFeatures;
+  return out;
+}
+
 /** A note's `stat.monster` block, its features resolved; null when it has none. */
-export async function loadCreature(path: string): Promise<LoadedCreature | null> {
+export async function loadCreature(specPath: string): Promise<LoadedCreature | null> {
   const app = appOf();
+  const hashIdx = specPath.indexOf("#alias=");
+  const path = hashIdx >= 0 ? specPath.slice(0, hashIdx) : specPath;
+  const aliasHint = hashIdx >= 0 ? decodeURIComponent(specPath.slice(hashIdx + "#alias=".length)) : undefined;
   const file = app?.vault.getAbstractFileByPath(path);
   if (!app || !(file instanceof TFile)) return null;
   const text = await app.vault.cachedRead(file);
   const m = text.match(STAT_FENCE);
   if (!m) return null;
   const { yaml, text: rest } = splitFenceBody(m[2]);
-  const data = (parseYaml(yaml) ?? {}) as Record<string, unknown>;
-  const name = typeof data.name === "string" && data.name ? data.name : file.basename;
-  const refs = normalizeFeatures(data.features);
-  const features = await resolveStatFeatures(refs, path, {
-    name: name.toLowerCase(),
-    cr: data.cr,
-    abilities: data.abilities,
-    stats: data.stats,
+  const rawData = (parseYaml(yaml) ?? {}) as Record<string, unknown>;
+  const mapped = mapMonster({
+    ...rawData,
+    ...(aliasHint ? { _targetHint: aliasHint } : {}),
   });
-  return { path, name, data, ...(rest ? { rest: `---\n${rest}` } : {}), features };
+  const data = materializeSingleVariantYaml(rawData, mapped);
+  const name = mapped.name || file.basename;
+  const features = await resolveStatFeatures(mapped.features, path, {
+    name: name.toLowerCase(),
+    type: mapped.type,
+    cr: mapped.cr,
+    abilities: mapped.abilities,
+    stats: mapped.stats,
+  });
+  const effectiveRest = mapped.text ?? rest;
+  return { path, name, data, ...(effectiveRest ? { rest: `---\n${effectiveRest}` } : {}), features };
 }
 
 /** Writes a new note; refuses one that exists. Returns its path. */

@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { describe, expect, it } from "vitest";
 
+import { monsterVariantsOfYaml } from "lib/domains/statblocks/variable-cr";
 import { extractEncounter } from "./extract-row";
 import { buildMonsterIndex, type MonsterEntry } from "./monster-index";
 import { bookOf, kebab, tablesOfNote } from "./table-source";
@@ -247,13 +248,17 @@ function bestiaryEntries(): MonsterEntry[] {
     const lines = m[1].split("\n");
     const cut = lines.findIndex((l) => l.trim() === "---");
     try {
-      const y = parseYaml(cut >= 0 ? lines.slice(0, cut).join("\n") : m[1]) as { name?: unknown; cr?: unknown };
-      if (typeof y?.name === "string") {
-        entries.push({
-          note: file.slice(VAULT.length + 1),
-          name: y.name,
-          ...(y.cr != null ? { cr: String(y.cr) } : {}),
-        });
+      const y = parseYaml(cut >= 0 ? lines.slice(0, cut).join("\n") : m[1]);
+      if (y && typeof y === "object" && !Array.isArray(y)) {
+        const fallback = file.split("/").pop()?.replace(/\.md$/i, "") ?? "";
+        const variants = monsterVariantsOfYaml(y as Record<string, unknown>, fallback);
+        for (const v of variants) {
+          entries.push({
+            note: v.isDefaultMain ? file.slice(VAULT.length + 1) : v.name,
+            name: v.name,
+            cr: v.cr,
+          });
+        }
       }
     } catch {
       // A note whose fence is not YAML has no name to index.
