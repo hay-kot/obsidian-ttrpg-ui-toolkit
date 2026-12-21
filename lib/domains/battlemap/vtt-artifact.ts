@@ -16,6 +16,8 @@ export interface VttArtifactToken {
   row: number;
   side: "pc" | "foe";
   speed?: number;
+  /** Squares a side: 1 (Medium or smaller, the default), 2 Large, 3 Huge, 4 Gargantuan. col/row is its top-left square. */
+  size?: number;
 }
 
 export interface VttArtifactLevel {
@@ -103,6 +105,7 @@ export function buildVttArtifactHtml(opts: VttArtifactOptions): string {
         row: t.row,
         side: t.side,
         speed: t.speed ?? 30,
+        size: Math.max(1, Math.min(4, Math.round(t.size ?? 1))),
       })),
     })),
   };
@@ -589,8 +592,8 @@ ${embed?.bodyHtml ?? ""}
     const pcs = s.tokens.filter((t) => t.side === "pc");
     const viewers = pcs.length ? pcs : s.tokens.slice(0, 1);
     return viewers.map((t) => {
-      const px = anim && anim.tokenId === t.id ? anim.x : t.col + 0.5;
-      const py = anim && anim.tokenId === t.id ? anim.y : t.row + 0.5;
+      const px = anim && anim.tokenId === t.id ? anim.x : t.col + half(t);
+      const py = anim && anim.tokenId === t.id ? anim.y : t.row + half(t);
       return computeVisibility(px, py, segs, s.lv.cols, s.lv.rows, maxSq);
     });
   }
@@ -724,16 +727,23 @@ ${embed?.bodyHtml ?? ""}
     draw();
   }
 
+  // A token's centre offset and the squares it fills (a Large one fills 2x2 from its top-left square).
+  function half(t) { return (t.size || 1) / 2; }
+  function covers(t, c, r) { const n = t.size || 1; return c >= t.col && c < t.col + n && r >= t.row && r < t.row + n; }
+  function tokenAt(s, c, r) { return s.tokens.find((t) => covers(t, c, r)); }
+
   function walkTokenAlong(token, path) {
     if (!path || path.length < 2) return;
     const s = cur();
+    const h = half(token);
     anim = {
       tokenId: token.id,
       steps: path,
       idx: 0,
       t: 0,
-      x: path[0].col + 0.5,
-      y: path[0].row + 0.5,
+      h,
+      x: path[0].col + h,
+      y: path[0].row + h,
     };
     const tick = () => {
       if (!anim) return;
@@ -756,8 +766,8 @@ ${embed?.bodyHtml ?? ""}
         }
       }
       const a = anim.steps[anim.idx], b = anim.steps[anim.idx + 1];
-      anim.x = a.col + 0.5 + (b.col - a.col) * anim.t;
-      anim.y = a.row + 0.5 + (b.row - a.row) * anim.t;
+      anim.x = a.col + anim.h + (b.col - a.col) * anim.t;
+      anim.y = a.row + anim.h + (b.row - a.row) * anim.t;
       draw();
       requestAnimationFrame(tick);
     };
@@ -1001,9 +1011,9 @@ ${embed?.bodyHtml ?? ""}
         const seen = pcs.some((pc) => hasLoS(pc.col, pc.row, t.col, t.row, s.lv.vtt, s.toggledPortals, maxSq));
         if (!seen) continue;
       }
-      const tx = (anim && anim.tokenId === t.id ? anim.x : t.col + 0.5) * CELL;
-      const ty = (anim && anim.tokenId === t.id ? anim.y : t.row + 0.5) * CELL;
-      const r = CELL * 0.4;
+      const tx = (anim && anim.tokenId === t.id ? anim.x : t.col + half(t)) * CELL;
+      const ty = (anim && anim.tokenId === t.id ? anim.y : t.row + half(t)) * CELL;
+      const r = CELL * (half(t) - 0.1);
       const isSel = s.selectedId === t.id;
       ctx.save();
       ctx.beginPath();
@@ -1015,7 +1025,7 @@ ${embed?.bodyHtml ?? ""}
       ctx.stroke();
       const initials = t.name.split(/\\s+/).map((w) => w[0] || "").join("").slice(0, 2).toUpperCase();
       ctx.fillStyle = "#ffffff";
-      ctx.font = "700 " + (CELL * 0.34) + "px sans-serif";
+      ctx.font = "700 " + (CELL * 0.34 * Math.sqrt(t.size || 1)) + "px sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(initials, tx, ty + 1);
@@ -1188,7 +1198,7 @@ ${embed?.bodyHtml ?? ""}
     if (window.__pickTap && window.__pickTap(c, r)) return;
 
     // 2. Click another token to select it?
-    const clickedToken = s.tokens.find((t) => t.col === c && t.row === r);
+    const clickedToken = tokenAt(s, c, r);
     if (clickedToken) {
       s.selectedId = clickedToken.id;
       hoverPath = null;
@@ -1241,7 +1251,7 @@ ${embed?.bodyHtml ?? ""}
   window.addEventListener("resize", draw);
 
   window.__vtt = {
-    cur, sqName, draw, refreshHud, zoomBy, showToast,
+    cur, sqName, draw, refreshHud, zoomBy, showToast, covers, tokenAt: (c, r) => tokenAt(cur(), c, r),
     parseSq: (name) => {
       const m = /^([A-Z]+)(\\d+)$/.exec(String(name || "").toUpperCase());
       if (!m) return null;

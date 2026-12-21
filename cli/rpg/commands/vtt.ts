@@ -356,14 +356,24 @@ export interface VttArtifactResult {
   bytes: number;
 }
 
-/** Parse `"Talon@E4"` or `"foe:Goblin@H8"` into a starting artifact token. */
+const SIZE_SQUARES: Record<string, number> = { T: 1, S: 1, M: 1, L: 2, H: 3, G: 4 };
+
+/**
+ * Parse `"Talon@E4"`, `"foe:Goblin@H8"` or `"Kowyn@U22:L"` into a starting artifact token. A size after the
+ * square (T, S, M, L, H, G, or squares a side 1-4) makes a token fill that many squares from its top-left one.
+ */
 export function parseArtifactToken(spec: string): VttArtifactToken {
-  const m = spec.trim().match(/^(?:(pc|foe):)?([^@]+)@([A-Za-z]{1,2}\d{1,3})$/i);
-  if (!m) throw new Error(`A token is "[pc:|foe:]Name@C4" (got "${spec}").`);
+  const m = spec.trim().match(/^(?:(pc|foe):)?([^@]+)@([A-Za-z]{1,2}\d{1,3})(?::([TSMLHG1-4]))?$/i);
+  if (!m) throw new Error(`A token is "[pc:|foe:]Name@C4[:L]" (got "${spec}").`);
   const sq = parseSquare(m[3]);
   if (!sq) throw new Error(`Invalid square "${m[3]}" in token "${spec}".`);
   const side = m[1]?.toLowerCase() === "foe" ? "foe" : "pc";
-  return { name: m[2].trim(), col: sq.col, row: sq.row, side };
+  const token: VttArtifactToken = { name: m[2].trim(), col: sq.col, row: sq.row, side };
+  if (m[4]) {
+    const size = /\d/.test(m[4]) ? Number(m[4]) : SIZE_SQUARES[m[4].toUpperCase()];
+    if (size > 1) token.size = size;
+  }
+  return token;
 }
 
 function prettyLevelName(stem: string): string {

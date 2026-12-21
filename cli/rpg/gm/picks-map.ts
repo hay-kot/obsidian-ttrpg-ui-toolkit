@@ -127,7 +127,7 @@ window.__pickTap = (c, r) => {
   const v = V(), s = v.cur(), sq = v.sqName(c, r);
   if (armed && armed.what === 'aim') {
     const pc = S.pcs.find(p => p.id === armed.id), k = P[pc.id], f = targetField(pc);
-    const who = s.tokens.find(t => t.col === c && t.row === r);
+    const who = v.tokenAt(c, r);
     k['#aim'] = sq;
     if (f) {
       const o = who && (optionFor(f, who.name) || (who.side === 'pc' ? optionFor(f, 'an ally') : null)) || optionFor(f, 'a square') || optionFor(f, 'square');
@@ -140,12 +140,14 @@ window.__pickTap = (c, r) => {
   }
   if (armed && armed.what === 'move') {
     const pc = S.pcs.find(p => p.id === armed.id), t = tok(pc);
-    if (s.tokens.some(x => x.col === c && x.row === r && x !== t)) { v.showToast('That square is taken', true); return true; }
+    const n = t.size || 1, taken = [];
+    for (let dc = 0; dc < n; dc++) for (let dr = 0; dr < n; dr++) { const o = v.tokenAt(c + dc, r + dr); if (o && o !== t) taken.push(o); }
+    if (taken.length) { v.showToast(n > 1 ? t.name + ' fills ' + n + '×' + n + ' from that square: ' + taken[0].name + ' is in the way' : 'That square is taken', true); return true; }
     s.selectedId = t.id; armed = null; setTimeout(renderCards);
     return false; // the map walks the token there
   }
   const sel = s.tokens.find(t => t.id === s.selectedId);
-  if (sel && sel.side === 'foe' && !s.tokens.some(t => t.col === c && t.row === r)) { v.showToast('Foes move on their own turns', true); return true; }
+  if (sel && sel.side === 'foe' && !v.tokenAt(c, r)) { v.showToast('Foes move on their own turns', true); return true; }
   return false;
 };
 window.__onHud = () => { renderCards(); renderOut(); };

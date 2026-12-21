@@ -39,7 +39,9 @@ page from the vault. Below, `rpg` means `./rpg` at the vault's root.
   selects. Drag pans, pinch or +/− zooms, ⌖ fits `--focus` (else the tokens).
   Tokens come from the log's `[Mv:]` positions; give `--token` for anyone
   who has not moved yet, or to put someone elsewhere (the side is the log's:
-  a party member is a PC). The command's answer lists who stands where: check
+  a party member is a PC). A creature bigger than Medium takes its size after the square,
+  `--token "Kowyn@U22:L"` (T, S, M, L, H, G or squares a side): its token fills
+  2×2 from that top-left square, and a `[Mv:]` for it names that square. The command's answer lists who stands where: check
   it against the fight before publishing. Foes cannot be moved from the page.
   Without a Dungeon Alchemist map the plain page stays.
 - **ask**: questions only, all from `--spec` (the seals questionnaire kind).

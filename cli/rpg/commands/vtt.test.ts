@@ -132,6 +132,9 @@ describe("cli vtt mount / unmount / split", () => {
 
     expect(parseArtifactToken("Talon@C4")).toEqual({ name: "Talon", col: 2, row: 3, side: "pc" });
     expect(parseArtifactToken("foe:Goblin@H8")).toEqual({ name: "Goblin", col: 7, row: 7, side: "foe" });
+    expect(parseArtifactToken("Kowyn@U22:L")).toEqual({ name: "Kowyn", col: 20, row: 21, side: "pc", size: 2 });
+    expect(parseArtifactToken("foe:Giant@A1:3")).toMatchObject({ size: 3 });
+    expect(parseArtifactToken("Pip@A1:S")).not.toHaveProperty("size");
 
     const outFile = join(root, "oakkeep-explorer.html");
     const res = buildVttArtifactCommand(root, "oakkeep", {

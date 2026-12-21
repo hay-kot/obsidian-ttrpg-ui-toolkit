@@ -96,6 +96,28 @@ describe("vtt-artifact", () => {
     expect(html).toContain('"editing":true');
   });
 
+  it("gives a token its size in squares, 1 by default, and finds it on any square it fills", () => {
+    const html = buildVttArtifactHtml({
+      title: "Hall",
+      levels: [
+        {
+          id: "l1",
+          name: "L1",
+          cols: 8,
+          rows: 8,
+          vtt: null,
+          tokens: [
+            { name: "Snake", col: 2, row: 2, side: "pc", size: 2 },
+            { name: "Talon", col: 5, row: 5, side: "pc" },
+          ],
+        },
+      ],
+    });
+    expect(html).toContain('"name":"Snake","col":2,"row":2,"side":"pc","speed":30,"size":2');
+    expect(html).toContain('"name":"Talon","col":5,"row":5,"side":"pc","speed":30,"size":1');
+    expect(html).toContain("const clickedToken = tokenAt(s, c, r);");
+  });
+
   it("throws when called with zero levels", () => {
     expect(() => buildVttArtifactHtml({ title: "Empty", levels: [] })).toThrow(/at least one map level/i);
   });
