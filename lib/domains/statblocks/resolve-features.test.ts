@@ -343,4 +343,29 @@ tiers:
       "*Melee Weapon Attack:* +7 to hit (save DC 15). *Hit:* 2d8 slashing damage.",
     ]);
   });
+
+  it("prefers an unprefixed feature block over an earlier creature-scoped id block on bare #Name lookups", async () => {
+    files["SharedTraits"] = [
+      featureDoc(
+        `id: "Behir Striker: Bite"\nname: "Bite"\ntype: action\n---\n*Melee Weapon Attack:* +7 to hit, *Hit:* 15 piercing damage.`
+      ),
+      featureDoc(`name: "Bite"\ntype: action\n---\n*Melee Weapon Attack:* +14 to hit, *Hit:* 24 piercing damage.`),
+      featureDoc(`id: "Only Scoped: Tail"\nname: "Tail"\ntype: action\n---\n*Melee Weapon Attack:* +9 to hit.`),
+    ].join("\n");
+
+    const out = await resolveStatFeatures(
+      [
+        { ref: "@[[SharedTraits]]#Behir Striker: Bite" },
+        { ref: "@[[SharedTraits]]#Bite" },
+        { ref: "@[[SharedTraits]]#Tail" },
+      ],
+      "src.md",
+      {}
+    );
+    expect(out.map((f) => f.text)).toEqual([
+      "*Melee Weapon Attack:* +7 to hit, *Hit:* 15 piercing damage.",
+      "*Melee Weapon Attack:* +14 to hit, *Hit:* 24 piercing damage.",
+      "*Melee Weapon Attack:* +9 to hit.",
+    ]);
+  });
 });

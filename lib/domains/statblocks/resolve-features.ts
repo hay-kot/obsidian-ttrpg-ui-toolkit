@@ -66,14 +66,24 @@ function extractFeatureByName(contents: string, blockName: string): FeatureDetai
   let byName = FEATURES_BY_TEXT.get(contents);
   if (!byName) {
     byName = new Map();
+    const fallbackByName = new Map<string, FeatureDetailsBody>();
     const re = /```+\s*rpg\s+feature\.details\s*\n([\s\S]*?)```+/g;
     let m: RegExpExecArray | null;
     while ((m = re.exec(contents)) !== null) {
       const feature = parseFeatureDetailsBlock(m[1]);
       if (!feature) continue;
-      // The first block of a name or id wins, as the scan in order did.
-      if (feature.name && !byName.has(feature.name)) byName.set(feature.name, feature);
       if (feature.id && !byName.has(feature.id)) byName.set(feature.id, feature);
+      // Prefer an unprefixed block (no `id`, or `id === name`) for bare `#Name` lookups
+      // so an earlier creature-scoped `id: "Other: Name"` block does not shadow it.
+      if (feature.name && (!feature.id || feature.id === feature.name) && !byName.has(feature.name)) {
+        byName.set(feature.name, feature);
+      }
+      if (feature.name && !fallbackByName.has(feature.name)) {
+        fallbackByName.set(feature.name, feature);
+      }
+    }
+    for (const [k, v] of fallbackByName) {
+      if (!byName.has(k)) byName.set(k, v);
     }
     if (FEATURES_BY_TEXT.size >= FEATURES_BY_TEXT_MAX) FEATURES_BY_TEXT.clear();
     FEATURES_BY_TEXT.set(contents, byName);
