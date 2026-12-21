@@ -27,6 +27,21 @@ import { characterSheet, type CharacterSheet } from "../commands/character";
 import { logState, type LogState } from "../commands/log";
 import { fencesOf } from "../fences";
 import { partyInventory, type PartyInventory } from "./inventory";
+import {
+  beastFormDetail,
+  druidLevelOf,
+  drawPowerBlocked,
+  formHpTableOf,
+  formTraits,
+  hasDrawPower,
+  isBonusActionText,
+  knownForms,
+  loadForm,
+  slotCirclesSpent,
+  weaponOptionText,
+  wildShapeBlocked,
+  wildShapeUses,
+} from "./picks-forms";
 import { partyReactions } from "./reactions";
 import { parse as parseYaml } from "yaml";
 
@@ -680,6 +695,26 @@ export async function campSpec(ctx: Ctx, ref: string, o: { where?: "wild" | "set
 
 // ---------------------------------------------------------------- turn
 
+/**
+ * A weapon option used as a bonus action (`option-activation: bonus`): its
+ * rule text says what it does, the sheet's summary only how it starts.
+ */
+function weaponOptionDetail(
+  ctx: Ctx,
+  a: { origin?: string; link?: string; name?: string; summary?: string },
+  from: string
+): string | undefined {
+  if (a.origin !== "weapon" || !a.link) return undefined;
+  const note = ctx.vault.resolveLink(a.link, from);
+  if (!note) return undefined;
+  const fm = ctx.metadataCache.frontmatterOf(note) ?? {};
+  if (String((fm as Record<string, unknown>)["option-activation"] ?? "").toLowerCase() !== "bonus") return undefined;
+  const text = weaponOptionText(ctx.vault.readSync(note));
+  if (!text) return undefined;
+  const how = a.summary?.match(/\((Weapon option:[^)]*)\)\s*$/)?.[1];
+  return how ? `${text} (${how})` : text;
+}
+
 export async function turnSpec(ctx: Ctx, ref: string): Promise<PicksSpec> {
   const file = ctx.note(ref);
   const state = await logState(ctx, ref, Number.MAX_SAFE_INTEGER);
@@ -699,26 +734,85 @@ export async function turnSpec(ctx: Ctx, ref: string): Promise<PicksSpec> {
     { label: "A square or area" },
   ];
   const pcs: PickPc[] = [];
+  const beastFormSections: PickSection["items"] = [];
   for (const p of state.party) {
     const sheet = await characterSheet(ctx, p.note);
-    type A = { name?: string; bucket?: string; summary?: string; damage?: string; range?: string };
+    type A = {
+      name?: string;
+      bucket?: string;
+      origin?: string;
+      link?: string;
+      summary?: string;
+      damage?: string;
+      heal?: string;
+      range?: string;
+    };
     const acts = sheet.actions as A[];
     const line = (a: A): PickOption => ({
       label: a.name!,
-      detail: [a.damage, a.range, a.summary].filter(Boolean).join(" · ") || undefined,
+      detail:
+        [a.damage, a.heal ? `${a.heal} healing` : "", a.range, weaponOptionDetail(ctx, a, sheet.note) ?? a.summary]
+          .filter(Boolean)
+          .join(" · ") || undefined,
     });
     // A spell's own casting time says where it goes: a bonus-action spell is not an action, a reaction spell is a reaction.
     const casting = (a: A) => String(spellYaml(ctx, a.name!, sheet.note)?.casting ?? "");
     const spellAt = new Map(acts.filter((a) => a.name).map((a) => [a.name!, casting(a)]));
-    const action = acts
+    // A feature's own text says so too: Nature's Gift is filed as an action, its text says "As a bonus action".
+    const featureText = new Map(sheet.features.flatMap((s) => s.features.map((f) => [f.name, f.text] as const)));
+    const isBonus = (a: A) =>
+      /bonus action/i.test(spellAt.get(a.name!) ?? "") ||
+      (a.origin === "feature" && isBonusActionText(featureText.get(a.name!) ?? a.summary));
+    const own = acts
       .filter((a) => a.name && (a.bucket === "attack" || a.bucket === "action" || a.bucket === "spell"))
-      .filter((a) => !/bonus action|reaction/i.test(spellAt.get(a.name!) ?? ""))
-      .map(line);
+      .filter((a) => !/reaction/i.test(spellAt.get(a.name!) ?? "") && !isBonus(a));
+    // The Wild Shape effects: a Beast Form a known form (after the sheet's attacks, spells and features), Draw Power.
+    const pb = sheet.proficiencyBonus ?? 2;
+    const forms = knownForms(sheet);
+    const uses = wildShapeUses(druidLevelOf(sheet));
+    const spent = p.spent ?? [];
+    const hpTable = forms.length ? formHpTableOf(ctx, sheet.note) : undefined;
+    const beastForms: PickOption[] = [];
+    const formItems: PickSection["items"] = [];
+    for (const name of forms) {
+      const form = await loadForm(ctx, name, sheet.note);
+      const detail = form ? beastFormDetail(form, pb, hpTable) : "no statblock found for this form";
+      beastForms.push({ label: `Wild Shape: ${name}`, detail, blocked: wildShapeBlocked(spent, uses) });
+      const traits = form ? formTraits(form) : [];
+      formItems.push({
+        name,
+        detail: [form?.type, detail, traits.length ? `traits: ${traits.join(", ")}` : ""].filter(Boolean).join(" · "),
+        tag: p.name,
+      });
+    }
+    if (formItems.length) beastFormSections.push(...formItems);
+    const at = own.findIndex((a) => !["weapon", "spell", "feature"].includes(a.origin ?? ""));
+    const action = [
+      ...(at < 0 ? own : own.slice(0, at)).map(line),
+      ...beastForms,
+      ...(at < 0 ? [] : own.slice(at)).map(line),
+    ];
+    const circles = slotCirclesSpent(spent).filter((c) => c <= pb);
+    const wildShapeBonus: PickOption[] = [
+      ...(hasDrawPower(sheet)
+        ? [
+            {
+              label: "Wild Shape: Draw Power",
+              detail: `spend Wild Shape to recover one spent Primordial slot of circle ${pb} or lower${
+                circles.length ? ` (spent: ${circles.map((c) => `circle ${c}`).join(", ")})` : ""
+              }; not while in beast form`,
+              blocked: drawPowerBlocked(spent, pb, uses),
+            },
+          ]
+        : []),
+      ...(forms.length
+        ? [{ label: "Revert to my own form", detail: "back to your own form, with the HP you had before you changed" }]
+        : []),
+    ];
     const bonus: PickOption[] = [
       { label: "—" },
-      ...acts
-        .filter((a) => a.name && (a.bucket === "bonus" || /bonus action/i.test(spellAt.get(a.name!) ?? "")))
-        .map(line),
+      ...acts.filter((a) => a.name && (a.bucket === "bonus" || isBonus(a))).map(line),
+      ...wildShapeBonus,
       ...(sheet.traits["Bonus Actions"] ?? []).map((t) => ({ label: t.replace(/\[\[|\]\]/g, "") })),
       ...(sheet.traits["Martial Actions"] ?? []).map((t) => ({
         label: `${t.replace(/\[\[|\]\]/g, "")} (martial action)`,
@@ -773,22 +867,33 @@ export async function turnSpec(ctx: Ctx, ref: string): Promise<PicksSpec> {
       : [],
     pcs,
     questions: [],
-    sections: foes.length
-      ? [
-          {
-            title: "Foes",
-            items: foes.map((f) => ({
-              name: plainName(f.name),
-              detail: [
-                f.current !== undefined ? `HP ${f.current}${f.max ? `/${f.max}` : ""}` : "",
-                ...(f.conditions ?? []),
-              ]
-                .filter(Boolean)
-                .join(" · "),
-            })),
-          },
-        ]
-      : [],
+    sections: [
+      ...(foes.length
+        ? [
+            {
+              title: "Foes",
+              items: foes.map((f) => ({
+                name: plainName(f.name),
+                detail: [
+                  f.current !== undefined ? `HP ${f.current}${f.max ? `/${f.max}` : ""}` : "",
+                  ...(f.conditions ?? []),
+                ]
+                  .filter(Boolean)
+                  .join(" · "),
+              })),
+            },
+          ]
+        : []),
+      ...(beastFormSections.length
+        ? [
+            {
+              title: "Beast forms",
+              note: "Wild Shape: an action and a use of Wild Shape. HP by the form's size (Transformation); your INT, WIS and CHA stay; no spells while transformed; revert as a bonus action.",
+              items: beastFormSections,
+            },
+          ]
+        : []),
+    ],
     copyHeader: `Round ${state.combat?.round ?? "?"} picks`,
   };
 }
