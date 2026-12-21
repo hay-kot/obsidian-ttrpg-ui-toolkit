@@ -40,7 +40,10 @@ page from the vault. Below, `rpg` means `./rpg` at the vault's root.
   once the tap is done the page goes back to the card. A tap on the map with
   no card armed moves nothing. One strip under the map gives the initiative
   order and each square (a PC's chip goes to its card); the Copy bar sticks to
-  the bottom with how many PCs have an action. Drag pans, pinch or +/− zooms,
+  the bottom with how many PCs have an action. The fog stays on (the header
+  keeps only the vision select), the map takes 55% of a phone so a card
+  peeks, and Says and Notes wait behind "+ Words or a note" (owner's picks,
+  2026-12-21). Drag pans, pinch or +/− zooms,
   ⌖ fits `--focus` (else the tokens).
   Tokens come from the log's `[Mv:]` positions; give `--token` for anyone
   who has not moved yet, or to put someone elsewhere (the side is the log's:

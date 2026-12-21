@@ -88,6 +88,10 @@ describe("picks on the battle map", () => {
     expect(html).toContain("className = 'pk-strip'");
     expect(html).toContain('<span id="coord-readout">Drag to pan · pinch or +/− to zoom</span>');
     expect(html).toContain("className = 'pk-banner'");
+    // The owner's picks: the fog stays on (vision only), the map leaves room for a card, words wait behind a button.
+    expect(html).toContain("#btn-fog,");
+    expect(html).toContain(".app { height: min(55vh, 720px);");
+    expect(html).toContain("'+ Words or a note'");
     // An unarmed tap never moves a PC.
     expect(html).toContain("Tap Move on map or Aim on map on a card first");
     // Every script on the page parses.

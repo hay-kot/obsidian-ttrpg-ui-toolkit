@@ -30,9 +30,9 @@ export interface PicksMapOptions {
 const CSS = `
   html, body { height: auto; overflow: visible; user-select: auto; }
   :root { --primary: #2563eb; }
-  .app { height: min(72vh, 720px); min-height: 380px; grid-template-columns: minmax(0, 1fr); }
+  .app { height: min(55vh, 720px); min-height: 380px; grid-template-columns: minmax(0, 1fr); }
   footer.hud, footer.hud > * { min-width: 0; }
-  #btn-player, #btn-gm, #btn-walls, #btn-lights, #btn-collision, #btn-reset-fog, #btn-grid, #btn-new-turn, .sep { display: none; }
+  #btn-player, #btn-gm, #btn-fog, #btn-walls, #btn-lights, #btn-collision, #btn-reset-fog, #btn-grid, #btn-new-turn, .sep { display: none; }
   header.bar button, header.bar select { min-height: 44px; font-size: 16px; }
   header.bar button.on { background: var(--primary); border-color: var(--primary); }
   .zoom-pad button { width: 44px; height: 44px; font-size: 18px; }
@@ -84,6 +84,7 @@ const CSS = `
   .pk-ref div { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--border); padding-bottom: 4px; }
   .pk-ref span:first-child { font-weight: 600; }
   .pk-end { display: flex; justify-content: flex-end; }
+  #picks-wrap button.pk-words { justify-self: start; }
   .pk-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 12px; }
   .pk-copy { position: sticky; bottom: 0; z-index: 20; background: var(--panel); border-top: 1px solid var(--border); padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); display: grid; gap: 8px; }
   .pk-copy-row { display: flex; gap: 8px; align-items: center; }
@@ -143,6 +144,8 @@ for (const pc of S.pcs) {
   for (const f of pc.fields) if (P[pc.id][f.id] === undefined) P[pc.id][f.id] = f.kind === 'many' ? (f.default ? f.default.split('|') : []) : (f.default ?? '');
 }
 let armed = null, back = null;
+// Says and Notes wait behind one button, open once asked for or once either has text.
+const WORDS = ['says', 'note'], wordsOpen = new Set();
 const app = document.querySelector('.app');
 const tok = pc => V().cur().tokens.find(t => t.side === 'pc' && same(t.name, pc.name));
 const save = () => {
@@ -344,7 +347,14 @@ function renderCards() {
       }
       el.append(m);
     }
-    for (const f of pc.fields) if (!(t && f.id === 'move')) el.append(control(pc, f));
+    const words = pc.fields.filter(f => WORDS.includes(f.id) && f.kind === 'text');
+    const open = wordsOpen.has(pc.id) || words.some(f => String(P[pc.id][f.id] || '').trim());
+    for (const f of pc.fields) if (!(t && f.id === 'move') && (open || !words.includes(f))) el.append(control(pc, f));
+    if (words.length && !open) {
+      const w = document.createElement('button'); w.type = 'button'; w.className = 'pk-words'; w.textContent = '+ Words or a note';
+      w.addEventListener('click', () => { wordsOpen.add(pc.id); renderCards(); const f = document.getElementById('pk-' + pc.id + '-' + words[0].id); if (f) f.focus(); });
+      el.append(w);
+    }
     if (pc.tip) { const p = document.createElement('p'); p.className = 'pk-tip'; p.innerHTML = md(pc.tip); el.append(p); }
     box.append(el);
   }
