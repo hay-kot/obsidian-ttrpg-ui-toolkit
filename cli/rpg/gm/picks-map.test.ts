@@ -63,6 +63,39 @@ describe("picks on the battle map", () => {
     expect(html).toContain('"editing":false');
   });
 
+  it("is a phone page: a sticky Copy bar, one initiative strip, a banner while a card is armed", () => {
+    const html = renderPicksMapPage(SPEC, {
+      levels: [
+        {
+          id: "l1",
+          name: "L1",
+          cols: 10,
+          rows: 10,
+          vtt: null,
+          tokens: [{ name: "Talon", col: 2, row: 2, side: "pc" }],
+        },
+      ],
+    });
+    // The window scrolls (not body), so the Copy bar can stick to the bottom of the screen.
+    expect(html).toContain("html, body { height: auto; overflow: visible;");
+    expect(html).toContain(".pk-copy { position: sticky; bottom: 0;");
+    // The picks text stays one tap away, and Clear is away from Copy.
+    expect(html).toContain('<textarea id="pk-out" readonly hidden');
+    expect(html).toContain('id="pk-show"');
+    expect(html.indexOf('id="pk-reset"')).toBeLessThan(html.indexOf('class="pk-copy"'));
+    // The map's token chips give way to one strip in initiative order; its hint says only how to pan and zoom.
+    expect(html).toContain(".tokens-strip { display: none; }");
+    expect(html).toContain("className = 'pk-strip'");
+    expect(html).toContain('<span id="coord-readout">Drag to pan · pinch or +/− to zoom</span>');
+    expect(html).toContain("className = 'pk-banner'");
+    // An unarmed tap never moves a PC.
+    expect(html).toContain("Tap Move on map or Aim on map on a card first");
+    // Every script on the page parses.
+    const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+    expect(scripts).toHaveLength(2);
+    for (const s of scripts) expect(() => new Function(s)).not.toThrow();
+  });
+
   it("finds the squares around the tokens, inside the map", () => {
     expect(
       regionAround({

@@ -15,7 +15,11 @@
  *                    "description": "What is wrong, where, and for whom.",
  *                    "suggestion": "The change proposed.",
  *                    "before": [ { "image": "before/phone/kowyn_1.png", "caption": "Phone, before" } ],
- *                    "after":  [ { "image": "after/phone/kowyn_1.png",  "caption": "Phone, after" } ] } ] } ] }
+ *                    "after":  [ { "image": "after/phone/kowyn_1.png",  "caption": "Phone, after" } ] } ] } ],
+ *     "copyLabel": "Copy picks" }
+ *
+ * A question for the owner adds `options: [ { "label": "Vision only", "recommended": true }, … ]`: its
+ * verdict becomes a pick among them (★ on the recommended one) and `after` holds one mockup per option.
  *
  * Image paths are relative to the findings file. Pictures are shrunk to 900px wide JPEGs and
  * inlined (in a headless browser: no image library needed), so the page is one file to publish.
@@ -132,15 +136,21 @@ for (const g of findings.groups ?? []) {
           `<label><input type="radio" name="r-${id}" value="${i}"><span aria-hidden="true">★</span><span class="sr">${i} of 5</span></label>`
       )
       .join("");
-    const verdict = ["Do it", "Maybe", "Skip"]
-      .map((v) => `<label><input type="radio" name="v-${id}" value="${v}"><span>${v}</span></label>`)
+    // A choice for the owner names its options (one is `recommended`); a finding gets Do it / Maybe / Skip.
+    const choices = it.options?.length
+      ? it.options.map((o) => ({ value: o.label, text: o.recommended ? `${o.label} ★` : o.label }))
+      : ["Do it", "Maybe", "Skip"].map((v) => ({ value: v, text: v }));
+    const verdict = choices
+      .map(
+        (c) => `<label><input type="radio" name="v-${id}" value="${esc(c.value)}"><span>${esc(c.text)}</span></label>`
+      )
       .join("");
     cards.push(`<article class="item" data-id="${id}" data-title="${esc(it.title)}">
 <header><span class="meta">${sev}${lens}${pr}</span><h3>${esc(it.title)}</h3></header>
 <p class="desc">${esc(it.description)}</p>
 ${it.suggestion ? `<p class="fix"><b>Suggestion.</b> ${esc(it.suggestion)}</p>` : ""}
-<div class="pair">${await side("Before", it.before)}${await side("After", it.after)}</div>
-<div class="fb"><fieldset class="verdict"><legend>Verdict</legend>${verdict}</fieldset>
+<div class="pair">${await side("Before", it.before)}${await side(it.options?.length ? "Options" : "After", it.after)}</div>
+<div class="fb"><fieldset class="verdict${it.options?.length ? " pick" : ""}"><legend>${it.options?.length ? "Pick" : "Verdict"}</legend>${verdict}</fieldset>
 <fieldset class="stars" aria-label="Rating for ${esc(it.title)}"><legend>Rating</legend>${stars}<button type="button" class="clear" data-clear="${id}">Clear</button></fieldset>
 <label class="cm"><span>Comment</span><textarea id="c-${id}" rows="2" placeholder="Anything to change, keep, or drop?"></textarea></label></div>
 </article>`);
@@ -153,6 +163,7 @@ const html = template
   .replaceAll("{{TITLE}}", esc(findings.title ?? "UI review"))
   .replace("{{INTRO}}", esc(findings.intro ?? ""))
   .replace("{{GROUPS}}", groups.join("\n"))
-  .replaceAll("{{COUNT}}", String(count));
+  .replaceAll("{{COUNT}}", String(count))
+  .replace(">Copy feedback</button>", `>${esc(findings.copyLabel ?? "Copy feedback")}</button>`);
 fs.writeFileSync(outPath, html);
 console.log(`${outPath}: ${count} finding(s), ${Math.round(html.length / 1024)} KB`);

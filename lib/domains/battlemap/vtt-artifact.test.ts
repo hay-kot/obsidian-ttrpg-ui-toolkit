@@ -94,6 +94,8 @@ describe("vtt-artifact", () => {
     expect(html).toContain("<title>Hall — Interactive VTT Map</title>");
     expect(html).not.toContain("claude:search");
     expect(html).toContain('"editing":true');
+    // A hover shows the selected token's path unless an embedding page says whose.
+    expect(html).toContain("window.__hoverFrom ? window.__hoverFrom() : selectedToken()");
   });
 
   it("gives a token its size in squares, 1 by default, and finds it on any square it fills", () => {

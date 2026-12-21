@@ -44,7 +44,8 @@ export interface VttArtifactOptions {
  * A page that holds the map as one of its parts. The map's script calls these
  * globals when they are set: `window.__pickTap(col, row)` on a tap (return true
  * to take the tap), `window.__drawExtra(ctx, state, CELL)` at the end of each
- * frame, `window.__onHud()` when the token strip changes; it sets
+ * frame, `window.__onHud()` when the token strip changes, `window.__hoverFrom()` for the
+ * token whose path a hover shows (null for none; else the selected token); it sets
  * `window.__vtt` to { cur, sqName, parseSq, draw, refreshHud, zoomBy, showToast,
  * fit, stamp } once it runs. A second finger pinches to zoom in every page.
  */
@@ -1159,7 +1160,7 @@ ${embed?.bodyHtml ?? ""}
       const changed = !hoverSq || hoverSq.col !== c || hoverSq.row !== r;
       hoverSq = { col: c, row: r };
       if (changed) {
-        const sel = selectedToken();
+        const sel = window.__hoverFrom ? window.__hoverFrom() : selectedToken();
         hoverPath = sel && collisionOn && s.lv.vtt ? findPath(sel, hoverSq, s.lv.cols, s.lv.rows, s.lv.vtt, s.toggledPortals) : null;
         const distInfo = hoverPath && hoverPath.length > 1 ? " · " + (hoverPath.length - 1) * s.lv.scale + " ft" : "";
         coordEl.textContent = sqName(c, r) + distInfo + (p ? " · Click door to toggle" : "");
