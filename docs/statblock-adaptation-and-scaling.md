@@ -9,14 +9,14 @@ This guide collects the rules, empirical baselines, and CLI tools developed whil
 | Goal                                                                            | Command / File                                                                                      |
 | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | Audit or repair freshly imported 5e / PDF statblocks & trait notes              | `python3 tools/bestiary/adapt_tov_statblocks.py <folder> [--check \| --write]` (in `testing-vault`) |
-| Inspect a creature's resolved features, CR baseline rotation & spell guardrails | `rpg lookup "<note>"`                                                                               |
-| Measure CR balance, baseline action rotation, flagged actions & peer cohorts    | `rpg sim balance [<note>…] [--source adapted] [--status undertuned] [--brief]`                      |
+| Inspect a creature's resolved features, CR baseline rotation & spell guardrails | `rpg lookup "<note>"` (or `rpg statblock show "<note>"`)                                            |
+| Measure CR balance, baseline action rotation, flagged actions & peer cohorts    | `rpg statblock balance [<note>…] [--source adapted] [--status undertuned] [--brief]`                |
 | Simulate encounters with CR-baseline action pacing vs. greedy max output        | `rpg sim run --monster "<note>" --pacing baseline --brief`                                          |
-| Assign or inspect Monster Vault combat roles & subroles                         | `rpg sim roles [<note>…] [--write]`                                                                 |
-| Scale any monster up or down on the fly (preserving its combat archetype)       | `rpg sim scale "<note>" --cr <target\|+N\|-N> [--name "<New>" --write] [--brief]`                   |
+| Assign or inspect Monster Vault combat roles & subroles                         | `rpg statblock roles [<note>…] [--write]`                                                           |
+| Scale any monster up or down on the fly (preserving its combat archetype)       | `rpg statblock scale "<note>" --cr <target\|+N\|-N> [--name "<New>" --write] [--brief]`             |
 | Fight-test an easier or harder CR version live without creating a file          | `rpg sim run --monster "<note> at CR <C>[:<count>]"` (or `"<note>@cr=-2:3"`)                        |
-| Create a templated or reflavored variant (`Zombie`, `Fey Champion`, `Role`)     | `rpg sim homebrew "<base>" --name "<New>" [--template <T>] [--role <R>] [--cr <C>] [--write]`       |
-| Convert `Humanoid (Any Lineage)` NPCs with lineage traits                       | `rpg sim lineages [--write]`                                                                        |
+| Create a templated or reflavored variant (`Zombie`, `Fey Champion`, `Role`)     | `rpg statblock homebrew "<base>" --name "<New>" [--template <T>] [--role <R>] [--cr <C>] [--write]` |
+| Convert `Humanoid (Any Lineage)` NPCs with lineage traits                       | `rpg statblock lineages [--write]`                                                                  |
 
 ---
 
@@ -30,7 +30,7 @@ When importing a book with `scripts/pdf-import.mjs` or converting a 5e supplemen
    - File generic, role-based, or `Humanoid (Any Lineage)` NPCs (`Bandit`, `Archmage`, `Guard Captain`, `Assassin`, `Frost Mage`) in `<system>/worldbuilding/bestiary/npcs/`. `lib/domains/pdf-import/organise.ts` routes these there automatically when `info.npc` is set or the type line contains `(Any Lineage)`.
    - Keep humanoid monster species (`Goblin`, `Bugbear`, `Gnoll`, `Kobold`, `Orc`, `Drow`, `Duergar`, `Trollkin`, `Lycanthropes`) and unique named campaign villains in `bestiary/families/humanoids/`.
 2. **Formula-Scaled Summons (`CR —`)**:
-   - Creatures with `CR —` whose AC, HP, or attacks scale with spell circle or summoner Proficiency Bonus (_Beast Spirit_, _Reaper Spirit_, _Ebony Fly_ from _Figurine of Wondrous Power_) belong in `rpg stat.summon`, not `rpg stat.monster`. `rpg sim balance` flags misplaced summons with `scaling-summon`.
+   - Creatures with `CR —` whose AC, HP, or attacks scale with spell circle or summoner Proficiency Bonus (_Beast Spirit_, _Reaper Spirit_, _Ebony Fly_ from _Figurine of Wondrous Power_) belong in `rpg stat.summon`, not `rpg stat.monster`. `rpg statblock balance` flags misplaced summons with `scaling-summon`.
 3. **Deduplication & Niche Curation**:
    - Drop adapted creatures that duplicate an existing official ToV statblock by name (`duplicate-official`), adventure-specific boss organs/phases (`Brood Chrysalis`, `Tavern Mimic Brain`), and redundant 3-step condition clones (`Emaciated / Standard / Nourished`) unless each tier fills a distinct mechanical gap.
    - Keep adapted variants when they introduce a distinct hook (flight, teleportation, spellcasting, hard control, or an unfilled CR/creature-type slot).
@@ -89,11 +89,11 @@ Measuring all **831** official ToV creatures at `CR ≥ 1/2` proved that Kobold 
 - **When to Tune vs. Re-CR vs. Stamp `reviewed`**:
   - **Tune stats to CR** (`adapt`): When adapting a 5e creature whose lore/tier expects its printed CR (e.g., an under-HP 2014 brute or slot-caster). Raise/lower HP to `expectedHp` and rescale attack dice so `stepDelta` reaches `0`.
   - **Re-CR to Effective CR** (`recr`): When a statblock's numbers already form a cohesive creature at another CR and changing its HP/damage would distort its design.
-  - **Mark `balance: "reviewed: <reason>"`**: When `effectiveCr` matches `cr` (`stepDelta: 0`), `status` is flagged only for intentional extreme offense/defense asymmetry (e.g. a CR 5 glass-cannon mage with Def CR 2 / Off CR 8), and you want `rpg sim balance` to record the sign-off.
+  - **Mark `balance: "reviewed: <reason>"`**: When `effectiveCr` matches `cr` (`stepDelta: 0`), `status` is flagged only for intentional extreme offense/defense asymmetry (e.g. a CR 5 glass-cannon mage with Def CR 2 / Off CR 8), and you want `rpg statblock balance` to record the sign-off.
 
 ### Action Roleplay Guidance, Spellcasting Guardrails & `--pacing baseline`
 
-`lib/domains/encounter-sim/action-guidance.ts` (`evaluateActionGuidance`) turns each creature's CR, role/subrole, and Niche Archetype into turn-by-turn GM guidance (shown in `<StatblockMonster />`'s balance drawer, `rpg lookup "<note>"`, and `rpg sim balance`):
+`lib/domains/encounter-sim/action-guidance.ts` (`evaluateActionGuidance`) turns each creature's CR, role/subrole, and Niche Archetype into turn-by-turn GM guidance (shown in `<StatblockMonster />`'s balance drawer, `rpg lookup "<note>"`, and `rpg statblock balance`):
 
 1. **Two-Step Baseline Selection**:
    - Computes `floorDpr`, `targetDpr`, `ceilingDpr`, and `singleRoundCap` from the creature's printed CR, defensive asymmetry (`glass-caster` / `mobile-skirmisher`), and archetype tolerances.
@@ -106,21 +106,21 @@ Measuring all **831** official ToV creatures at `CR ≥ 1/2` proved that Kobold 
    - Evaluates `Multiattack` "replace one attack with a use of Spellcasting" combos: recommends pairing reduced weapon attacks with control/defense/support spells, and flags `Multiattack + AoE blast` spikes (`multiattack-spell-spike`) when they breach `ceilingDpr`.
    - Flags spells that exceed `maxSpellCircleForCr(cr)` (`over-circle-spell`) or bypass CR HP curves (`save-or-die`: _disintegrate_, _forcecage_, _power word kill_).
 3. **Simulator Baseline Pacing (`--pacing baseline|max`)**:
-   - Pass `--pacing baseline` to `rpg sim run`, `suggest`, `plan`, `build`, `calibrate`, or `catalog check|suggest|adjust` so monsters cap AoE targets, pace burst turns, respect legendary DPR caps, and hold back flagged over-circle spells to match table roleplay.
+   - Pass `--pacing baseline` to `rpg sim run`, `suggest`, `plan`, `build`, `calibrate`, or `rpg catalog check|suggest|adjust` so monsters cap AoE targets, pace burst turns, respect legendary DPR caps, and hold back flagged over-circle spells to match table roleplay.
 
 ---
 
-## 4. Adjusting CR on the Go (`rpg sim scale` & `at CR <N>`)
+## 4. Adjusting CR on the Go (`rpg statblock scale` & `at CR <N>`)
 
 When a creature fits a scene thematically—say, a _Dire Wolf_ (`CR 1`) for a Tier 2 party, or a _Frost Giant_ (`CR 8`) weakened into a young exile (`CR 5`)—use the signature-preserving scaler (`lib/domains/encounter-sim/monster-scale.ts`):
 
 ```sh
 # Inspect a scaled statblock (dry run) by target CR or signed CR-ladder step delta:
-rpg sim scale "Dire Wolf" --cr 5 --brief
-rpg sim scale "Mage" --cr -2 --brief
+rpg statblock scale "Dire Wolf" --cr 5 --brief
+rpg statblock scale "Mage" --cr -2 --brief
 
 # Save a permanent variant to worldbuilding/bestiary/homebrew/:
-rpg sim scale "Dire Wolf" --cr 5 --name "Alpha Dire Wolf" --write
+rpg statblock scale "Dire Wolf" --cr 5 --name "Alpha Dire Wolf" --write
 
 # Simulate an encounter with on-the-fly CR scaling (no file written):
 rpg sim run --monster "Dire Wolf at CR 4:2" --brief

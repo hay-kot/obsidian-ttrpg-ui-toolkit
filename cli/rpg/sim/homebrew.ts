@@ -208,7 +208,7 @@ export const simHomebrew: SimHandler = async (ctx: Ctx, options: SimOptions) => 
         ? templates.find((x) => x.block.kind === "lineage" && findTemplate([x], options.choose!))
         : undefined;
     if (choosesHumanoid(t.block) && options.choose && !lineage)
-      notes.push(`No lineage "${options.choose}": \`rpg sim lineages\` lists them.`);
+      notes.push(`No lineage "${options.choose}": \`rpg statblock lineages\` lists them.`);
     const applied = applyTemplateBlock(next, t.block, {
       lineage: lineage?.block,
       baseName: base.name,
@@ -255,7 +255,7 @@ export const simHomebrew: SimHandler = async (ctx: Ctx, options: SimOptions) => 
   const dprNow = Math.round(guess.ratios.dpr * aim);
   if (cr !== baseCr) {
     notes.push(
-      `Damage per round is about ${dprNow} (the table's ${Math.round(aim)} for CR ${CR_TEXT(cr)}): rewrite attack damage that is plain text in its features to come near it, or use \`rpg sim scale "${base.name}" --cr ${CR_TEXT(cr)} --name "${name}"\` to inline and rescale attacks, DCs, Multiattack and spell circles automatically.`
+      `Damage per round is about ${dprNow} (the table's ${Math.round(aim)} for CR ${CR_TEXT(cr)}): rewrite attack damage that is plain text in its features to come near it, or use \`rpg statblock scale "${base.name}" --cr ${CR_TEXT(cr)} --name "${name}"\` to inline and rescale attacks, DCs, Multiattack and spell circles automatically.`
     );
   }
   // Text written for the base names it: "the wolf's Perception". Those features are the base's own words.
@@ -290,7 +290,9 @@ export const simHomebrew: SimHandler = async (ctx: Ctx, options: SimOptions) => 
     if (readNote(ctx.root, outPath) !== null) throw new UsageError(`"${outPath}" exists: choose another --name.`);
     writeNote(ctx.root, outPath, note);
     written = true;
-    notes.push("Written as a draft (homebrew: draft); `rpg sim roles`, `build` and `adjust` see it at once.");
+    notes.push(
+      "Written as a draft (homebrew: draft); `rpg statblock roles`, `rpg sim build` and `rpg catalog adjust` see it at once."
+    );
   } else {
     notes.push("A dry run: --write writes the note.");
   }

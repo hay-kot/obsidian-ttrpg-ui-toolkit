@@ -77,7 +77,7 @@ export function parseBlockId(id: string): { block: string; line?: number } {
 export function findBlock(blocks: LogBlock[], id: string): { block: LogBlock; line?: number } {
   const { block: bid, line } = parseBlockId(id);
   const block = blocks.find((b) => b.id === bid);
-  if (!block) throw new Error(`No block ${bid} in this log (list them with rpg blocks).`);
+  if (!block) throw new Error(`No block ${bid} in this log (list them with rpg log blocks).`);
   if (line !== undefined && (line < 1 || line > block.lines.length))
     throw new Error(
       `${bid} has ${block.lines.length} line${block.lines.length === 1 ? "" : "s"}; there is no ${bid}.${line}.`

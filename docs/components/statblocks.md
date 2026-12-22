@@ -51,7 +51,7 @@ Statblocks display a color-coded **role ribbon** (`controller`, `leader`, `soldi
 
 - If `role:` / `subrole:` are written in the YAML, they render as solid ribbons.
 - If omitted, the plugin scores the statblock's HP, AC, round damage, and features against the CR table and displays a dashed `?` guess chip (controlled by **Settings › Systems & links › Guessed monster roles**: `all`, `sure`, or `none`).
-- Tap or press Enter on the role chip to read what the subrole means in combat—and, for guesses, see the confidence score and the `rpg sim roles --set` command to make it permanent.
+- Tap or press Enter on the role chip to read what the subrole means in combat—and, for guesses, see the confidence score and the `rpg statblock roles --set` command to make it permanent.
 
 ### Variable-CR Ranks, Themes & Live Scaling
 
@@ -61,7 +61,7 @@ A single `rpg stat.monster` note can group canonical CR tiers under `ranks:` (fo
 - **Balance drawer adjuster**: Plain single-CR monsters stay clean at rest and offer an inline CR stepper inside the clickable `CR X` balance drawer.
 - **Contextual calls & links**: `@[[Mage]].stat(Archmage)`, `@[[Bandit]].stat(cr=4, no-lore)`, `[[Archmage]]`, `![[Young Red Dragon]]`, and session-log foes like `[F:Bandit Veteran [[Bandit]]@cr=4]` resolve directly to the matching rank, theme, and CR.
 
-See [Encounter Catalog & Simulator](../encounter-catalog.md#monster-roles-and-equivalents) for the full role taxonomy and CLI commands (`rpg sim roles`, `rpg sim equivalents`), and [Creating, Adapting & Scaling Statblocks](../statblock-adaptation-and-scaling.md) for ToV conversion rules, the 8 empirical Niche Archetype baselines (`rpg sim balance`), on-the-go CR scaling (`rpg sim scale`, `"<Monster> at CR <C>"`), and authoring `ranks:`, `themes:`, and `min_cr` / `max_cr` feature gates.
+See [Encounter Catalog & Simulator](../encounter-catalog.md#monster-roles-and-equivalents) for the full role taxonomy and CLI commands (`rpg statblock roles`, `rpg statblock equivalents`), and [Creating, Adapting & Scaling Statblocks](../statblock-adaptation-and-scaling.md) for ToV conversion rules, the 8 empirical Niche Archetype baselines (`rpg statblock balance`), on-the-go CR scaling (`rpg statblock scale`, `"<Monster> at CR <C>"`), and authoring `ranks:`, `themes:`, and `min_cr` / `max_cr` feature gates.
 
 ## Lore Categories & Vehicles
 
@@ -99,7 +99,7 @@ _`rpg stat.template` differential sheet (`Changes` / `Try on`) highlighting stat
 2. Preview the resulting statblock live with modified numbers highlighted, old values struck through, and added traits edged in green.
 3. Click **Save as homebrew** (or **Save as NPC** for lineage templates) to write the finished creature note to `<system>/worldbuilding/bestiary/homebrew/<Name>.md`.
 
-From the terminal, `rpg sim templates`, `rpg sim lineages`, and `rpg sim homebrew "<Base>" --name "<New>" --template <T> --write` run the same engine.
+From the terminal, `rpg statblock templates`, `rpg statblock lineages`, and `rpg statblock homebrew "<Base>" --name "<New>" --template <T> --write` run the same engine.
 
 ## Formula-Driven Summons (`rpg stat.summon`)
 

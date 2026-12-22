@@ -130,7 +130,7 @@ async function fromCatalog(
   const stale = partition.stale + partition.unchecked;
   if (stale > 0) {
     notes.push(
-      `${stale} catalog ${stale === 1 ? "entry was" : "entries were"} not offered: never checked, or the party, difficulty or session changed (run \`rpg sim catalog check\`).`
+      `${stale} catalog ${stale === 1 ? "entry was" : "entries were"} not offered: never checked, or the party, difficulty or session changed (run \`rpg catalog check\`).`
     );
   }
 
@@ -188,7 +188,7 @@ async function fromCatalog(
   }
   if (picked.some((o) => o.from === "catalog-draft")) {
     notes.push(
-      "catalog-draft options were read from a table and checked, but nobody has confirmed them: `rpg sim catalog confirm <id>` keeps one."
+      "catalog-draft options were read from a table and checked, but nobody has confirmed them: `rpg catalog confirm <id>` keeps one."
     );
   }
   return { options: picked, notes };
@@ -247,7 +247,7 @@ export const simPlan: SimHandler = async (ctx, options) => {
     }
   } else if (options.pc.length === 0) {
     notes.push(
-      'No encounter catalog: `rpg sim catalog init --party-name "<name>"` makes one, so a chosen encounter is kept and reused.'
+      'No encounter catalog: `rpg catalog init --party-name "<name>"` makes one, so a chosen encounter is kept and reused.'
     );
   }
 
@@ -284,9 +284,7 @@ export const simPlan: SimHandler = async (ctx, options) => {
         `The sweep found no group that fits ${difficulty} for this party (try another --habitat or --type, a --base group, or another --difficulty).`
       );
     } else if (found.length > 0) {
-      notes.push(
-        'A swept group can be kept for this party: `rpg sim catalog add --name "<name>" --monster "<group>"…`.'
-      );
+      notes.push('A swept group can be kept for this party: `rpg catalog add --name "<name>" --monster "<group>"…`.');
     }
     picked.push(...found);
   }

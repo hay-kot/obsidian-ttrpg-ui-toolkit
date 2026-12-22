@@ -704,7 +704,7 @@ export async function loadMonster(ctx: Ctx, ref: string): Promise<LoadedMonster>
   // Loaded when asked for: templates.ts reads this module's constants as it loads.
   const { templateNamed, TEMPLATES_FOLDER } = await import("./templates");
   const t = templateNamed(ctx, template);
-  if (!t) throw new Error(`No template "${template}" in ${TEMPLATES_FOLDER} (\`rpg sim templates\` lists them)`);
+  if (!t) throw new Error(`No template "${template}" in ${TEMPLATES_FOLDER} (\`rpg statblock templates\` lists them)`);
   const base = await monsterOf(ctx, state.file, workingYaml);
   const applied = applyTemplateBlock({ ...workingYaml }, t.block, {
     baseName: base.name,

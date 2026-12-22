@@ -6,6 +6,7 @@ import { classifyFit, outcomeDistance } from "lib/domains/encounter-sim/fit";
 import { parseCatalog } from "lib/domains/encounter-catalog/catalog";
 import type { Ctx } from "../app";
 import { createSimCatalog } from "./catalog";
+import { catalogMain } from "../catalog";
 import { simMain } from "./dispatch";
 import { simSuggest } from "./suggest";
 import { FIXTURE_SYSTEM, initSystemLoader, makeCtx, pcNote, put, weapon } from "./test-support";
@@ -223,6 +224,7 @@ async function suggestIn(
     "cr",
     "--tiers",
     "all",
+    "--json",
     ...flags,
   ];
   const code = await simMain(
@@ -733,7 +735,7 @@ async function suggestFree(...flags: string[]): Promise<{ code: number; doc: Sug
   let text = "";
   let err = "";
   const code = await simMain(
-    ["suggest", "--trials", "6", "--rank", "cr", "--tiers", "all", ...flags],
+    ["suggest", "--trials", "6", "--rank", "cr", "--tiers", "all", "--json", ...flags],
     { out: (s) => (text += s), err: (s) => (err += s) },
     {
       context: () => ctx,
@@ -750,17 +752,11 @@ async function suggestFree(...flags: string[]): Promise<{ code: number; doc: Sug
 async function catalog(...tokens: string[]): Promise<{ code: number; doc: Record<string, any>; err: string }> {
   let out = "";
   let err = "";
-  const code = await simMain(
-    ["catalog", ...tokens],
+  const code = await catalogMain(
+    [...tokens, "--json"],
     { out: (s) => (out += s), err: (s) => (err += s) },
     {
       context: () => ctx,
-      run: async () => {
-        throw new Error("run is not under test");
-      },
-      suggest: async () => {
-        throw new Error("the bestiary suggest is not under test here");
-      },
       catalog: createSimCatalog({ now: () => "2026-11-24" }),
     }
   );

@@ -85,11 +85,11 @@ export interface StatMonsterData {
   habitat?: string;
   /** Treasure line, e.g. `None` / `Individual`. */
   treasure?: string;
-  /** Monster Vault role: controller, leader, soldier or striker (`rpg sim roles` guesses and writes it). */
+  /** Monster Vault role: controller, leader, soldier or striker (`rpg statblock roles` guesses and writes it). */
   role?: string;
   /** Its subrole under that role (ambusher, healer…). */
   subrole?: string;
-  /** ToV balance status/metrics (`rpg sim balance` writes or overrides it). */
+  /** ToV balance status/metrics (`rpg statblock balance` writes or overrides it). */
   balance?: unknown;
   /** Note `source:` frontmatter, used to distinguish official ToV vs adapted statblocks. */
   source?: string;

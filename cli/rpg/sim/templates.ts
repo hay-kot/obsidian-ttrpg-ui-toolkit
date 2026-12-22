@@ -208,7 +208,7 @@ export const simTemplates: SimHandler = async (ctx: Ctx, options: SimOptions) =>
   if (creature) {
     const fitting = list.filter((t) => t.fits).length;
     notes.push(
-      `${fitting} of ${list.length} templates fit ${creature.name}; \`homebrew "${options.args[0]}" --name "…" --template <name>\` makes one.`
+      `${fitting} of ${list.length} templates fit ${creature.name}; \`rpg statblock homebrew "${options.args[0]}" --name "…" --template <name>\` makes one.`
     );
   }
   return {

@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { boot } from "../app";
 import { lookupNote, renderLookup } from "../commands/lookup";
 import { simBalance, withBalanceYaml } from "./balance";
-import { simMain } from "./dispatch";
+import { statblockMain } from "../statblock";
 import { parseSimArgv, validateForSubcommand } from "./flags";
 
 const BESTIARY = "tales-of-the-valiant/worldbuilding/bestiary";
@@ -190,30 +190,38 @@ describe("rpg sim balance", () => {
     expect(afterForce).toContain("status: undertuned");
   });
 
-  it("dispatches through simMain and rejects invalid flags", async () => {
+  it("dispatches through statblockMain (Markdown default, --json for JSON) and rejects invalid flags", async () => {
     const { root } = makeVault();
     const out: string[] = [];
     const err: string[] = [];
-    const code = await simMain(
-      ["balance", "Dire Wolf", "--brief"],
+    const code = await statblockMain(
+      ["balance", "Dire Wolf", "--brief", "--json"],
       { out: (s) => out.push(s), err: (s) => err.push(s) },
       {
         context: () => boot(root),
-        run: async () => ({ doc: {} }),
-        suggest: async () => ({ doc: {} }),
         balance: simBalance,
       }
     );
     expect(code).toBe(0);
     expect(JSON.parse(out[0]).monsters).toBe(1);
 
-    const bad = await simMain(
+    const mdOut: string[] = [];
+    const mdCode = await statblockMain(
+      ["balance", "Dire Wolf", "--brief"],
+      { out: (s) => mdOut.push(s), err: (s) => err.push(s) },
+      {
+        context: () => boot(root),
+        balance: simBalance,
+      }
+    );
+    expect(mdCode).toBe(0);
+    expect(mdOut[0]).toContain("# Statblock Balance (1 creature)");
+
+    const bad = await statblockMain(
       ["balance", "--trials", "10"],
       { out: (s) => out.push(s), err: (s) => err.push(s) },
       {
         context: () => boot(root),
-        run: async () => ({ doc: {} }),
-        suggest: async () => ({ doc: {} }),
         balance: simBalance,
       }
     );

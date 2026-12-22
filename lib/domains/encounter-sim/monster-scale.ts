@@ -101,7 +101,7 @@ export interface ScaleMonsterOptions {
    * Behavior when `targetCr` exceeds the highest authored CR (`maxAuthoredCr`):
    * - `"stats-only"`: scales HP, AC, PB, abilities/saves, passives, `+to hit`, `DC`, and damage
    *   dice while freezing the feature list, Multiattack swing count, and spell list.
-   * - `"tier-features"` (default for `rpg sim scale` homebrew): also synthesizes/scales Multiattack swings.
+   * - `"tier-features"` (default for `rpg statblock scale` homebrew): also synthesizes/scales Multiattack swings.
    */
   upscaleMode?: "stats-only" | "tier-features";
   /** Highest CR explicitly authored on the statblock or its ranks (defaults to max of `fromCr` and feature gates). */

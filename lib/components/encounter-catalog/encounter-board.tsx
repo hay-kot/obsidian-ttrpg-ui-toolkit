@@ -1,6 +1,6 @@
 /**
  * The encounter catalog's board (`rpg encounter-catalog`): the party as the
- * last `rpg sim catalog check` profiled it, how the catalog's fights measure
+ * last `rpg catalog check` profiled it, how the catalog's fights measure
  * up for it, and a card per encounter with its cost to the party drawn
  * against what the difficulty aims for. Actions write the catalog note
  * (confirm, mark as run, tags).
@@ -420,7 +420,7 @@ export function EncounterBoard(props: EncounterBoardProps) {
         <div className="rpg-enc-first">
           <p className="rpg-enc-first-title">Nothing on file yet to throw at {who || "the party"}.</p>
           <p>Fill the catalog from a random-encounter table you own:</p>
-          <CopyCommand command="rpg sim catalog draft <table note> --accept" onCopy={props.onCopy} />
+          <CopyCommand command="rpg catalog draft <table note> --write" onCopy={props.onCopy} />
           <p>Or ask for three fights that fit them now:</p>
           <CopyCommand command="rpg sim plan" onCopy={props.onCopy} />
         </div>
@@ -494,7 +494,7 @@ export function EncounterBoard(props: EncounterBoardProps) {
               ? `${counts.needsCheck} ${counts.needsCheck === 1 ? "fight needs" : "fights need"} measuring against ${board.party.name || "the party"} as it is now.`
               : `These ${counts.needsCheck} fights haven't met ${board.party.name || "your party"} yet. Measure them and each card will show what it costs them.`}
           </p>
-          <CopyCommand command="rpg sim catalog check" onCopy={props.onCopy} />
+          <CopyCommand command="rpg catalog check" onCopy={props.onCopy} />
         </div>
       ) : null}
 

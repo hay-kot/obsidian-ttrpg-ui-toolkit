@@ -5,6 +5,8 @@
  * best first, under the heading they sit in.
  */
 
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import type { Ctx } from "../app";
 
 export interface ShelfFolder {
@@ -17,6 +19,27 @@ export interface ShelfFolder {
 
 /** The folder a session's system lives in: the first folder of its path. */
 export const systemRoot = (path: string): string => path.split("/")[0];
+
+/** Resolves the folder `rpg shelf [target]` inspects: an explicit folder/session, or the vault's primary system folder. */
+export function resolveShelfRoot(ctx: Ctx, target?: string): string {
+  const clean = target?.trim().replace(/\/+$/, "");
+  if (clean) {
+    if (ctx.vault.getMarkdownFiles().some((f) => f.path.startsWith(`${clean}/`))) return clean;
+    return systemRoot(ctx.note(clean).path);
+  }
+  const counts = new Map<string, number>();
+  for (const f of ctx.vault.getMarkdownFiles()) {
+    if (!f.path.includes("/")) continue;
+    const top = f.path.split("/")[0];
+    if (top.startsWith(".")) continue;
+    counts.set(top, (counts.get(top) ?? 0) + 1);
+  }
+  const withConfig = [...counts.keys()].find((top) => existsSync(join(ctx.root, top, "config", "index.ts")));
+  if (withConfig) return withConfig;
+  const sorted = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+  if (sorted.length > 0) return sorted[0][0];
+  throw new Error("No system folder found in this vault.");
+}
 
 export function shelf(ctx: Ctx, root: string, depth = 2, list = 14): ShelfFolder {
   const files = ctx.vault.getMarkdownFiles().filter((f) => f.path.startsWith(`${root}/`));

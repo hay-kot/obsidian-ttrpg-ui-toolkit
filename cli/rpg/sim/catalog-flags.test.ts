@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Ctx } from "../app";
-import { type SimHandler, simMain } from "./dispatch";
-import { parseSimArgv, SIM_FLAGS, SIM_HELP, type SimOptions, UsageError, validateForSubcommand } from "./flags";
+import { catalogMain } from "../catalog";
+import type { SimHandler } from "./dispatch";
+import { CATALOG_HELP, parseSimArgv, SIM_FLAGS, type SimOptions, UsageError, validateForSubcommand } from "./flags";
 
 const parse = (...tokens: string[]) => parseSimArgv(["catalog", ...tokens]);
 
@@ -158,21 +159,19 @@ describe("validateForSubcommand: catalog", () => {
   });
 });
 
-describe("rpg sim catalog: dispatch", () => {
+describe("rpg catalog: dispatch", () => {
   const CTX = { root: "stub" } as unknown as Ctx;
 
   async function drive(tokens: string[], catalog?: SimHandler) {
     const out: string[] = [];
     const err: string[] = [];
     const calls: SimOptions[] = [];
-    const code = await simMain(
+    const code = await catalogMain(
       tokens,
       { out: (s) => out.push(s), err: (s) => err.push(s) },
       {
         context: () => CTX,
-        run: async () => ({ doc: {} }),
-        suggest: async () => ({ doc: {} }),
-        ...(catalog ? { catalog } : {}),
+        catalog: catalog ?? (async () => ({ doc: {} })),
       }
     ).catch((error) => {
       err.push(String(error));
@@ -181,9 +180,9 @@ describe("rpg sim catalog: dispatch", () => {
     return { code, out: out.join(""), err: err.join(""), calls };
   }
 
-  it("hands the options to the catalog handler and prints its document", async () => {
+  it("hands the options to the catalog handler and prints its document with --json", async () => {
     const seen: SimOptions[] = [];
-    const result = await drive(["catalog", "list", "--tag", "forest"], async (_ctx, options) => {
+    const result = await drive(["list", "--tag", "forest", "--json"], async (_ctx, options) => {
       seen.push(options);
       return { doc: { listed: true } };
     });
@@ -198,18 +197,18 @@ describe("rpg sim catalog: dispatch", () => {
       ran = true;
       return { doc: {} };
     };
-    const wrong = await drive(["catalog", "nope"], handler);
+    const wrong = await drive(["nope"], handler);
     expect(wrong.code).toBe(1);
     expect(wrong.err).toContain('Unknown catalog action "nope"');
-    expect(wrong.err).toContain("rpg sim catalog init");
-    const flag = await drive(["catalog", "check", "--accept"], handler);
+    expect(wrong.err).toContain("rpg catalog init");
+    const flag = await drive(["check", "--accept"], handler);
     expect(flag.code).toBe(1);
     expect(flag.err).toContain("--accept");
     expect(ran).toBe(false);
   });
 
   it("lets a runtime error of the handler propagate (the caller exits 2)", async () => {
-    const result = await drive(["catalog", "check"], async () => {
+    const result = await drive(["check"], async () => {
       throw new Error("boom");
     });
     expect(result.code).toBe(2);
@@ -217,15 +216,15 @@ describe("rpg sim catalog: dispatch", () => {
   });
 
   it("prints the help for `catalog help` and `catalog --help`", async () => {
-    expect((await drive(["catalog", "help"])).out).toBe(SIM_HELP);
-    expect((await drive(["catalog", "--help"])).out).toBe(SIM_HELP);
+    expect((await drive(["help"])).out).toBe(CATALOG_HELP);
+    expect((await drive(["--help"])).out).toBe(CATALOG_HELP);
   });
 });
 
-describe("SIM_HELP: catalog", () => {
-  it("lists every catalog action and the new flags with their defaults", () => {
+describe("CATALOG_HELP", () => {
+  it("lists every catalog action and the catalog flags with their defaults", () => {
     for (const action of ["init", "draft", "add", "confirm", "remove", "check", "suggest", "list"]) {
-      expect(SIM_HELP).toContain(`rpg sim catalog ${action}`);
+      expect(CATALOG_HELP).toContain(`rpg catalog ${action}`);
     }
     for (const name of [
       "party-name",
@@ -239,10 +238,10 @@ describe("SIM_HELP: catalog", () => {
       "min-confidence",
     ]) {
       expect(SIM_FLAGS.some((f) => f.name === name)).toBe(true);
-      expect(SIM_HELP).toContain(`--${name}`);
+      expect(CATALOG_HELP).toContain(`--${name}`);
     }
-    expect(SIM_HELP).toMatch(/--min-confidence.*\(default: high\)/);
-    expect(SIM_HELP).toMatch(/--every.*\(default: 5\)/);
-    expect(SIM_HELP).toMatch(/--accept.*\(default: false\)/);
+    expect(CATALOG_HELP).toMatch(/--min-confidence.*\(default: high\)/);
+    expect(CATALOG_HELP).toMatch(/--every.*\(default: 5\)/);
+    expect(CATALOG_HELP).toMatch(/--accept.*\(default: false\)/);
   });
 });

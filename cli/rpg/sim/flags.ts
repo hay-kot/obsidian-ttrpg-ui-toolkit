@@ -456,7 +456,7 @@ export const SIM_FLAGS: readonly SimFlag[] = [
     default: undefined,
     value: '"<template>"',
     description:
-      "`homebrew`: apply this creature template (a note in <system>/worldbuilding/bestiary/templates/: Zombie, Skeleton, Shadow…); `rpg sim templates` lists them",
+      "`homebrew`: apply this creature template (a note in <system>/worldbuilding/bestiary/templates/: Zombie, Skeleton, Shadow…); `rpg statblock templates` lists them",
   },
   {
     name: "choose",
@@ -553,6 +553,12 @@ export const SIM_FLAGS: readonly SimFlag[] = [
     description: "`balance`: only monsters flagged for bestiary niche overlap or redundancy",
   },
   {
+    name: "full",
+    kind: "boolean",
+    default: false,
+    description: "`show`: include full note prose without truncation",
+  },
+  {
     name: "vault",
     kind: "string",
     default: undefined,
@@ -563,7 +569,7 @@ export const SIM_FLAGS: readonly SimFlag[] = [
     name: "json",
     kind: "boolean",
     default: false,
-    description: "accepted for symmetry: the output is always one JSON document",
+    description: "JSON instead of Markdown",
   },
   {
     name: "help",
@@ -647,6 +653,7 @@ export interface SimOptions {
   includeDraft: boolean;
   vault?: string;
   json: boolean;
+  full: boolean;
   /** `run`, `suggest`, `catalog suggest`: print the short form (see brief.ts). */
   brief: boolean;
   /** `roles`: the roles or subroles to list; `equivalents`: the role or subrole to look for. */
@@ -734,6 +741,7 @@ function defaultOptions(subcommand: string | undefined): SimOptions {
     includeStale: false,
     includeDraft: false,
     json: false,
+    full: false,
     brief: false,
     roles: [],
     set: [],
@@ -864,6 +872,9 @@ export function parseSimArgv(tokens: string[]): ParsedSim {
     subcommand === "templates" ||
     subcommand === "calibrate" ||
     subcommand === "spells" ||
+    subcommand === "rolls" ||
+    subcommand === "adjust" ||
+    subcommand === "show" ||
     subcommand === "balance";
   if (!isCatalog && !takesWords && extra.length) {
     throw new UsageError(`Unexpected argument "${extra[0]}".`);
@@ -1012,7 +1023,9 @@ export function parseSimArgv(tokens: string[]): ParsedSim {
   options.given = Object.entries(values)
     .filter(([, value]) => value !== undefined)
     .map(([flag]) => flag);
-  options.accept = values.accept === true;
+  options.accept =
+    values.accept === true ||
+    (values.write === true && (subcommand === "suggest" || subcommand === "build" || subcommand === "catalog"));
   options.force = values.force === true;
   options.refresh = values.refresh === true;
   options.includeStale = values["include-stale"] === true;
@@ -1043,6 +1056,7 @@ export function parseSimArgv(tokens: string[]): ParsedSim {
   if (typeof values.cr === "string") options.cr = values.cr;
   if (typeof values.vault === "string") options.vault = values.vault;
   options.json = values.json === true;
+  options.full = values.full === true;
   options.brief = values.brief === true;
   options.roles = ((values.role as string[] | undefined) ?? []).map((raw) => {
     const role = parseRole(raw) ?? parseSubrole(raw);
@@ -1104,7 +1118,7 @@ export function parseSimArgv(tokens: string[]): ParsedSim {
 /** The flags each `catalog` action takes (besides the common ones); any other flag is a usage error. */
 const CATALOG_FLAGS: Record<CatalogAction, readonly string[]> = {
   init: ["party-name", "pc", "difficulty", "every", "reuse-after", "session"],
-  draft: ["min-confidence", "accept", "only", "limit"],
+  draft: ["min-confidence", "accept", "write", "only", "limit"],
   add: ["name", "monster", "tag"],
   confirm: [],
   remove: [],
@@ -1115,6 +1129,7 @@ const CATALOG_FLAGS: Record<CatalogAction, readonly string[]> = {
     "state",
     "limit",
     "accept",
+    "write",
     "pick",
     "seed",
     "trials",
@@ -1245,6 +1260,66 @@ const PLAN_FLAGS = [
   "help",
 ];
 
+const RUN_FLAGS = [
+  "pc",
+  "monster",
+  "map",
+  "seed",
+  "trials",
+  "rounds",
+  "distance",
+  "lair",
+  "terrain",
+  "cover",
+  "high-ground",
+  "surprise",
+  "morale",
+  "resources",
+  "pacing",
+  "brief",
+  "vault",
+  "json",
+  "help",
+];
+
+const SUGGEST_FLAGS = [
+  "pc",
+  "monster",
+  "base",
+  "difficulty",
+  "rank",
+  "tiers",
+  "fit",
+  "habitat",
+  "type",
+  "cr",
+  "limit",
+  "accept",
+  "write",
+  "pick",
+  "catalog",
+  "seed",
+  "trials",
+  "rounds",
+  "distance",
+  "lair",
+  "terrain",
+  "cover",
+  "high-ground",
+  "surprise",
+  "morale",
+  "resources",
+  "pacing",
+  "brief",
+  "vault",
+  "json",
+  "help",
+];
+
+const SHOW_FLAGS = ["full", "vault", "json", "help"];
+const SPELL_ROLLS_FLAGS = ["write", "limit", "vault", "json", "help"];
+const SPELL_ADJUST_FLAGS = ["write", "limit", "dice", "upcast-step", "fix-terms", "vault", "json", "help"];
+
 /** The flags `homebrew` takes. */
 const HOMEBREW_FLAGS = [
   "name",
@@ -1256,6 +1331,7 @@ const HOMEBREW_FLAGS = [
   "type",
   "habitat",
   "write",
+  "brief",
   "vault",
   "json",
   "help",
@@ -1273,6 +1349,7 @@ const CALIBRATE_FLAGS = [
   "high-ground",
   "pacing",
   "difficulty",
+  "brief",
   "vault",
   "json",
   "help",
@@ -1291,6 +1368,7 @@ const BUILD_FLAGS = [
   "model",
   "limit",
   "accept",
+  "write",
   "pick",
   "seed",
   "trials",
@@ -1301,6 +1379,7 @@ const BUILD_FLAGS = [
   "cover",
   "high-ground",
   "pacing",
+  "brief",
   "vault",
   "json",
   "help",
@@ -1378,6 +1457,22 @@ export function validateForSubcommand(subcommand: string, options: SimOptions): 
     throw new UsageError('--monster is required: name at least one monster note ("Note" or "Note:3"), or give --map.');
   }
   if (options.map && subcommand !== "run") throw new UsageError("--map is a flag of `run` only.");
+  if (subcommand === "run") {
+    for (const flag of options.given) {
+      if (!RUN_FLAGS.includes(flag)) throw new UsageError(`--${flag} is not a flag of \`run\`.`);
+    }
+  }
+  if (subcommand === "suggest") {
+    for (const flag of options.given) {
+      if (!SUGGEST_FLAGS.includes(flag)) throw new UsageError(`--${flag} is not a flag of \`suggest\`.`);
+    }
+  }
+  if (subcommand === "show") {
+    for (const flag of options.given) {
+      if (!SHOW_FLAGS.includes(flag)) throw new UsageError(`--${flag} is not a flag of \`show\`.`);
+    }
+    if (options.args.length !== 1) throw new UsageError("`show` needs one note (quote a name with spaces).");
+  }
   if (subcommand === "catalog") {
     validateCatalog(options);
     return;
@@ -1429,6 +1524,16 @@ export function validateForSubcommand(subcommand: string, options: SimOptions): 
     if ((options.choose !== undefined || options.traits.length) && options.template === undefined)
       throw new UsageError("--choose and --trait go with --template.");
   }
+  if (subcommand === "rolls") {
+    for (const flag of options.given) {
+      if (!SPELL_ROLLS_FLAGS.includes(flag)) throw new UsageError(`--${flag} is not a flag of \`spell rolls\`.`);
+    }
+  }
+  if (subcommand === "adjust") {
+    for (const flag of options.given) {
+      if (!SPELL_ADJUST_FLAGS.includes(flag)) throw new UsageError(`--${flag} is not a flag of \`spell adjust\`.`);
+    }
+  }
   if (subcommand === "spells") {
     for (const flag of options.given) {
       if (![...TEMPLATES_FLAGS, "limit", "dice", "upcast-step", "fix-terms"].includes(flag))
@@ -1475,84 +1580,131 @@ function show(value: SimFlag["default"]): string {
   return String(value);
 }
 
-function helpLines(): string {
-  const left = SIM_FLAGS.map((f) => {
+function helpLines(only?: readonly string[]): string {
+  const chosen = only ? SIM_FLAGS.filter((f) => only.includes(f.name)) : SIM_FLAGS;
+  const left = chosen.map((f) => {
     const short = f.short ? `-${f.short}, ` : "";
     const value = f.kind === "string" ? ` ${f.value ?? "<value>"}` : "";
     return `${short}--${f.name}${value}`;
   });
   const width = Math.max(...left.map((l) => l.length));
-  return SIM_FLAGS.map((f, i) => {
-    // A description that spells out its own default (the stock party, the vault lookup) is not repeated.
-    const note = f.name === "help" || f.description.includes("(default") ? "" : ` (default: ${show(f.default)})`;
-    return `  ${left[i].padEnd(width)}  ${f.description}${note}`;
-  }).join("\n");
+  return chosen
+    .map((f, i) => {
+      // A description that spells out its own default (the stock party, the vault lookup) is not repeated.
+      const note = f.name === "help" || f.description.includes("(default") ? "" : ` (default: ${show(f.default)})`;
+      return `  ${left[i].padEnd(width)}  ${f.description}${note}`;
+    })
+    .join("\n");
 }
 
-/** The help of `rpg sim`, written from SIM_FLAGS. */
-export const SIM_HELP = `rpg sim: run an encounter simulation, suggest or plan encounters, keep a catalog of them, or read monster roles
+const SIM_HELP_FLAG_NAMES = [
+  ...new Set([...RUN_FLAGS, ...SUGGEST_FLAGS, ...PLAN_FLAGS, ...BUILD_FLAGS, ...CALIBRATE_FLAGS]),
+];
+const STATBLOCK_HELP_FLAG_NAMES = [
+  ...new Set([
+    ...SHOW_FLAGS,
+    ...SCALE_FLAGS,
+    ...BALANCE_FLAGS,
+    ...ROLES_FLAGS,
+    ...EQUIVALENTS_FLAGS,
+    ...HOMEBREW_FLAGS,
+    ...TEMPLATES_FLAGS,
+  ]),
+];
+const SPELL_HELP_FLAG_NAMES = [...new Set([...SHOW_FLAGS, ...SPELL_ROLLS_FLAGS, ...SPELL_ADJUST_FLAGS])];
+const CATALOG_HELP_FLAG_NAMES = [...new Set([...Object.values(CATALOG_FLAGS).flat(), ...CATALOG_COMMON_FLAGS])];
+
+/** Scoped help of `rpg sim`. */
+export const SIM_HELP = `rpg sim — run an encounter simulation, plan or sweep encounters, or calibrate against logged fights
 
 Usage:
-  rpg sim run --monster "<note>[:<count>]" [--pc <note>]... [--brief] [flags]
-  rpg sim suggest [<theme words>] [--pc <note>]... [--base "<note>[:<count>]"]... [--rank outcome|cr] [--tiers T] [--fit F]... [--brief] [--accept [--pick N]] [flags]
-    (theme words match a monster's name, type, family and source book; --accept keeps a candidate in the catalog as a draft)
   rpg sim plan [<theme words>] [--habitat H] [--tag <tag>]... [--tiers same|lower|all] [--difficulty D] [--limit N] [flags]
     (the catalog's fit entries first, then the bestiary swept by outcome: N short options, default 3)
-  rpg sim catalog init --party-name "<name>" [--pc <note>]... [--difficulty D] [--every N] [--reuse-after N] [--session N]
-  rpg sim catalog draft <note-or-folder>... [--min-confidence high|medium|low] [--accept [--only <id>]...] [--limit N]
-    (a dry run lists each draft with its scene and reasons; --accept --only <id> writes the ones a review kept)
-  rpg sim catalog add --name "<name>" --monster "<note>[:<count>]"... [--tag <tag>]...
-  rpg sim catalog confirm <id>...        (flip drafts to confirmed)
-  rpg sim catalog remove <id>...
-  rpg sim catalog tag <id>... [--add-tag <tag>]... [--drop-tag <tag>]...
-  rpg sim catalog use <id>... [--session N]   (the encounter was run: not offered again for --reuse-after sessions)
-  rpg sim catalog prepare <id>...       (an [Enc:] line in the party's latest session log; Start Combat offers it)
-  rpg sim catalog adjust [<id>...] [--state too-hard|too-easy]... [--limit N] [--accept [--pick N]]
-    (tries counts, equivalent swaps, minions, a leader or a group less on entries that do not fit; --accept adds the best as a draft linked to its original)
-  rpg sim catalog session [--session N]  (the party's session: counted from the vault's session notes, or set)
-  rpg sim catalog check [--session N] [--force] [--limit N] [--seed N] [--trials N] [--rounds N]
-  rpg sim catalog suggest [--tag <tag>]... [--any-tag <tag>]... [--state <state>]... [--refresh] [--include-used] [--limit N] [--brief]
-  rpg sim catalog list [--tag <tag>]... [--review draft|confirmed] [--state <state>]... [--limit N]
-    (every catalog action takes --catalog <path|party name>; the catalog is a vault note, see docs/encounter-catalog.md)
-  rpg sim roles [<note>...] [--role R]... [--habitat H] [--type T] [--cr C] [--limit N] [--write [--min-confidence C]]
-    (each monster's role, controller|leader|soldier|striker: written in its statblock or guessed, least sure first)
-  rpg sim roles --confidence low --features   (the unsure guesses with each statblock as prose, to decide them)
-  rpg sim roles --set "<note>=<role>/<subrole>"...   (write roles in statblocks)
-    (subroles: controller hexer|disabler|zoner|mover; leader commander|healer|warder|summoner;
-     soldier rank-and-file|guardian|brute|pinner; striker bruiser|skirmisher|ambusher|artillery|solo)
-  rpg sim build [<theme words>] [--model single|double|boss|matched|horde]... [--habitat H] [--type T] [--limit N] [--accept [--pick N]]
+  rpg sim run --monster "<note>[:<count>]" [--pc <note>]... [--map <note>] [--pacing baseline|max] [--brief] [flags]
+  rpg sim suggest [<theme words>] [--pc <note>]... [--base "<note>[:<count>]"]... [--rank outcome|cr] [--tiers T] [--fit F]... [--brief] [--write [--pick N]] [flags]
+    (theme words match a monster's name, type, family and source book; --write / --accept keeps a candidate in the catalog as a draft)
+  rpg sim build [<theme words>] [--model single|double|boss|matched|horde]... [--habitat H] [--type T] [--limit N] [--write [--pick N]] [flags]
     (new encounters from the Monster Vault's encounter models, filled by role and simulated; name them and write the scene)
-  rpg sim homebrew "<base note>" --name "<new name>" [--role R] [--template T [--choose O] [--trait F]...] [--cr C] [--type "<type line>"] [--habitat H] [--write]
-    (a new creature from a statblock: reflavoured, a role template, a creature template, a new CR;
-     a draft in worldbuilding/bestiary/homebrew/)
-  rpg sim scale "<monster note>" --cr <C|+N|-N> [--name "<new name>" [--write]] [--role R] [--type "<type line>"] [--habitat H] [--brief]
-    (scales a monster up or down preserving its Niche Archetype: PB, proficient saves, Multiattack swings,
-     spell circles, attack bonus, save DC, idiomatic damage dice, and ToV expected HP; --monster "<note> at CR <C>" runs it live)
-  rpg sim spells [<spell note or folder>...] [--write] [--limit N]
-    (a roll: for each spell note that has none, read from its text, for the sheet, the log's cards and the
-     simulator; a dry run lists them, --write puts them in the notes; a note with a roll: is never touched)
-  rpg sim spells adjust <spell note or folder>... [--dice <from>=<to>[:occ]]... [--upcast-step 1|2|3] [--fix-terms] [--write] [--limit N]
-    (the balance pass's mechanical edits, applied: damage dice swaps, an upcast ladder rebuilt at a flatter
-     cadence (prose and YAML together), the slot-level/circle wording sweep; a dry run lists each change,
-     --write commits it; bespoke ladders and === theme: fences are refused for a hand edit)
   rpg sim calibrate [<session note or folder>...] [--seed N] [--trials N] [--rounds N] [--difficulty D]
-    (each fight logged in the session notes against the simulator's run of the same fight: HP lost, rounds,
-     knockouts, and where the real fight falls among the simulated ones; read-only)
-  rpg sim lineages [--write [--force]]
-    (lineages as templates for Humanoid (Any Lineage) NPCs: the Monster Vault's NPC Features rows and the lineage
-     notes' traits reworded; --write writes each one's stat.template block and the Lineage NPC Traits note)
-  rpg sim templates ["<base note>"] [--write]
-    (the creature templates in worldbuilding/bestiary/templates/, what each changes, and with a note which fit it;
-     --write writes their features note, worldbuilding/traits/features/Monster Template Traits)
-  rpg sim equivalents "<note>" [--role R] [--steps N] [--habitat H] [--type T] [--limit N]
-    (monsters of the same role near its CR, another family first: to swap it for another setting)
-  rpg sim balance [<note>...] [--source official|adapted|wotc|kp5e|third-party|homebrew]... [--status S]... [--niche K]
-                  [--role R]... [--habitat H] [--type T] [--cr C] [--limit N] [--brief] [--write [--force]] [--set "<note>=<status>[: <note>]"]...
-    (statblock balance against ToV CR benchmarks, role/subrole tolerances, official peers and niche overlap)
-  rpg sim help
+    (each fight logged in the session notes against the simulator's run of the same fight; read-only)
+
+See also:
+  rpg catalog --help     per-party encounter catalog (init, list, suggest, check, draft, add, adjust, prepare, use…)
+  rpg statblock --help   statblock scaling, CR balance, Monster Vault roles, homebrew, templates & lineages
+  rpg spell --help       spell roll derivation & mechanical balance adjustments
 
 Flags:
-${helpLines()}
+${helpLines(SIM_HELP_FLAG_NAMES)}
+`;
+
+/** Scoped help of `rpg statblock` (aliases: `stat`, `monster`). */
+export const STATBLOCK_HELP = `rpg statblock (aliases: stat, monster) — inspect, scale, audit, role-tag, or template creature statblocks
+
+Usage:
+  rpg statblock show "<note>" [--full]
+    (reads the statblock note, resolved @[[…]] traits, and CR + role/subrole roleplay baseline)
+  rpg statblock scale "<monster note>" --cr <C|+N|-N> [--name "<new name>" [--write]] [--role R] [--type "<type line>"] [--habitat H] [--brief]
+    (scales a monster up or down preserving its Niche Archetype: PB, proficient saves, Multiattack swings,
+     spell circles, attack bonus, save DC, idiomatic damage dice, and ToV expected HP; --monster "<note> at CR <C>" runs it live in rpg sim run)
+  rpg statblock balance [<note>...] [--source official|adapted|wotc|kp5e|third-party|homebrew]... [--status S]... [--niche K]
+                        [--role R]... [--habitat H] [--type T] [--cr C] [--limit N] [--brief] [--write [--force]] [--set "<note>=<status>[: <note>]"]...
+    (statblock balance against ToV CR benchmarks, role/subrole tolerances, official peers and niche overlap)
+  rpg statblock roles [<note>...] [--role R]... [--confidence C]... [--features] [--habitat H] [--type T] [--cr C] [--limit N] [--write [--min-confidence C]]
+    (each monster's role, controller|leader|soldier|striker: written in its statblock or guessed, least sure first)
+  rpg statblock roles --set "<note>=<role>/<subrole>"...
+    (subroles: controller hexer|disabler|zoner|mover; leader commander|healer|warder|summoner;
+     soldier rank-and-file|guardian|brute|pinner; striker bruiser|skirmisher|ambusher|artillery|solo)
+  rpg statblock homebrew "<base note>" --name "<new name>" [--role R] [--template T [--choose O] [--trait F]...] [--cr C] [--type "<type line>"] [--habitat H] [--write]
+    (a new creature from a statblock: reflavoured, a role template, a creature template, a new CR; draft in worldbuilding/bestiary/homebrew/)
+  rpg statblock equivalents "<note>" [--role R] [--steps N] [--habitat H] [--type T] [--limit N]
+    (monsters of the same role near its CR, another family first)
+  rpg statblock templates ["<base note>"] [--write [--force]]
+    (creature templates in worldbuilding/bestiary/templates/, what each changes, and which fit a note)
+  rpg statblock lineages [--write [--force]]
+    (lineages as stat.template blocks for Humanoid (Any Lineage) NPCs and Lineage NPC Traits)
+
+Flags:
+${helpLines(STATBLOCK_HELP_FLAG_NAMES)}
+`;
+
+/** Scoped help of `rpg spell` (alias: `spells`). */
+export const SPELL_HELP = `rpg spell (alias: spells) — inspect spells, derive missing roll blocks, or apply mechanical balance adjustments
+
+Usage:
+  rpg spell show "<note>" [--full]
+    (reads the spell note's frontmatter, rpg spell block, and prose)
+  rpg spell rolls [<spell note or folder>...] [--limit N] [--write]
+    (derives a roll: YAML block from prose for each spell note that has none; dry run by default, --write saves)
+  rpg spell adjust <spell note or folder>... [--dice <from>=<to>[:occ]]... [--upcast-step 1|2|3] [--fix-terms] [--limit N] [--write]
+    (applies damage dice swaps, rebuilds upcast ladders in prose + YAML, or sweeps 5e slot-level/circle terms; dry run by default, --write saves)
+
+Flags:
+${helpLines(SPELL_HELP_FLAG_NAMES)}
+`;
+
+/** Scoped help of `rpg catalog`. */
+export const CATALOG_HELP = `rpg catalog — curate, measure, adjust, and prepare a party's encounter catalog
+
+Usage:
+  rpg catalog init --party-name "<name>" [--pc <note>]... [--difficulty D] [--every N] [--reuse-after N] [--session N]
+  rpg catalog list [--tag <tag>]... [--any-tag <tag>]... [--review draft|confirmed] [--state <state>]... [--tiers T] [--limit N]
+  rpg catalog suggest [--tag <tag>]... [--any-tag <tag>]... [--state <state>]... [--refresh] [--include-used] [--limit N] [--brief]
+  rpg catalog check [--session N] [--force] [--tiers T] [--limit N] [--seed N] [--trials N] [--rounds N]
+  rpg catalog draft <note-or-folder>... [--min-confidence high|medium|low] [--write [--only <id>]...] [--limit N]
+    (dry run lists drafts with scene and reasons; --write / --accept saves them)
+  rpg catalog add --name "<name>" --monster "<note>[:<count>]"... [--tag <tag>]...
+  rpg catalog adjust [<id>...] [--state too-hard|too-easy]... [--limit N] [--write [--pick N]]
+    (tries counts, equivalent swaps, minions, a leader or a group less on entries that do not fit; --write / --accept adds the best as a draft)
+  rpg catalog confirm <id>...
+  rpg catalog remove <id>...
+  rpg catalog tag <id>... [--add-tag <tag>]... [--drop-tag <tag>]...
+  rpg catalog use <id>... [--session N]
+  rpg catalog prepare <id>...       (appends an [Enc:…|prepared] line in the party's latest session log)
+  rpg catalog session [--session N]
+    (every catalog action takes --catalog <path|party name>; see docs/encounter-catalog.md)
+
+Flags:
+${helpLines(CATALOG_HELP_FLAG_NAMES)}
 `;
 
 /**

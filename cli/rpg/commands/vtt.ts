@@ -191,7 +191,7 @@ export function unmountVttCommand(
         path: displayPath(vaultRoot, bundlePath),
         removed: false,
         skipped: true,
-        reason: `No sibling ${basename(siblingMeta)}; run \`rpg vtt split\` first or pass --force.`,
+        reason: `No sibling ${basename(siblingMeta)}; run \`rpg map vtt split\` first or pass --force.`,
       });
       continue;
     }

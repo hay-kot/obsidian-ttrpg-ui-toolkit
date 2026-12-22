@@ -68,12 +68,12 @@ const linkTarget = (ref: string) =>
     .split("|")[0]
     .trim();
 
-export async function logState(ctx: Ctx, ref: string, nth = 1): Promise<LogState> {
+export async function logState(ctx: Ctx, ref: string, nth = 0): Promise<LogState> {
   const file = ctx.note(ref);
   const text = ctx.vault.readSync(file);
   const logs = fencesOf(text, "log");
   if (logs.length === 0) throw new Error(`${file.path} has no rpg log block.`);
-  const index = Math.min(Math.max(1, nth), logs.length);
+  const index = nth > 0 ? Math.min(nth, logs.length) : logs.length;
   const block = parseSessionLogBlock(logs[index - 1]);
   const segments = groupIntoProse(parseLonelog(block.body));
   const fm = ctx.metadataCache.frontmatterOf(file) ?? {};

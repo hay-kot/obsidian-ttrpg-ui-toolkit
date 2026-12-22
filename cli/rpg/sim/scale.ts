@@ -221,7 +221,7 @@ export const simScale: SimHandler = async (ctx: Ctx, options: SimOptions) => {
     });
     writeNote(ctx.root, outPath, noteText);
     written = true;
-    notes.push(`Written as a draft to ${outPath}; \`rpg sim run\` and \`rpg sim balance\` see it at once.`);
+    notes.push(`Written as a draft to ${outPath}; \`rpg sim run\` and \`rpg statblock balance\` see it at once.`);
   } else {
     notes.push(
       `Dry run: pass \`--name "<New Name>" --write\` to save as a homebrew note, or run \`rpg sim run --monster "${state.file.basename} at CR ${result.changes.toCr}"\` to simulate on the fly.`

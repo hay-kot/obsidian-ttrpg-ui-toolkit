@@ -18,11 +18,11 @@ link while it is off keeps the link and says to turn it on.
 The GM, on a checkout of the branch it plays on:
 
 ```sh
-rpg table link "<session>" --pr 21
+rpg handoff link "<session>" --pr 21
 # rpg-gm://owner/vault?branch=…&session=…&pr=21
 ```
 
-`rpg table link` prints two forms: the link, and the same as an
+`rpg handoff link` (alias `rpg table link`) prints two forms: the link, and the same as an
 `obsidian://rpg-gm?link=…` URL which, tapped on the player's device, opens
 Obsidian and sets the link by itself.
 
@@ -49,9 +49,9 @@ once done:
    the branch in one commit, with `.rpg-sessions/<session>/table.json` saying
    the turn is the GM's and what the player said. With a pull request in the
    link, it comments there: that is what wakes a Claude session watching it.
-2. The GM pulls, and `rpg table take "<session>"` prints the player's message
+2. The GM pulls, and `rpg handoff take "<session>"` prints the player's message
    and what they added to the log. It plays with `rpg gm …`.
-3. `rpg table give "<session>" --note "<what the player reads first>"` sets
+3. `rpg handoff give "<session>" --note "<what the player reads first>"` sets
    `table.json` back to the player; the GM commits and pushes.
 4. The plugin looks for the turn every 45 seconds while one is out and
    Obsidian is in front (or on **GM's turn?** / "GM link: check for the GM's
@@ -84,7 +84,7 @@ instead of acting.
 
 The hand-over dialog also says what the turn asks for: go on with the story,
 prepare only, a rules question, a recap, or the foes' turn. It is `kind` in
-`table.json`, and `rpg table take` tells the GM what that kind allows.
+`table.json`, and `rpg handoff take` tells the GM what that kind allows.
 
 ## Where the code is
 
@@ -97,7 +97,7 @@ prepare only, a rules question, a recap, or the foes' turn. It is `kind` in
 - `lib/plugin/gm-link.ts`: the controller, the set-up, its dialogs, the commands.
 - `lib/domains/gm-link/prefs.ts` and `lib/plugin/gm-prefs-modal.ts`: how the
   GM runs the session.
-- `cli/rpg/session/table.ts`: `rpg table link | take | give`.
+- `cli/rpg/session/table.ts`: `rpg handoff link | take | give` (`rpg table` alias).
 
 ## Not yet
 

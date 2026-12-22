@@ -319,7 +319,7 @@ export function lineageFeaturesNote(lineages: NoteLineage[], source: string): st
     `source: ${source}`,
     "---",
     "# Lineage NPC Traits",
-    "The lineages' traits in a statblock's words, for a Humanoid (Any Lineage) NPC made of that lineage: written by `rpg sim lineages --write` from the lineage notes (their player's words reworded), and used by their `stat.template` blocks.",
+    "The lineages' traits in a statblock's words, for a Humanoid (Any Lineage) NPC made of that lineage: written by `rpg statblock lineages --write` from the lineage notes (their player's words reworded), and used by their `stat.template` blocks.",
   ];
   for (const l of lineages) {
     if (!l.features.length) continue;

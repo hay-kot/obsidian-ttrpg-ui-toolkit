@@ -14,6 +14,7 @@ import { parseCatalog } from "lib/domains/encounter-catalog/catalog";
 import type { Ctx } from "../app";
 import { createSimCatalog } from "./catalog";
 import { spokenName } from "./catalog-draft";
+import { catalogMain } from "../catalog";
 import { simMain } from "./dispatch";
 import { simPlan } from "./plan";
 import { simRun } from "./run";
@@ -189,17 +190,11 @@ interface Ran {
 async function simIn(where: Ctx, ...tokens: string[]): Promise<Ran> {
   let out = "";
   let err = "";
-  const code = await simMain(
-    ["catalog", ...tokens],
+  const code = await catalogMain(
+    [...tokens, "--json"],
     { out: (s) => (out += s), err: (s) => (err += s) },
     {
       context: () => where,
-      run: async () => {
-        throw new Error("run is not under test");
-      },
-      suggest: async () => {
-        throw new Error("suggest is not under test");
-      },
       catalog: createSimCatalog({ now: () => clock.value }),
     }
   );
@@ -907,17 +902,26 @@ describe("spokenName", () => {
 async function simAll(...tokens: string[]): Promise<Ran & { out: string }> {
   let out = "";
   let err = "";
-  const code = await simMain(
-    tokens,
-    { out: (s) => (out += s), err: (s) => (err += s) },
-    {
-      context: () => ctx,
-      run: simRun,
-      suggest: simSuggest,
-      catalog: createSimCatalog({ now: () => clock.value }),
-      plan: simPlan,
-    }
-  );
+  const code =
+    tokens[0] === "catalog"
+      ? await catalogMain(
+          [...tokens.slice(1), "--json"],
+          { out: (s) => (out += s), err: (s) => (err += s) },
+          {
+            context: () => ctx,
+            catalog: createSimCatalog({ now: () => clock.value }),
+          }
+        )
+      : await simMain(
+          [...tokens, "--json"],
+          { out: (s) => (out += s), err: (s) => (err += s) },
+          {
+            context: () => ctx,
+            run: simRun,
+            suggest: simSuggest,
+            plan: simPlan,
+          }
+        );
   return { code, doc: out ? JSON.parse(out) : {}, err, out };
 }
 

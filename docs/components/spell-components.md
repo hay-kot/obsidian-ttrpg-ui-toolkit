@@ -52,7 +52,7 @@ A wave of thunderous force sweeps out from you. Each creature in a 15-foot cube 
 | `duration` | Duration and concentration (`Concentration, up to 1 minute`, `Instantaneous`). |
 | `image`, `framed`, `frame-name` | Optional spell illustration rendered inside the `spell` [Card Frame](../card-frames.md). |
 | `summary` | Short one-line summary shown in compact spell tables and pickers. |
-| `roll` | Structured attack/save, damage/heal dice, conditions inflicted, cantrip scaling (`leveled`), and higher-circle scaling (`upcast`). When omitted, `deriveSpellRoll` derives attacks, saves, damage, and healing from the prose automatically (`rpg sim spells --write` can persist derived rolls). |
+| `roll` | Structured attack/save, damage/heal dice, conditions inflicted, cantrip scaling (`leveled`), and higher-circle scaling (`upcast`). When omitted, `deriveSpellRoll` derives attacks, saves, damage, and healing from the prose automatically (`rpg spell rolls --write` can persist derived rolls). |
 
 To list spells across a folder with live search and circle/school filters, use a folder call:
 

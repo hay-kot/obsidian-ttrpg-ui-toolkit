@@ -173,8 +173,8 @@ export function renderBlocks(v: BlocksView, o: BlocksOptions = {}): string {
   out.push(
     "",
     o.prose
-      ? "Show one: rpg block <note> <id>. Change it: --words, --text, --replace … --with …, --tag, --untag, --delete, --after, --before."
-      : "A line is <id>.<n> (b12.3). Change one: rpg block <note> <id> --words|--text|--replace … --with …|--tag|--untag|--delete|--after|--before."
+      ? "Show one: rpg log block <note> <id>. Edit it: rpg log edit <note> <id> --words|--text|--replace … --with …|--tag|--untag|--delete|--after|--before."
+      : "A line is <id>.<n> (b12.3). Edit one: rpg log edit <note> <id> --words|--text|--replace … --with …|--tag|--untag|--delete|--after|--before."
   );
   return out.join("\n");
 }
@@ -242,7 +242,7 @@ function editsOf(o: BlockOptions): BlockEdit[] {
 }
 
 export function blockCommand(ctx: Ctx, ref: string, id: string, o: BlockOptions = {}): BlockView {
-  if (!id) throw new Error("Give a block id (b12, or b12.3 for a line): list them with rpg blocks <note>.");
+  if (!id) throw new Error("Give a block id (b12, or b12.3 for a line): list them with rpg log blocks <note>.");
   const lb = logBody(ctx, ref, o.nth);
   const edits = editsOf(o);
   let body = lb.body;

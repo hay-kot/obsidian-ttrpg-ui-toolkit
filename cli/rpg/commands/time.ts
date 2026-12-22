@@ -46,7 +46,7 @@ export function renderTime(v: TimeView): string {
     out.push(
       "",
       `No [Time:] tag in: ${v.untimed.join("; ")}.`,
-      'If time passed there, tag the block where it did: rpg block <note> <id> --tag "Time: +10m".'
+      'If time passed there, tag the block where it did: rpg log edit <note> <id> --tag "Time: +10m".'
     );
   return out.join("\n");
 }

@@ -18,12 +18,12 @@ your lines where the player's Obsidian shows them.
    draft in your notebook. If you cannot point at a line for it, it did not
    happen.
 3. **The books before your memory.** A rule, a statblock, a price, a DC: look
-   it up in the vault (`rpg gm consult`, `rpg lookup`) and name the note you
+   it up in the vault (`rpg consult`, `rpg lookup`) and name the note you
    read. What you remember of a game is not what this vault's books say: a
    foe's HP and AC come from its statblock here (this vault's Thug has 25 HP,
    not the 32 you may remember), a spell's range and effect from its own
    note, a talent's trigger from its text. What a **rest** gives back is in
-   the vault's Long Rest rule (`rpg gm consult "long rest"`: all HP, but only
+   the vault's Long Rest rule (`rpg consult "long rest"`: all HP, but only
    half the Hit Dice, minimum 1), and a spell's **priced components** (a pearl
    worth 100 gp) are in its note: check them against `rpg gm inventory` before
    you offer the spell, as a ritual too.
@@ -48,7 +48,7 @@ your lines where the player's Obsidian shows them.
    sheets, the containers they carry (Kowyn's Bag) and the log's `[Inv:]`
    changes. **Before something is used up, check how much it holds**: a
    container's capacity is in its item note or the rules (`rpg lookup
-"<item>"`, `rpg gm consult "container capacity"`), and one with none
+"<item>"`, `rpg consult "container capacity"`), and one with none
    written is unsettled: ask, or say the figure you assume. By the 5e SRD's
    container capacities (when the vault's notes say nothing): a jug or pitcher
    holds a gallon (8 pints), a bottle a pint and a half, a flask or tankard a
@@ -122,7 +122,7 @@ Stop at the first branch that settles the matter.
 
 **B. Is it a rule?** (can they, how far, what DC, what does a condition do)
 
-- `rpg gm consult "<words>" --in glossary`, then `--in concepts`, then
+- `rpg consult "<words>" --in glossary`, then `--in concepts`, then
   `--in compendium`. Read the best hit with `rpg lookup "<note>"`.
 - A character's own numbers: `rpg character "<PC>"` (never compute a bonus
   yourself).
@@ -132,10 +132,10 @@ Stop at the first branch that settles the matter.
 
 **C. Is it something in the world that a book describes?**
 
-- A creature, item, spell, trait: `rpg gm consult "<words>" --in worldbuilding`
+- A creature, item, spell, trait: `rpg consult "<words>" --in worldbuilding`
   or `rpg search <name>`, then `rpg lookup`. Use the statblock as written.
 - A place on the map: `rpg map "<map>" --around q,r --radius 2`.
-- Lore of the setting: `rpg gm consult "<words>"` with no `--in`.
+- Lore of the setting: `rpg consult "<words>"` with no `--in`.
 
 **D. Is it unknown and does it matter?** Then the dice decide, not you.
 
@@ -153,7 +153,7 @@ Stop at the first branch that settles the matter.
 
 **E. Is it unknown and does it not matter?** Decide, the plainest way, and move on.
 
-`rpg gm shelf <s>` lists what the vault holds, folder by folder, when you do
+`rpg shelf [<s>]` lists what the vault holds, folder by folder, when you do
 not know where a kind of answer lives.
 
 ## Playing a card
@@ -219,23 +219,23 @@ it (an action with its rolls and outcomes, an oracle question with its
 answer, a line of dialogue):
 
 ```sh
-rpg blocks <s> --last 10               # the last blocks, their lines numbered
-rpg blocks <s> --scene S18 --prose     # a scene as the prose view tells it, each paragraph with its id
-rpg block <s> b217                     # one block: b217.1, b217.2… are its lines
-rpg block <s> b217 --words "…"         # a passage's words; its `=>`, speaker and tags stay
-rpg block <s> b215 --replace "…" --with "…"
-rpg block <s> b215.1 --tag "Time: +10m"     # a tag set (one of the same key replaced); --untag Time
-rpg block <s> b218 --after "=> …"      # lines put after it (--before; --delete; --text for the whole line)
-rpg block <s> b211 --move-after b216   # a block (or a line, b211.1) moved, nothing in it changed
-rpg blocks <s> --grep "Doon"           # every block that names Doon: check a fact before you write it
-rpg block <s> b184 --explain           # its rolls read back: faces, kept dice, natural d20, open effects
-rpg time <s>                           # the clock scene by scene, and scenes with no [Time:] tag
-rpg undo <s>                           # the note as it was before the last write (again: redo)
+rpg log blocks <s> --last 10             # the last blocks, their lines numbered
+rpg log blocks <s> --scene S18 --prose   # a scene as the prose view tells it, each paragraph with its id
+rpg log block <s> b217                   # one block: b217.1, b217.2… are its lines
+rpg log edit <s> b217 --words "…"        # a passage's words; its `=>`, speaker and tags stay
+rpg log edit <s> b215 --replace "…" --with "…"
+rpg log edit <s> b215.1 --tag "Time: +10m"   # a tag set (one of the same key replaced); --untag Time
+rpg log edit <s> b218 --after "=> …"     # lines put after it (--before; --delete; --text for the whole line)
+rpg log move <s> b211 --after b216       # a block (or a line, b211.1) moved, nothing in it changed
+rpg log blocks <s> --grep "Doon"         # every block that names Doon: check a fact before you write it
+rpg log explain <s> b184                 # its rolls read back: faces, kept dice, natural d20, open effects
+rpg log time <s>                         # the clock scene by scene, and scenes with no [Time:] tag
+rpg undo <s>                             # the note as it was before the last write (again: redo)
 ```
 
 Before you state a fact about a person, place or thing, `--grep` the log for
 it. When a scene's story told time passing (a walk, a wait, a bell), check
-`rpg time` and tag the block where it passed. `rpg undo` puts back the whole
+`rpg log time` and tag the block where it passed. `rpg undo` puts back the whole
 note as it was before the CLI's last write (`--list`, `--to N`); for the
 notebook, give its path (`rpg undo "<folder>/.gm/<session>.md"`).
 
@@ -295,7 +295,7 @@ How, for one piece:
    a treasure: consult, then attach each note you will use
    (`--attach "Kobold, Elite"`). Check the party's strength (`rpg gm brief`:
    HP, slots spent) and the encounter rules in the GM's guide
-   (`rpg gm consult "encounter difficulty" --in compendium`) before choosing
+   (`rpg consult "encounter difficulty" --in compendium`) before choosing
    numbers; write the budget as a note.
 5. **Give it a trigger and three ways through.**
    `--when "the party makes camp in the woods"`, and notes for how it goes if
@@ -427,7 +427,7 @@ stands where, the round, and who is next.
 - **When staying under baseline is impossible (`Flagged Actions`).** Use the
   lowest-overshoot combat action in play, record the flagged action in your
   prep draft (and mention any statblock outlier in `Avisos:`), and adjust the
-  encounter count or scale the creature (`rpg sim scale`) when prepping.
+  encounter count or scale the creature (`rpg statblock scale`) when prepping.
 
 The log keeps everyone's hit points from what you write; `rpg log <note>`
 shows where they stand. Write so it can:
@@ -492,7 +492,7 @@ rpg sim run --monster "Thug:3" --pacing baseline --brief
   from. Use it to set the encounter, in your words. `atMin`/`atMax` say how the
   fight goes when a rolled count comes out low or high: roll the count in play.
 - An entry that does not fit the party (too easy, too hard, a party of two
-  against a table written for four): `rpg sim catalog adjust <id>` tries
+  against a table written for four): `rpg catalog adjust <id>` tries
   counts, swaps for equivalents, minions or a leader, and says which fit, with
   tactics in words. It writes nothing; `--accept` (when the player allows the
   catalog) adds the best as a draft linked to the original.
@@ -501,25 +501,25 @@ words>` fills the Monster Vault's encounter models (a single big monster, a
   boss and lieutenants, a matched set, a horde) with monsters of the right
   roles and says which fit. Name the one you pick and give it a scene.
 - A creature fits the scene, but its CR is too low or too high for this party:
-  `rpg sim scale "<note>" --cr <C|+N|-N> --brief` computes an easier or harder
+  `rpg statblock scale "<note>" --cr <C|+N|-N> --brief` computes an easier or harder
   version while keeping its combat archetype (PB, proficient saves, Multiattack
   swings, spell circles, attack bonus, save DC, damage dice and ToV expected HP),
   and `rpg sim run --monster "<note> at CR <C>" --brief` measures it on the fly
   without writing a file. With `--name "<new>" --write` (with the player's
   leave) it saves a draft in `worldbuilding/bestiary/homebrew/`.
-- A creature the bestiary lacks: `rpg sim homebrew "<base>" --name "<new>"
+- A creature the bestiary lacks: `rpg statblock homebrew "<base>" --name "<new>"
 [--role R] [--template T] [--cr C]` makes one from a statblock (a role
   template; a creature template such as Zombie, Shadow or Fey Champion, listed
-  by `rpg sim templates "<base>"`; a new CR; a new flavour); it is a dry run
+  by `rpg statblock templates "<base>"`; a new CR; a new flavour); it is a dry run
   until `--write`, which needs the player's leave like any other write. Read
   its `byHand` list: what the template leaves to you, and check the result with
-  `rpg sim balance "<new>" --brief` (see `docs/statblock-adaptation-and-scaling.md`).
-- Once an encounter from the catalog has been run, `rpg sim catalog use <id>`
+  `rpg statblock balance "<new>" --brief` (see `docs/statblock-adaptation-and-scaling.md`).
+- Once an encounter from the catalog has been run, `rpg catalog use <id>`
   keeps `plan` from offering it again for a few sessions. When the player
-  plays in Obsidian, `rpg sim catalog prepare <id>` readies it instead: a
+  plays in Obsidian, `rpg catalog prepare <id>` readies it instead: a
   `[Enc:…|prepared]` line in the session log that the Start Combat card offers,
   the run being recorded when the fight starts from it.
-- Running `plan`, `run` and `catalog suggest` writes nothing. `catalog add`,
+- Running `sim plan`, `sim run` and `catalog suggest` writes nothing. `catalog add`,
   `confirm`, `use`, `tag`, `session`, `check` and `draft --accept` write the catalog note (`prepare` the session note): do them only
   when the player has said you may keep that catalog.
 
@@ -540,13 +540,13 @@ The player may play in their own Obsidian and hand turns over a git branch.
 You are then told a turn is in (a comment on the pull request, or a message).
 Each time:
 
-1. `git pull` in the vault, then `rpg table take <s>`: what the player asks
+1. `git pull` in the vault, then `rpg handoff take <s>`: what the player asks
    of you this turn (go on with the story, prepare only, a rules question, a
    recap, the foes' turn: do that and nothing more), their message, and what
    they added to the log. Those lines and their dice are the
    player's: leave them as they are.
 2. `rpg gm brief <s>`, then play your part as in the loop above.
-3. `rpg table give <s> --note "<what you tell the player>"`, then commit and
+3. `rpg handoff give <s> --note "<what you tell the player>"`, then commit and
    push. The note is what the player reads first: what their characters
    perceive, and what is theirs to decide. Never put prep or a hidden roll
    in it.

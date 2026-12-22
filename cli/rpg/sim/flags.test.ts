@@ -225,14 +225,15 @@ describe("parseSimArgv: plan and --brief", () => {
 });
 
 describe("SIM_HELP", () => {
-  it("lists every flag with its default, from the table", () => {
-    for (const flag of SIM_FLAGS) expect(SIM_HELP).toContain(`--${flag.name}`);
+  it("lists simulator flags with their defaults, from the table", () => {
     expect(SIM_HELP).toContain("-h, --help");
     expect(SIM_HELP).toMatch(/--seed.*\(default: 1\)/);
     expect(SIM_HELP).toMatch(/--trials.*\(default: 200\)/);
     expect(SIM_HELP).toMatch(/--rounds.*\(default: 20\)/);
     expect(SIM_HELP).toMatch(/--difficulty.*\(default: challenging\)/);
     expect(SIM_HELP).toMatch(/--limit.*\(default: 20\)/);
+    expect(SIM_HELP).not.toContain("--upcast-step");
+    expect(SIM_HELP).not.toContain("--party-name");
   });
 
   it("describes --rank and --base in the help", () => {
@@ -242,7 +243,7 @@ describe("SIM_HELP", () => {
     expect(SIM_HELP).toMatch(/--base "<note>\[:<count>\]"\s+`suggest`/);
   });
 
-  it("covers the table: pc, monster, base, rank, habitat, type, cr, the catalog flags, vault, json, help", () => {
+  it("covers the table: pc, monster, base, rank, habitat, type, cr, the catalog flags, full, vault, json, help", () => {
     expect(SIM_FLAGS.map((f) => f.name)).toEqual([
       "pc",
       "monster",
@@ -306,6 +307,7 @@ describe("SIM_HELP", () => {
       "source",
       "status",
       "niche",
+      "full",
       "vault",
       "json",
       "help",
@@ -448,8 +450,8 @@ describe("upper bounds", () => {
 });
 
 describe("simMain handlers", () => {
-  it("runs the handler once with the vault and prints its document once", async () => {
-    const h = await drive(["run", "--vault", "/v", "--trials", "5", "--monster", "Orc:2"]);
+  it("runs the handler once with the vault and prints its document with --json", async () => {
+    const h = await drive(["run", "--vault", "/v", "--trials", "5", "--monster", "Orc:2", "--json"]);
     expect(h.code).toBe(0);
     expect(h.contexts).toEqual(["/v"]);
     expect(h.calls).toHaveLength(1);
@@ -466,12 +468,25 @@ describe("simMain handlers", () => {
     expect(h.calls.map((c) => c.which)).toEqual(["suggest"]);
   });
 
-  it("prints the same bytes with and without --json", async () => {
-    const a = await drive(["run", "--monster", "Orc"]);
-    const b = await drive(["run", "--monster", "Orc", "--json"]);
-    expect(a.code).toBe(0);
-    expect(b.code).toBe(0);
-    expect(a.out).toEqual(b.out);
+  it("prints Markdown by default and JSON with --json, and redirects relocated subcommands", async () => {
+    const md = await drive(["run", "--monster", "Orc"]);
+    const json = await drive(["run", "--monster", "Orc", "--json"]);
+    expect(md.code).toBe(0);
+    expect(json.code).toBe(0);
+    expect(md.out[0]).toContain("# Encounter Simulation");
+    expect(JSON.parse(json.out[0])).toEqual({ which: "run", trials: 200 });
+
+    const movedScale = await drive(["scale", "Dire Wolf", "--cr", "5"]);
+    expect(movedScale.code).toBe(1);
+    expect(movedScale.err[0]).toContain("rpg statblock scale");
+
+    const movedSpells = await drive(["spells"]);
+    expect(movedSpells.code).toBe(1);
+    expect(movedSpells.err[0]).toContain("rpg spell rolls");
+
+    const movedCatalog = await drive(["catalog", "list"]);
+    expect(movedCatalog.code).toBe(1);
+    expect(movedCatalog.err[0]).toContain("rpg catalog");
   });
 });
 
