@@ -51,7 +51,7 @@ export const simBuild: SimHandler = async (ctx: Ctx, options: SimOptions) => {
   }
   if (options.accept && !catalog) {
     throw new UsageError(
-      '--accept keeps an encounter in a catalog: make one with `rpg sim catalog init --party-name "<name>"`.'
+      '--write / --accept keeps an encounter in a catalog: make one with `rpg catalog init --party-name "<name>"`.'
     );
   }
   const difficulty: FitDifficulty =
@@ -173,8 +173,8 @@ export const simBuild: SimHandler = async (ctx: Ctx, options: SimOptions) => {
   } else if (!options.accept) {
     notes.push(
       catalog
-        ? "Name it and write its scene; `--accept` (or `--accept --pick N`) keeps one in the catalog as a draft."
-        : "Name it and write its scene; a catalog (`rpg sim catalog init`) can keep it."
+        ? "Name it and write its scene; `--write` (or `--write --pick N`) keeps one in the catalog as a draft."
+        : "Name it and write its scene; a catalog (`rpg catalog init`) can keep it."
     );
   }
 

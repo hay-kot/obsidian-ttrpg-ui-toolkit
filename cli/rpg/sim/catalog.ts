@@ -179,7 +179,7 @@ function viewOf(entry: CatalogEntry, ctx: FitContext): EntryView {
 const needsCheck = (partition: FitPartition): number => partition.stale + partition.unchecked;
 
 const CHECK_HINT = (n: number): string =>
-  `${n} ${n === 1 ? "entry needs" : "entries need"} a check (never checked, or the party, difficulty or session changed): run \`rpg sim catalog check\` (or suggest with --refresh).`;
+  `${n} ${n === 1 ? "entry needs" : "entries need"} a check (never checked, or the party, difficulty or session changed): run \`rpg catalog check\` (or suggest with --refresh).`;
 
 /** The catalog note's path of an action that works on an existing one. */
 const existing = (ctx: Ctx, options: SimOptions): { path: string; catalog: Catalog } => {
@@ -395,7 +395,7 @@ function requireIds(catalog: Catalog, path: string, ids: string[]): void {
   const missing = ids.filter((id) => !have.has(id));
   if (missing.length > 0) {
     throw new UsageError(
-      `No entry ${missing.length === 1 ? "with id" : "with ids"} ${missing.map((id) => `"${id}"`).join(", ")} in "${path}" (\`catalog list\` shows the ids).`
+      `No entry ${missing.length === 1 ? "with id" : "with ids"} ${missing.map((id) => `"${id}"`).join(", ")} in "${path}" (\`rpg catalog list\` shows the ids).`
     );
   }
 }
@@ -606,7 +606,7 @@ async function adjust(ctx: Ctx, options: SimOptions, now: () => string) {
       : {}),
     ...(options.accept
       ? {}
-      : { hint: "A dry run: --accept adds the best option of each as a draft (--pick N another)." }),
+      : { hint: "A dry run: --write / --accept adds the best option of each as a draft (--pick N another)." }),
   };
 }
 

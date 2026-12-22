@@ -72,7 +72,7 @@ export function findCatalogs(root: string): string[] {
 const stem = (path: string): string => (path.split("/").pop() ?? path).replace(/\.md$/i, "");
 
 const NONE_FOUND =
-  'No encounter catalog found. Make one with `rpg sim catalog init --party-name "<name>"`, or pass --catalog <path>.';
+  'No encounter catalog found. Make one with `rpg catalog init --party-name "<name>"`, or pass --catalog <path>.';
 
 /**
  * The catalog note a command works on: `--catalog` as a vault path, or as a party
@@ -113,7 +113,7 @@ export function maybeCatalogPath(ctx: Ctx, flag: string | undefined): string | u
 export function loadCatalog(ctx: Ctx, path: string): Catalog {
   const text = readNote(ctx.root, path);
   if (text === null) {
-    throw new UsageError(`No catalog at "${path}". Make one with \`rpg sim catalog init --party-name "<name>"\`.`);
+    throw new UsageError(`No catalog at "${path}". Make one with \`rpg catalog init --party-name "<name>"\`.`);
   }
   try {
     return parseCatalog(text);

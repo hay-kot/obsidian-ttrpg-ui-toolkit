@@ -7,6 +7,7 @@ import type { Ctx } from "../app";
 import { characterSheet } from "../commands/character";
 import { simCalibrate } from "./calibrate";
 import { createSimCatalog } from "./catalog";
+import { catalogMain } from "../catalog";
 import { simMain } from "./dispatch";
 import { parseSimArgv } from "./flags";
 import { DEFAULT_PARTY } from "./party";
@@ -51,16 +52,25 @@ describe.skipIf(!existsSync(join(VAULT, SYSTEM_DIR, "config", "index.ts")))("rpg
   async function sim(...tokens: string[]) {
     let out = "";
     let err = "";
-    const code = await simMain(
-      tokens,
-      { out: (s) => (out += s), err: (s) => (err += s) },
-      {
-        context: () => ctx,
-        run: simRun,
-        suggest: simSuggest,
-        catalog: createSimCatalog({ now: () => "2026-11-21" }),
-      }
-    );
+    const code =
+      tokens[0] === "catalog"
+        ? await catalogMain(
+            [...tokens.slice(1), "--json"],
+            { out: (s) => (out += s), err: (s) => (err += s) },
+            {
+              context: () => ctx,
+              catalog: createSimCatalog({ now: () => "2026-11-21" }),
+            }
+          )
+        : await simMain(
+            [...tokens, "--json"],
+            { out: (s) => (out += s), err: (s) => (err += s) },
+            {
+              context: () => ctx,
+              run: simRun,
+              suggest: simSuggest,
+            }
+          );
     return { code, out, err };
   }
 

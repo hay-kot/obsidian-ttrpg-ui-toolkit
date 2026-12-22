@@ -44,7 +44,7 @@ function variantLines(map: Record<string, unknown>, indent: string): string[] {
 function rollYaml(roll: RollAspect): string {
   const { upcast, leveled, ...rest } = roll;
   const lines = [
-    "# roll: read from the spell's text by `rpg sim spells`; check it, then delete this line",
+    "# roll: read from the spell's text by `rpg spell rolls`; check it, then delete this line",
     stringify({ roll: rest }, { lineWidth: 0 }).trimEnd(),
   ];
   if (leveled) lines.push("  leveled:", "    at:", ...variantLines(leveled.at as Record<string, unknown>, "      "));
@@ -144,7 +144,7 @@ export const simSpells: SimHandler = async (ctx: Ctx, options: SimOptions) => {
       notes: [
         options.write
           ? `Wrote ${written} roll blocks, each under a comment to delete once checked.`
-          : "A dry run: --write puts each roll into its note's spell fence (a note with a roll: is never touched).",
+          : "A dry run: `rpg spell rolls … --write` puts each roll into its note's spell fence (a note with a roll: is never touched).",
       ],
     },
   };

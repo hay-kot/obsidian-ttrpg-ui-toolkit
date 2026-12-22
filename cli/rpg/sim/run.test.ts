@@ -129,7 +129,7 @@ async function sim(...tokens: string[]): Promise<Captured> {
 }
 
 const runDoc = async (...tokens: string[]) => {
-  const result = await sim("run", ...tokens);
+  const result = await sim("run", "--json", ...tokens);
   expect(result.code, result.err).toBe(0);
   return JSON.parse(result.out) as Record<string, any>;
 };
@@ -242,12 +242,14 @@ describe("sim run: the document", () => {
     expect(doc.monsters[0].actions.map((a: { kind: string }) => a.kind)).toEqual(["multiattack", "weapon"]);
   });
 
-  it("prints the same bytes with and without --json", async () => {
+  it("prints Markdown by default and JSON with --json", async () => {
     const plain = await sim("run", ...args);
     const json = await sim("run", ...args, "--json");
     expect(plain.code).toBe(0);
     expect(json.code).toBe(0);
-    expect(json.out).toBe(plain.out);
+    expect(plain.out).toContain("# Encounter Simulation: Wolf:3 vs Brute, Pacifist");
+    expect(plain.out).toContain("Difficulty: **above (total CR 3/2, benchmark 0)**");
+    expect(() => JSON.parse(json.out)).not.toThrow();
   });
 
   it("keys fidelity per actor, once per note whatever the counts", async () => {
@@ -270,8 +272,8 @@ describe("sim run: the document", () => {
   });
 
   it("is deterministic for a seed and changes with another", async () => {
-    const a = await sim("run", ...args);
-    const b = await sim("run", ...args);
+    const a = await sim("run", "--json", ...args);
+    const b = await sim("run", "--json", ...args);
     expect(b.out).toBe(a.out);
     const other = await runDoc(...args.map((t) => (t === "7" ? "8" : t)));
     const first = JSON.parse(a.out);

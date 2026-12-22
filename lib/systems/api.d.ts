@@ -1892,7 +1892,7 @@ export interface StatMonsterData {
   /** Monster Vault role and subrole, when written in the statblock. */
   role?: string;
   subrole?: string;
-  /** ToV balance status/metrics (`rpg sim balance` writes or overrides it). */
+  /** ToV balance status/metrics (`rpg statblock balance` writes or overrides it). */
   balance?: unknown;
   /** Note `source:` frontmatter, when present. */
   source?: string;

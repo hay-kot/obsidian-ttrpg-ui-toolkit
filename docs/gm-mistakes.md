@@ -67,7 +67,7 @@ to the GM is not one; a fact that was in the notes and was not read is.
   `rpg gm say` (`@(Talon) …` then `=> …`) and rolled after;
   `rpg gm roll … --into log` appends at the end of the log, so the roll stood
   after the `=>` line, and the GM had to move it by hand with
-  `rpg block --move-after/--move-before`. Once a move was reported to have
+  `rpg log move --move-after/--move-before`. Once a move was reported to have
   duplicated an `@` block.
 - **Now.** `rpg gm roll … --after @` puts the roll with the log's last action,
   `--after @Talon` with Talon's last action: after the `@` line and the rolls
@@ -78,7 +78,7 @@ to the GM is not one; a fact that was in the notes and was not read is.
   session's two logs and on hand-made logs, and kept every line exactly once
   (the backups show moves, not duplicates; one possible cause is a copy made with
   `--after` whose `--delete` was then refused because the block holds dice).
-  `rpg block --move-*` now refuses to write a move that would add or lose a
+  `rpg log move` now refuses to write a move that would add or lose a
   line. **Fixed** (placement); the duplicate is **not reproduced**.
 
 ### 5. Narration that decided for the player

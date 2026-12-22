@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { boot } from "../app";
+import { statblockMain } from "../statblock";
 import { simMain } from "./dispatch";
 import { parseSimArgv, validateForSubcommand } from "./flags";
 import { simHomebrew } from "./homebrew";
@@ -182,16 +183,23 @@ describe("rpg sim equivalents", () => {
   it("refuses a missing note and flags of other subcommands", async () => {
     const out: string[] = [];
     const io = { out: (s: string) => out.push(s), err: (s: string) => out.push(s) };
-    const deps = {
-      context: () => boot(mkdtempSync(join(tmpdir(), "rpg-sim-roles-"))),
+    const ctxFactory = () => boot(mkdtempSync(join(tmpdir(), "rpg-sim-roles-")));
+    const sbDeps = {
+      context: ctxFactory,
+      roles: simRoles,
+      equivalents: simEquivalents,
+    };
+    const simDeps = {
+      context: ctxFactory,
       run: async () => ({ doc: {} }),
       suggest: async () => ({ doc: {} }),
+      build: async () => ({ doc: {} }),
     };
-    expect(await simMain(["equivalents"], io, deps)).toBe(1);
-    expect(await simMain(["roles", "--trials", "3"], io, deps)).toBe(1);
-    expect(await simMain(["roles", "--role", "tank"], io, deps)).toBe(1);
-    expect(await simMain(["build", "--model", "army"], io, deps)).toBe(1);
-    expect(await simMain(["build", "--steps", "2"], io, deps)).toBe(1);
+    expect(await statblockMain(["equivalents"], io, sbDeps)).toBe(1);
+    expect(await statblockMain(["roles", "--trials", "3"], io, sbDeps)).toBe(1);
+    expect(await statblockMain(["roles", "--role", "tank"], io, sbDeps)).toBe(1);
+    expect(await simMain(["build", "--model", "army"], io, simDeps)).toBe(1);
+    expect(await simMain(["build", "--steps", "2"], io, simDeps)).toBe(1);
     expect(out.join("\n")).toMatch(
       /--role must be one of controller, leader, soldier, striker or one of their subroles/
     );

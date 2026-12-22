@@ -23,7 +23,7 @@ import { githubRelay, type Relay, RelayError } from "lib/services/github-relay";
 export interface GmLinkSettings {
   /** The GM link is on. Off by default: no commands, no bar button, no checks, until turned on in settings. */
   gmLinkEnabled?: boolean;
-  /** The link `rpg table link` prints: repository, branch, session, pull request. */
+  /** The link `rpg handoff link` (alias `rpg table link`) prints: repository, branch, session, pull request. */
   gmLink: string;
   /** A GitHub token for that repository. Never copied with the settings. */
   gmLinkToken: string;
@@ -407,7 +407,7 @@ export class GmLinkController {
       name: "GM link: how the GM runs the session",
       checkCallback: (checking) => this.gate(checking, () => this.openPrefs()),
     });
-    // A link to tap (`obsidian://rpg-gm?link=…`, as `rpg table link` prints it): sets the link and opens the set-up.
+    // A link to tap (`obsidian://rpg-gm?link=…`, as `rpg handoff link` prints it): sets the link and opens the set-up.
     this.host.registerObsidianProtocolHandler("rpg-gm", (params) => {
       void this.setLink(params.link ?? "").then((ok) => {
         if (!ok) return void new Notice("That is not a GM link (it starts rpg-gm://).");

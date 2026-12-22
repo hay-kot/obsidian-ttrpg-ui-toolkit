@@ -581,7 +581,7 @@ export function StatblockMonster({
     ? `${roleLabel}, ${subroleLabel}: ${SUBROLE_MEANING[shown.subrole]}.` +
       (shown.written
         ? ""
-        : ` Guessed from the statblock (${shown.confidence} confidence), not written in it: settle it with rpg sim roles --set "${resolvedView.name}=${shown.role}/${shown.subrole}".`)
+        : ` Guessed from the statblock (${shown.confidence} confidence), not written in it: settle it with rpg statblock roles --set "${resolvedView.name}=${shown.role}/${shown.subrole}".`)
     : "";
   const balanceFlagged = Boolean(balanceInfo && balanceInfo.status !== "balanced" && balanceInfo.status !== "reviewed");
   const balanceTitle = balanceInfo
@@ -844,7 +844,7 @@ export function StatblockMonster({
             <div className="rpg-statblock-balance-detail">
               {balanceInfo.detailLine}
               {balanceFlagged && !balanceInfo.written
-                ? ` Settle with rpg sim balance --set "${resolvedView.name}=reviewed: <note>".`
+                ? ` Settle with rpg statblock balance --set "${resolvedView.name}=reviewed: <note>".`
                 : ""}
             </div>
           ) : null}

@@ -1,7 +1,7 @@
 /**
  * The balance readout a statblock keeps (`balance:` in its `rpg stat.monster`
  * fence) or computes live from its stats, abilities, speed and resolved features.
- * Pure: both `StatblockMonster` and `rpg sim balance` read it.
+ * Pure: both `StatblockMonster` and `rpg statblock balance` read it.
  */
 
 import type { AbilityScores } from "../statblocks/types";

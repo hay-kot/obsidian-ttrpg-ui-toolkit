@@ -374,7 +374,7 @@ export function serializeCatalog(catalog: Catalog, prose?: CatalogProse): string
     const n = catalog.entries.length;
     lines.push(
       `> [!abstract]- ${n === 1 ? "1 entry" : `${n} entries`} as written`,
-      "> Edit a block by hand; `rpg sim catalog check` measures it again."
+      "> Edit a block by hand; `rpg catalog check` measures it again."
     );
     // Callout-local prose lines, as quoted callout lines like the blocks'.
     const quote = (chunk: string[]) => {

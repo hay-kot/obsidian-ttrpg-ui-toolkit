@@ -97,7 +97,7 @@ export function takeTurn(ctx: Ctx, ref: string): { value: unknown; text: string 
       ? ["New in the log (theirs, with their dice: leave them as they are):", "```", ...added, "```"]
       : ["Nothing new in the log."]),
     "",
-    `When you have played: rpg table give "${ref}" --note "<what you tell the player>", then commit and push.`,
+    `When you have played: rpg handoff give "${ref}" --note "<what you tell the player>", then commit and push.`,
   ];
   return { value: { ...table, added }, text: out.join("\n") };
 }

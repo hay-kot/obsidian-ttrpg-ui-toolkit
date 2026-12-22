@@ -539,7 +539,7 @@ export function templateFeaturesNote(templates: MonsterTemplate[], source: strin
     `source: ${source}`,
     "---",
     "# Monster Template Traits",
-    "The features the creature templates give (Game Master's Guide, Homebrewer's Toolbox; Monster Vault 2), read from the template notes in `worldbuilding/bestiary/templates/`. `rpg sim templates --write` writes this note again from them; `rpg sim homebrew <base> --template <name>` adds the features to a new statblock, with the numbers for that creature.",
+    "The features the creature templates give (Game Master's Guide, Homebrewer's Toolbox; Monster Vault 2), read from the template notes in `worldbuilding/bestiary/templates/`. `rpg statblock templates --write` writes this note again from them; `rpg statblock homebrew <base> --template <name>` adds the features to a new statblock, with the numbers for that creature.",
   ];
   for (const t of templates) {
     const given = t.features.filter((f) => !f.alters);

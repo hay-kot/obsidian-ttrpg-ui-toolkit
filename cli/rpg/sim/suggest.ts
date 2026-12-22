@@ -162,7 +162,7 @@ export const simSuggest: SimHandler = async (ctx: Ctx, options: SimOptions) => {
   }
   if (options.accept && !catalog) {
     throw new UsageError(
-      '--accept keeps an encounter in a catalog: make one with `rpg sim catalog init --party-name "<name>"`.'
+      '--write / --accept keeps an encounter in a catalog: make one with `rpg catalog init --party-name "<name>"`.'
     );
   }
 
