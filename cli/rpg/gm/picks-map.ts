@@ -28,48 +28,76 @@ export interface PicksMapOptions {
 }
 
 const CSS = `
-  html, body { height: auto; overflow: auto; user-select: auto; }
-  .app { height: min(72vh, 720px); min-height: 380px; }
-  #btn-player, #btn-gm, #btn-walls, #btn-lights, #btn-collision, #btn-reset-fog, #btn-grid, #btn-new-turn, .sep { display: none; }
+  html, body { height: auto; overflow: visible; user-select: auto; }
+  :root { --primary: #2563eb; }
+  .app { height: min(55vh, 720px); min-height: 380px; grid-template-columns: minmax(0, 1fr); }
+  footer.hud, footer.hud > * { min-width: 0; }
+  #btn-player, #btn-gm, #btn-fog, #btn-walls, #btn-lights, #btn-collision, #btn-reset-fog, #btn-grid, #btn-new-turn, .sep { display: none; }
+  header.bar button, header.bar select { min-height: 44px; font-size: 16px; }
+  header.bar button.on { background: var(--primary); border-color: var(--primary); }
   .zoom-pad button { width: 44px; height: 44px; font-size: 18px; }
-  .tokens-strip .chip, header.bar button, header.bar select { min-height: 36px; }
+  .tokens-strip { display: none; }
+  ::placeholder { color: var(--muted); opacity: 1; }
+  .app.pk-armed .stage { box-shadow: inset 0 0 0 3px var(--amber); }
+  .app.pk-armed .toast { top: 70px; }
+  .pk-banner { position: absolute; top: 10px; left: 10px; right: 10px; z-index: 7; display: none; align-items: center; gap: 10px;
+    padding: 6px 6px 6px 14px; border-radius: 10px; background: rgba(22,27,34,.95); border: 1px solid var(--amber); color: var(--text); font-size: 15px; font-weight: 600; }
+  .pk-banner span { flex: 1; min-width: 0; }
+  .pk-banner button { min-height: 44px; padding: 0 14px; font-size: 15px; }
+  .app.pk-armed .pk-banner { display: flex; }
+  .pk-strip { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; width: 100%; padding: 1px; }
+  .pk-strip::-webkit-scrollbar { display: none; }
+  .pk-strip > * { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--panel-alt); color: var(--text); font-size: 14px; white-space: nowrap; }
+  .pk-strip b { font-variant-numeric: tabular-nums; }
+  .pk-strip small { color: var(--muted); font-size: 13px; }
+  .pk-strip > .foe { background: transparent; }
+  .pk-strip .armed { border-color: var(--amber); box-shadow: 0 0 0 1px var(--amber); }
   #picks { padding: 12px; display: grid; gap: 12px; }
-  #picks .lead { color: var(--muted); font-size: 13px; line-height: 1.45; margin: 0; }
+  #picks .lead { color: var(--muted); font-size: 14px; line-height: 1.45; margin: 0; }
   #picks .lead b { color: var(--text); }
-  .pk-card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px; display: grid; gap: 9px; }
+  .pk-card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px; display: grid; gap: 14px; scroll-margin: 12px; }
   .pk-card.sel { border-color: var(--amber); box-shadow: 0 0 0 1px var(--amber); }
+  .pk-card.flash { animation: pk-flash 1.2s ease-out; }
+  @keyframes pk-flash { from { box-shadow: 0 0 0 3px var(--amber); } to { box-shadow: 0 0 0 0 transparent; } }
+  @media (prefers-reduced-motion: reduce) { .pk-card.flash { animation: none; } }
   .pk-card h2 { margin: 0; font-size: 17px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-  .pk-card h2 small { color: var(--muted); font-size: 12px; font-weight: 400; }
-  .pk-stats { color: var(--muted); font-size: 12px; } .pk-stats b { color: var(--text); }
-  .pk-l { display: block; color: var(--muted); font-size: 12px; margin-bottom: 3px; }
-  .pk-d { color: var(--muted); font-size: 12px; margin-top: 3px; }
-  #picks select, #picks input[type=text], #picks textarea { width: 100%; font: 16px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 8px; min-height: 44px; border-radius: 6px; border: 1px solid var(--border); background: var(--panel-alt); color: var(--text); }
+  .pk-card h2 small { color: var(--muted); font-size: 13px; font-weight: 400; }
+  .pk-card h2 .ok { color: var(--green); font-size: 14px; margin-left: 6px; }
+  .pk-stats { color: var(--muted); font-size: 13px; margin-top: -8px; } .pk-stats b { color: var(--text); }
+  .pk-l { display: block; color: var(--muted); font-size: 13px; margin-bottom: 4px; }
+  .pk-d { color: var(--muted); font-size: 13px; line-height: 1.4; margin-top: 6px; }
+  .pk-d b { color: var(--text); font-weight: 600; }
+  #picks-wrap select, #picks-wrap input[type=text], #picks-wrap textarea { width: 100%; font: 16px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 8px; min-height: 44px; border-radius: 6px; border: 1px solid var(--border); background: var(--panel-alt); color: var(--text); }
   #picks textarea { min-height: 54px; resize: vertical; }
   #picks input[type=text].pk-other { margin-top: 6px; }
-  #picks button { min-height: 44px; padding: 8px 12px; font-size: 14px; }
+  #picks-wrap button { min-height: 44px; padding: 8px 12px; font-size: 15px; }
   #picks button.arm { border-color: var(--amber); color: var(--amber); font-weight: 600; background: rgba(245,158,11,.12); }
   .pk-row { display: flex; gap: 6px; align-items: end; } .pk-row > div { flex: 1; min-width: 0; }
-  .pk-move { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 14px; }
-  .pk-move span { flex: 1 1 160px; }
-  .pk-checks { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 14px; }
-  .pk-checks label { display: flex; gap: 6px; align-items: center; min-height: 32px; }
+  .pk-move { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 15px; }
+  .pk-move span { flex: 1 1 140px; }
+  .pk-checks { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 15px; }
+  .pk-checks label { display: flex; gap: 8px; align-items: center; min-height: 44px; }
   .pk-tip { margin: 0; color: var(--muted); font-size: 13px; border-left: 3px solid var(--border); padding-left: 8px; }
-  .pk-ref { display: grid; gap: 4px; font-size: 13px; }
-  .pk-ref h3 { margin: 4px 0 2px; font-size: 14px; }
+  .pk-ref { display: grid; gap: 4px; font-size: 14px; }
+  .pk-ref h3 { margin: 4px 0 2px; font-size: 15px; }
   .pk-ref div { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--border); padding-bottom: 4px; }
   .pk-ref span:first-child { font-weight: 600; }
-  .pk-order { display: flex; flex-wrap: wrap; gap: 6px; }
-  .pk-order span { font-size: 12px; padding: 5px 8px; border-radius: 999px; border: 1px solid var(--border); }
-  .pk-order .pc { color: #93c5fd; } .pk-order .foe { color: #fca5a5; }
-  .pk-copy { position: sticky; bottom: 0; background: var(--panel); border-top: 1px solid var(--border); padding: 10px 12px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; z-index: 20; }
-  .pk-copy textarea { flex: 1 1 220px; height: 60px; font: 12px ui-monospace, monospace !important; }
-  .pk-copy .primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
-  #pk-done { color: var(--green); font-size: 13px; }
+  .pk-end { display: flex; justify-content: flex-end; }
+  #picks-wrap button.pk-words { justify-self: start; }
   .pk-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 12px; }
+  .pk-copy { position: sticky; bottom: 0; z-index: 20; background: var(--panel); border-top: 1px solid var(--border); padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); display: grid; gap: 8px; }
+  .pk-copy-row { display: flex; gap: 8px; align-items: center; }
+  #picks-wrap .pk-copy .primary { flex: 1; background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; font-size: 16px; }
+  .pk-copy .primary small { font-weight: 400; opacity: .9; font-size: 14px; }
+  #picks-wrap .pk-copy textarea { height: 96px; font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; resize: none; }
+  #pk-done { color: var(--green); font-size: 14px; }
+  #pk-done:empty { display: none; }
   @media (min-width: 1000px) {
     body { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(380px, 1fr); }
     .app { height: 100vh; position: sticky; top: 0; }
     #picks-wrap { height: 100vh; overflow: auto; }
+    .pk-strip { flex-wrap: wrap; overflow: visible; }
   }
 `;
 
@@ -77,16 +105,18 @@ const BODY = `
 <div id="picks-wrap">
   <section id="picks">
     <div id="pk-intro"></div>
-    <p class="lead"><b>How to pick:</b> tap <b>Move on map</b> on a card, then the square on the map (the token walks there round walls). Tap <b>Aim on map</b>, then a creature, or the square where a cone, cube or area starts. Choose the rest on the card and press <b>Copy picks</b>. Drag to pan, pinch or +/&minus; to zoom.</p>
-    <div class="pk-order" id="pk-order"></div>
+    <p class="lead">Tap <b>Move on map</b> or <b>Aim on map</b> on a card, then a square on the map. Choose the rest, then <b>Copy picks</b>. <b>★</b> marks a suggestion.</p>
     <div class="pk-cards" id="pk-cards"></div>
     <div class="pk-ref" id="pk-ref"></div>
+    <div class="pk-end"><button id="pk-reset" type="button">Clear every pick</button></div>
   </section>
   <div class="pk-copy">
-    <button class="primary" id="pk-copy" type="button">Copy picks</button>
-    <textarea id="pk-out" readonly aria-label="Your picks as text"></textarea>
-    <button id="pk-reset" type="button">Clear</button>
-    <span id="pk-done"></span>
+    <textarea id="pk-out" readonly hidden aria-label="Your picks as text"></textarea>
+    <div class="pk-copy-row">
+      <button class="primary" id="pk-copy" type="button">Copy picks <small id="pk-count"></small></button>
+      <button id="pk-show" type="button" aria-expanded="false" aria-controls="pk-out">Text</button>
+    </div>
+    <span id="pk-done" role="status"></span>
   </div>
 </div>
 <script id="pk-spec" type="application/json">__SPEC__</script>
@@ -104,6 +134,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const md = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
 const norm = s => String(s || '').toLowerCase().trim();
 const same = (a, b) => norm(a) === norm(b) || norm(a).split(/\s+/)[0] === norm(b).split(/\s+/)[0];
+const calm = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 let P = {};
 try { P = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {}
 const hot = window.claude && window.claude.hot;
@@ -112,7 +143,10 @@ for (const pc of S.pcs) {
   P[pc.id] = P[pc.id] || {};
   for (const f of pc.fields) if (P[pc.id][f.id] === undefined) P[pc.id][f.id] = f.kind === 'many' ? (f.default ? f.default.split('|') : []) : (f.default ?? '');
 }
-let armed = null;
+let armed = null, back = null;
+// Says and Notes wait behind one button, open once asked for or once either has text.
+const WORDS = ['says', 'note'], wordsOpen = new Set();
+const app = document.querySelector('.app');
 const tok = pc => V().cur().tokens.find(t => t.side === 'pc' && same(t.name, pc.name));
 const save = () => {
   try { localStorage.setItem(KEY, JSON.stringify(P)); } catch (e) {}
@@ -122,6 +156,25 @@ const save = () => {
 const moveText = pc => { const t = tok(pc); return t && t.history.length > 1 ? t.history.join(' > ') + ' (' + t.spent + ' ft)' : 'stay'; };
 const targetField = pc => pc.fields.find(f => f.id === 'target');
 const optionFor = (f, words) => (f.options || []).find(o => same(o.label, words) || norm(o.label).startsWith(norm(words)));
+const cardOf = pc => document.querySelector('.pk-card[data-pc="' + CSS.escape(pc.id) + '"]');
+
+// Back to the card once the tap on the map is done, when the card is out of view (the phone).
+function toCard(pc) {
+  const el = cardOf(pc); if (!el) return;
+  const r = el.getBoundingClientRect();
+  if (r.top < 0 || r.top > innerHeight * 0.6) el.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' });
+  el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+}
+
+// The map's own selection only shows while a card is armed: amber means "tap the map".
+const unselect = () => { V().cur().selectedId = null; };
+
+const banner = document.createElement('div');
+banner.className = 'pk-banner'; banner.setAttribute('role', 'status');
+banner.innerHTML = '<span></span><button type="button">Cancel</button>';
+banner.querySelector('button').addEventListener('click', () => { const pc = S.pcs.find(p => p.id === armed.id); disarm(); toCard(pc); });
+document.getElementById('stage').append(banner);
+function disarm() { armed = null; back = null; unselect(); app.classList.remove('pk-armed'); renderCards(); renderStrip(); V().draw(); }
 
 window.__pickTap = (c, r) => {
   const v = V(), s = v.cur(), sq = v.sqName(c, r);
@@ -135,7 +188,7 @@ window.__pickTap = (c, r) => {
       if (who && who.side === 'pc' && o && !same(o.label, who.name)) k['#aimWho'] = who.name; else delete k['#aimWho'];
     }
     v.showToast(pc.name + ' aims at ' + (who ? who.name + ' (' + sq + ')' : sq));
-    armed = null; save(); renderCards(); v.draw();
+    save(); disarm(); setTimeout(() => toCard(pc), 450);
     return true;
   }
   if (armed && armed.what === 'move') {
@@ -143,14 +196,23 @@ window.__pickTap = (c, r) => {
     const n = t.size || 1, taken = [];
     for (let dc = 0; dc < n; dc++) for (let dr = 0; dr < n; dr++) { const o = v.tokenAt(c + dc, r + dr); if (o && o !== t) taken.push(o); }
     if (taken.length) { v.showToast(n > 1 ? t.name + ' fills ' + n + '×' + n + ' from that square: ' + taken[0].name + ' is in the way' : 'That square is taken', true); return true; }
-    s.selectedId = t.id; armed = null; setTimeout(renderCards);
-    return false; // the map walks the token there
+    s.selectedId = t.id; back = pc;
+    return false; // the map walks the token there; with no path it says so and the card stays armed
   }
-  const sel = s.tokens.find(t => t.id === s.selectedId);
-  if (sel && sel.side === 'foe' && !v.tokenAt(c, r)) { v.showToast('Foes move on their own turns', true); return true; }
-  return false;
+  // Not armed: a tap only says how; nothing moves by accident.
+  const who = v.tokenAt(c, r);
+  const pc = who && who.side === 'pc' && S.pcs.find(p => same(p.name, who.name));
+  if (pc) { v.showToast('Tap Move on map on the card to move ' + pc.name); toCard(pc); }
+  else v.showToast(who ? who.name + ' at ' + sq : 'Tap Move on map or Aim on map on a card first');
+  return true;
 };
-window.__onHud = () => { renderCards(); renderOut(); };
+// A hover shows a path only for the PC armed to move.
+window.__hoverFrom = () => (armed && armed.what === 'move' ? tok(S.pcs.find(p => p.id === armed.id)) || null : null);
+window.__onHud = () => {
+  // The walk is over: drop the selection and go back to the card.
+  if (back) { const pc = back; back = null; armed = null; app.classList.remove('pk-armed'); unselect(); V().draw(); setTimeout(() => toCard(pc), 250); }
+  renderCards(); renderStrip(); renderOut();
+};
 window.__drawExtra = (ctx, s, CELL) => {
   for (const pc of S.pcs) {
     const at = V().parseSq(P[pc.id]['#aim']); if (!at) continue;
@@ -161,6 +223,12 @@ window.__drawExtra = (ctx, s, CELL) => {
     ctx.fillText('◎' + pc.name.slice(0, 2), x + CELL - 3, y + 3); ctx.restore();
   }
 };
+// Arrow keys walk the map's selected token: only while a card is armed to move.
+document.addEventListener('keydown', e => {
+  if (/^(Arrow|[wasdWASD]$)/.test(e.key) && !(armed && armed.what === 'move') && !['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)) e.stopPropagation();
+}, true);
+
+const optText = o => o.label === '—' ? 'None' : o.label;
 
 function control(pc, f) {
   const k = P[pc.id], id = 'pk-' + pc.id + '-' + f.id, wrap = document.createElement('div');
@@ -185,19 +253,21 @@ function control(pc, f) {
     wrap.append(box); return wrap;
   }
   const sel = document.createElement('select'); sel.id = id;
-  const first = f.default === undefined || f.default === '' ? '<option value="">— choose —</option>' : '';
-  sel.innerHTML = first + opts.map(o => '<option' + (o.label === k[f.id] ? ' selected' : '') + ' value="' + esc(o.label) + '">' + esc(o.label + (o.recommended ? ' ★' : '') + (o.blocked ? ' (' + o.blocked + ')' : '')) + '</option>').join('');
+  const first = f.default === undefined || f.default === '' ? '<option value="">Choose…</option>' : '';
+  sel.innerHTML = first + opts.map(o => '<option' + (o.label === k[f.id] ? ' selected' : '') + ' value="' + esc(o.label) + '">' + esc(optText(o) + (o.recommended ? ' ★' : '') + (o.blocked ? ' (' + o.blocked + ')' : '')) + '</option>').join('');
   const d = document.createElement('div'); d.className = 'pk-d';
   const other = document.createElement('input'); other.type = 'text'; other.className = 'pk-other'; other.placeholder = 'Your own'; other.value = k[f.id + '#other'] || '';
   const show = () => {
     const o = opts.find(x => x.label === k[f.id]);
     d.innerHTML = o ? [o.why ? '<b>' + md(o.why) + '</b>' : '', o.detail ? md(o.detail) : ''].filter(Boolean).join(' · ') : '';
+    d.hidden = !d.innerHTML;
     other.hidden = k[f.id] !== OTHER;
   };
   sel.addEventListener('change', () => {
     k[f.id] = sel.value;
     if (f.id === 'target' && (!sel.value || sel.value === '—')) { delete k['#aim']; delete k['#aimWho']; V().draw(); }
     show(); save();
+    if (f.id === 'action') renderCards();
   });
   other.addEventListener('input', () => { k[f.id + '#other'] = other.value; save(); });
   show();
@@ -214,14 +284,15 @@ function control(pc, f) {
 }
 
 function arm(pc, what) {
-  armed = armed && armed.id === pc.id && armed.what === what ? null : { id: pc.id, what };
-  const t = tok(pc);
-  if (armed && t) { const s = V().cur(); s.selectedId = t.id; V().refreshHud(); V().draw(); }
-  if (armed) {
-    V().showToast(what === 'move' ? 'Tap where ' + pc.name + ' moves' : 'Tap what ' + pc.name + ' aims at');
-    document.querySelector('.app').scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
-  renderCards();
+  if (armed && armed.id === pc.id && armed.what === what) { disarm(); return; }
+  armed = { id: pc.id, what };
+  const t = tok(pc), s = V().cur();
+  s.selectedId = t ? t.id : null;
+  app.classList.add('pk-armed');
+  banner.querySelector('span').textContent = what === 'move' ? 'Tap where ' + pc.name + ' moves' : 'Tap what ' + pc.name + ' aims at';
+  V().refreshHud(); V().draw();
+  if (app.getBoundingClientRect().top < -40) app.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' });
+  renderCards(); renderStrip();
 }
 
 function cardsInOrder() {
@@ -229,24 +300,45 @@ function cardsInOrder() {
   return [...S.pcs].sort((a, b) => at(a) - at(b));
 }
 
+const hasAction = pc => { const f = pc.fields.find(x => x.id === 'action'); return !f || !!P[pc.id][f.id]; };
+
+// One strip under the map, in initiative order: who acts when, and where they stand. A PC's chip goes to its card.
+function renderStrip() {
+  const box = document.querySelector('.pk-strip'); if (!box || !V()) return;
+  const toks = V().cur().tokens;
+  const rows = ORDER.length ? ORDER.map(o => ({ ...o, t: toks.find(t => same(t.name, o.name)) }))
+    : toks.map(t => ({ name: t.name, side: t.side, t }));
+  box.innerHTML = '';
+  for (const o of rows) {
+    const pc = o.side === 'pc' && S.pcs.find(p => same(p.name, o.name));
+    const el = document.createElement(pc ? 'button' : 'span');
+    el.className = o.side + (pc && armed && armed.id === pc.id ? ' armed' : '');
+    el.innerHTML = '<span class="dot ' + o.side + '"></span>' + (o.init !== undefined ? '<b>' + o.init + '</b> ' : '') + esc(o.name)
+      + (o.t ? ' <small>' + V().sqName(o.t.col, o.t.row) + '</small>' : '');
+    if (pc) { el.type = 'button'; el.addEventListener('click', () => toCard(pc)); }
+    box.append(el);
+  }
+}
+
 function renderCards() {
   const box = document.getElementById('pk-cards'); if (!box || !V()) return;
   const focus = document.activeElement;
   if (focus && box.contains(focus) && (focus.tagName === 'TEXTAREA' || focus.type === 'text')) return; // not under the player's typing
+  const refocus = focus && box.contains(focus) && focus.id;
   box.innerHTML = '';
   for (const pc of cardsInOrder()) {
     const t = tok(pc), o = ORDER.find(x => x.side === 'pc' && same(x.name, pc.name));
     const mv = armed && armed.id === pc.id && armed.what === 'move', am = armed && armed.id === pc.id && armed.what === 'aim';
-    const el = document.createElement('article'); el.className = 'pk-card' + (mv || am ? ' sel' : '');
-    el.innerHTML = '<h2>' + esc(pc.name) + '<small>' + [o && o.init !== undefined ? 'init ' + o.init : '', t ? 'at ' + V().sqName(t.col, t.row) : 'not on the map'].filter(Boolean).join(' · ') + '</small></h2>'
+    const el = document.createElement('article'); el.className = 'pk-card' + (mv || am ? ' sel' : ''); el.dataset.pc = pc.id;
+    el.innerHTML = '<h2><span>' + esc(pc.name) + (hasAction(pc) ? '<span class="ok" aria-label="action chosen">✓</span>' : '') + '</span><small>' + [o && o.init !== undefined ? 'init ' + o.init : '', t ? 'at ' + V().sqName(t.col, t.row) : 'not on the map'].filter(Boolean).join(' · ') + '</small></h2>'
       + (pc.stats ? '<div class="pk-stats">' + md(pc.stats) + '</div>' : '');
     if (t) {
       const m = document.createElement('div'); m.className = 'pk-move';
       m.innerHTML = '<span>Move: <b>' + esc(moveText(pc)) + '</b></span>';
-      const b = document.createElement('button'); b.type = 'button'; b.className = mv ? 'arm' : ''; b.textContent = mv ? 'Tap a square on the map…' : 'Move on map';
+      const b = document.createElement('button'); b.type = 'button'; b.className = mv ? 'arm' : ''; b.textContent = mv ? 'Tap the map…' : 'Move on map';
       b.addEventListener('click', () => arm(pc, 'move')); m.append(b);
       if (t.history.length > 1) {
-        const u = document.createElement('button'); u.type = 'button'; u.textContent = 'Undo move';
+        const u = document.createElement('button'); u.type = 'button'; u.textContent = 'Undo'; u.setAttribute('aria-label', 'Undo the move');
         u.addEventListener('click', () => {
           const h0 = V().parseSq(t.history[0]); t.col = h0.col; t.row = h0.row; t.spent = 0; t.history = [t.history[0]];
           V().stamp(); V().refreshHud(); V().draw();
@@ -255,10 +347,18 @@ function renderCards() {
       }
       el.append(m);
     }
-    for (const f of pc.fields) if (!(t && f.id === 'move')) el.append(control(pc, f));
+    const words = pc.fields.filter(f => WORDS.includes(f.id) && f.kind === 'text');
+    const open = wordsOpen.has(pc.id) || words.some(f => String(P[pc.id][f.id] || '').trim());
+    for (const f of pc.fields) if (!(t && f.id === 'move') && (open || !words.includes(f))) el.append(control(pc, f));
+    if (words.length && !open) {
+      const w = document.createElement('button'); w.type = 'button'; w.className = 'pk-words'; w.textContent = '+ Words or a note';
+      w.addEventListener('click', () => { wordsOpen.add(pc.id); renderCards(); const f = document.getElementById('pk-' + pc.id + '-' + words[0].id); if (f) f.focus(); });
+      el.append(w);
+    }
     if (pc.tip) { const p = document.createElement('p'); p.className = 'pk-tip'; p.innerHTML = md(pc.tip); el.append(p); }
     box.append(el);
   }
+  if (refocus) { const f = document.getElementById(refocus); if (f) f.focus(); }
 }
 
 function value(pc, f) {
@@ -281,22 +381,28 @@ function renderOut() {
     L.push('- ' + pc.name + ': ' + (bits.join('; ') || '(nothing picked)'));
   }
   out.value = L.join('\n');
+  const n = S.pcs.filter(hasAction).length;
+  document.getElementById('pk-count').textContent = S.pcs.length > 1 ? '· ' + n + ' of ' + S.pcs.length + ' ready' : '';
 }
 
+const strip = document.createElement('div'); strip.className = 'pk-strip'; strip.setAttribute('aria-label', 'Initiative order');
+document.querySelector('footer.hud').prepend(strip);
 document.getElementById('pk-intro').innerHTML = (S.intro || []).filter(p => !/^Order:/.test(p)).map(p => '<p class="lead">' + md(p) + '</p>').join('');
-document.getElementById('pk-order').innerHTML = ORDER.map(o => '<span class="' + o.side + '">' + (o.init !== undefined ? '<b>' + o.init + '</b> ' : '') + esc(o.name) + '</span>').join('');
 document.getElementById('pk-ref').innerHTML = (S.sections || []).map(s => '<h3>' + esc(s.title) + '</h3>' + (s.note ? '<p class="pk-tip">' + md(s.note) + '</p>' : '')
   + s.items.map(i => '<div><span>' + md(i.name) + '</span><span>' + md(i.detail || '') + '</span></div>').join('')).join('');
+const outEl = document.getElementById('pk-out'), showBtn = document.getElementById('pk-show');
+const showText = on => { outEl.hidden = !on; showBtn.setAttribute('aria-expanded', String(on)); showBtn.textContent = on ? 'Hide text' : 'Text'; };
+showBtn.addEventListener('click', () => showText(outEl.hidden));
 document.getElementById('pk-copy').addEventListener('click', async () => {
-  const txt = document.getElementById('pk-out').value, done = document.getElementById('pk-done');
+  const txt = outEl.value, done = document.getElementById('pk-done');
   try { await navigator.clipboard.writeText(txt); done.textContent = 'Copied. Paste it in the chat.'; }
-  catch (e) { const ta = document.getElementById('pk-out'); ta.focus(); ta.select(); done.textContent = 'Selected: copy it by hand.'; }
+  catch (e) { showText(true); outEl.focus(); outEl.select(); done.textContent = 'Selected: copy it by hand.'; }
 });
 document.getElementById('pk-reset').addEventListener('click', () => {
   if (!confirm('Clear every pick on this page?')) return;
   P = {}; try { localStorage.removeItem(KEY); } catch (e) {} location.reload();
 });
-V().fit(); renderCards(); renderOut();
+unselect(); V().fit(); V().draw(); renderStrip(); renderCards(); renderOut();
 })();
 `;
 
@@ -333,7 +439,7 @@ export function renderPicksMapPage(spec: PicksSpec, o: PicksMapOptions): string 
     embed: {
       pageTitle: spec.title,
       search: `Battle map and turn picks for a round of a tabletop fight: the real map with fog of war, tokens moved by tapping a square, and a card for each character (${pcs}) with action, target, bonus action and reaction, and a Copy picks button.`,
-      hint: "Tap Move on map or Aim on map on a card, then a square · drag to pan · pinch or +/− to zoom",
+      hint: "Drag to pan · pinch or +/− to zoom",
       fitRegion: o.fitRegion ?? (o.levels[0] ? regionAround(o.levels[0]) : undefined),
       editing: false,
       css: CSS,
