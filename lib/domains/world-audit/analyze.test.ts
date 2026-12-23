@@ -194,4 +194,124 @@ describe("analyzeWorldAudit", () => {
     expect(report.findings.some((f) => f.id.startsWith("sovereignty-mismatch"))).toBe(false);
     expect(report.findings.every((f) => f.severity === "ok")).toBe(true);
   });
+
+  it("audits 1-mile session-scale maps, local NPCs, pantheon drift, mountain pyres, and mine timber", () => {
+    const localNotes: WorldAuditInputNote[] = [
+      {
+        path: "atlas/slitters/caulkin/settlements/Brambleford.md",
+        name: "Brambleford",
+        content: [
+          "# A Hamlet",
+          "Around 330 live there.",
+          "They help peregrines to Eldath temple on Mt. Aleldath.",
+          "The village feeds itself from four fields of grain.",
+        ].join("\n"),
+      },
+      {
+        path: "atlas/slitters/people/Mayor Thorne.md",
+        name: "Mayor Thorne",
+        content: [
+          "---",
+          "profession: Mayor of Brambleford",
+          'reference_img: "![[man-coat.png|200]]"',
+          "---",
+          "![[Priest|clean no-t]]",
+        ].join("\n"),
+      },
+      {
+        path: "atlas/slitters/people/Eolanthe, the Saint.md",
+        name: "Eolanthe, the Saint",
+        content: ["---", 'reference_img: "![[man-coat.png|200]]"', "---", "A wandering paladin."].join("\n"),
+      },
+      {
+        path: "atlas/slitters/people/Cleric Harold.md",
+        name: "Cleric Harold",
+        content: "Follows Eldath faith. His sister was mailed by it.",
+      },
+      {
+        path: "worldbuilding/pantheon/slitters/The Emberbond.md",
+        name: "The Emberbond",
+        content: "Includes [[Aderyn, the Fuel]] and [[Muleann, the Morning Dew]].",
+      },
+      {
+        path: "atlas/slitters/caulkin/settlements/Elken.md",
+        name: "Elken",
+        content: "Monk shrine to [[Aderyn, the Fuel]] with a pyre seen across the peninsula.",
+      },
+      {
+        path: "atlas/slitters/caulkin/settlements/Carnsperbourne.md",
+        name: "Carnsperbourne",
+        content: "Locals live by the hunt, and have a small need for agriculture.",
+      },
+      {
+        path: "worldbuilding/factions/slitters/Lurker’s Hall.md",
+        name: "Lurker’s Hall",
+        content: "Hidden caverns of Ludenhurst house the academy.",
+      },
+      {
+        path: "atlas/slitters/caulkin/settlements/Deepdoor.md",
+        name: "Deepdoor",
+        content: "Runs Warkam mines, water-wheel ore-stamps, and bellows-forges.",
+      },
+      {
+        path: "atlas/slitters/caulkin/regions/The Combs.md",
+        name: "The Combs",
+        content: "Rain-shadow grassland. Trees stop at the river.",
+      },
+    ];
+
+    const localMap: WorldAuditMapSummary = {
+      note: "atlas/slitters/caulkin/regions/Pointy Woods.md",
+      title: "Pointy Woods",
+      level: 2,
+      scaleMiles: 1,
+      hexes: [
+        ...Array.from({ length: 8 }, (_, i) => ({
+          q: 46 + (i % 4),
+          r: -106 + Math.floor(i / 4),
+          terrain: "farm[lush]",
+          height: 100,
+          paths: [],
+          regions: [],
+        })),
+        { q: 70, r: -110, terrain: "mountain[snowy]", height: 1600, paths: [], regions: [] },
+        ...Array.from({ length: 11 }, (_, i) => ({
+          q: 37 + i,
+          r: -54,
+          terrain: "farm[lush]",
+          height: 400,
+          paths: [],
+          regions: [],
+        })),
+        { q: 44, r: -55, terrain: "urban[lumber]", height: 400, paths: [], regions: [] },
+        { q: 51, r: -56, terrain: "urban[lumber]", height: 400, paths: [], regions: [] },
+      ],
+      marks: [
+        { at: [48, -106], text: "Brambleford [[Brambleford]]", link: "Brambleford" },
+        { at: [70, -110], text: "Elken [[Elken]]", link: "Elken" },
+        { at: [46, -86], text: "Oakkeep Ruins [[Oakkeep Ruins]]", link: "Oakkeep Ruins" },
+        { at: [37, -54], text: "Safe Passage [[Safe Passage]]", link: "Safe Passage" },
+      ],
+    };
+
+    const report = analyzeWorldAudit("tales-of-the-valiant/atlas/slitters/caulkin", localNotes, localMap);
+    expect(report.realms).toHaveLength(0);
+    expect(report.totalPopulation).toBe(330);
+    expect(report.findings.map((f) => f.id)).toEqual([
+      "local-npc-and-orphan-slips",
+      "local-brambleford-trailhead-surplus",
+      "local-elken-summit-pyre",
+      "local-pantheon-drift",
+      "local-deepdoor-mine-timber",
+      "local-lurkers-hall-farms-and-pass",
+    ]);
+
+    expect(report.findings[0].imagePrompts?.[0]?.targetPath).toBe("pictures/Characters/mayor-thorne.webp");
+
+    const html = renderWorldAuditFeedbackHtml(report);
+    expect(html).toContain("FEEDBACK");
+    expect(html).toContain("session-audit");
+    expect(html).toContain("1 mi/hex");
+    expect(html).toContain("https://gemini.google.com/app?q=");
+  });
 });

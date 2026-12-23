@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { isHexMapSource, parseHexMap } from "lib/domains/hexmap/parse-hex-map";
 import { analyzeWorldAudit } from "lib/domains/world-audit/analyze";
 import { renderWorldAuditFeedbackHtml } from "lib/domains/world-audit/render-html";
 import { renderWorldAuditMarkdown } from "lib/domains/world-audit/render-md";
@@ -29,12 +30,30 @@ const WORLD_OPTIONS = {
   vault: { type: "string" },
   json: { type: "boolean" },
   map: { type: "string" },
+  level: { type: "string" },
   html: { type: "string" },
   out: { type: "string" },
   title: { type: "string" },
+  topic: { type: "string" },
   packs: { type: "string" },
   help: { type: "boolean", short: "h" },
 } as const;
+
+function companionPrefixesOf(rootPrefix: string): string[] {
+  const parentPrefix = rootPrefix.includes("/") ? rootPrefix.split("/").slice(0, -1).join("/") : rootPrefix;
+  const prefixes = [`${parentPrefix}/history/`, `${parentPrefix}/people/`];
+  const atlasMatch = /^([^/]+)\/atlas\/([^/]+)/.exec(rootPrefix);
+  if (atlasMatch) {
+    const [, system, setting] = atlasMatch;
+    prefixes.push(
+      `${system}/atlas/${setting}/history/`,
+      `${system}/atlas/${setting}/people/`,
+      `${system}/worldbuilding/factions/${setting}/`,
+      `${system}/worldbuilding/pantheon/${setting}/`
+    );
+  }
+  return [...new Set(prefixes)];
+}
 
 function extractWikiLinkFromMark(text: string): string | undefined {
   const m = /\[\[([^\]]+)\]\]/.exec(text);
@@ -44,7 +63,8 @@ function extractWikiLinkFromMark(text: string): string | undefined {
 async function resolveMapForAudit(
   ctx: Ctx,
   rootPrefix: string,
-  explicitMap?: string
+  explicitMap?: string,
+  explicitLevel?: number
 ): Promise<WorldAuditMapSummary | undefined> {
   let mapRef = explicitMap;
   if (!mapRef) {
@@ -53,6 +73,8 @@ async function resolveMapForAudit(
       .filter(
         (f) =>
           f.extension === "md" &&
+          !f.path.startsWith(".") &&
+          !f.path.includes("/.") &&
           (f.path === `${rootPrefix}.md` || f.path.startsWith(`${rootPrefix}/`)) &&
           fencesOf(ctx.vault.readSync(f), "map").length > 0
       )
@@ -61,12 +83,20 @@ async function resolveMapForAudit(
   }
   if (!mapRef) return undefined;
 
-  const state = await mapState(ctx, mapRef, {});
+  let level = explicitLevel;
+  if (level === undefined) {
+    const file = ctx.note(mapRef);
+    const hexBody = fencesOf(ctx.vault.readSync(file), "map").find(isHexMapSource);
+    if (hexBody) level = parseHexMap(hexBody).view?.level;
+  }
+
+  const state = await mapState(ctx, mapRef, { level });
   if (state.kind !== "hex" || !state.hexes) return undefined;
   const scaleNum = Number.parseFloat(state.scale ?? "30");
   return {
     note: state.note,
     title: state.title,
+    level: state.level,
     scaleMiles: Number.isFinite(scaleNum) && scaleNum > 0 ? scaleNum : 30,
     hexes: state.hexes.map((h) => ({
       q: h.q,
@@ -106,6 +136,7 @@ async function renderVisualsBesideHtml(
     const marks = (vis.marks ?? []).map(parseMark);
     try {
       await writeMapRender(ctx, vis.mapNote, pngDest, {
+        level: vis.level,
         around: vis.around,
         radius: vis.radius,
         marks,
@@ -120,6 +151,7 @@ async function renderVisualsBesideHtml(
       const svgDest = join(outDir, svgFilename);
       try {
         await writeMapRender(ctx, vis.mapNote, svgDest, {
+          level: vis.level,
           around: vis.around,
           radius: vis.radius,
           marks,
@@ -181,11 +213,18 @@ export async function worldEntry(tokens: string[], io: SimIo, ctxOverride?: Ctx)
     vault?: string;
     json?: boolean;
     map?: string;
+    level?: string;
     html?: string;
     out?: string;
     title?: string;
+    topic?: string;
     packs?: string;
   };
+  const parsedLevel = values.level !== undefined ? Number.parseInt(values.level, 10) : undefined;
+  if (values.level !== undefined && (!Number.isFinite(parsedLevel) || (parsedLevel ?? 0) < 0)) {
+    io.err(`rpg world: --level must be a non-negative integer (got "${values.level}").`);
+    return 1;
+  }
   const pos = [...parsed.positionals];
   if (pos[0] === "help") {
     io.out(WORLD_HELP);
@@ -213,15 +252,17 @@ export async function worldEntry(tokens: string[], io: SimIo, ctxOverride?: Ctx)
     rootPrefix = rootPrefix.slice(0, -3);
   }
 
-  const parentPrefix = rootPrefix.includes("/") ? rootPrefix.split("/").slice(0, -1).join("/") : rootPrefix;
+  const companionPrefixes = companionPrefixesOf(rootPrefix);
   const matchedFiles = ctx.vault
     .getFiles()
     .filter(
       (f) =>
         f.extension === "md" &&
+        !f.path.startsWith(".") &&
+        !f.path.includes("/.") &&
         (f.path === `${rootPrefix}.md` ||
           f.path.startsWith(`${rootPrefix}/`) ||
-          f.path.startsWith(`${parentPrefix}/history/`))
+          companionPrefixes.some((p) => f.path.startsWith(p)))
     );
 
   if (matchedFiles.length === 0) {
@@ -235,7 +276,7 @@ export async function worldEntry(tokens: string[], io: SimIo, ctxOverride?: Ctx)
     content: ctx.vault.readSync(f),
   }));
 
-  const mapSummary = await resolveMapForAudit(ctx, rootPrefix, values.map);
+  const mapSummary = await resolveMapForAudit(ctx, rootPrefix, values.map, parsedLevel);
   const report = analyzeWorldAudit(rootPrefix, inputNotes, mapSummary);
 
   const htmlDest = values.html ?? values.out;
@@ -243,6 +284,7 @@ export async function worldEntry(tokens: string[], io: SimIo, ctxOverride?: Ctx)
     const renderedImages = await renderVisualsBesideHtml(ctx, report, htmlDest, values.packs);
     const html = renderWorldAuditFeedbackHtml(report, {
       title: values.title,
+      topicId: values.topic,
       renderedImages,
     });
     const absHtml = resolve(htmlDest);

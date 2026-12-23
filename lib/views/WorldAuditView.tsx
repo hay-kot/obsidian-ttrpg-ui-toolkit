@@ -24,6 +24,23 @@ import { ReactMarkdown } from "lib/views/ReactMarkdown";
 interface WorldAuditBlockConfig {
   root?: string;
   map?: string;
+  level?: number;
+}
+
+function companionPrefixesOf(rootPrefix: string): string[] {
+  const parentPrefix = rootPrefix.includes("/") ? rootPrefix.split("/").slice(0, -1).join("/") : rootPrefix;
+  const prefixes = [`${parentPrefix}/history/`, `${parentPrefix}/people/`];
+  const atlasMatch = /^([^/]+)\/atlas\/([^/]+)/.exec(rootPrefix);
+  if (atlasMatch) {
+    const [, system, setting] = atlasMatch;
+    prefixes.push(
+      `${system}/atlas/${setting}/history/`,
+      `${system}/atlas/${setting}/people/`,
+      `${system}/worldbuilding/factions/${setting}/`,
+      `${system}/worldbuilding/pantheon/${setting}/`
+    );
+  }
+  return [...new Set(prefixes)];
 }
 
 function extractMapBlock(text: string): string | null {
@@ -34,7 +51,8 @@ function extractMapBlock(text: string): string | null {
 async function loadVaultMapSummary(
   app: App,
   mapRef: string,
-  sourcePath: string
+  sourcePath: string,
+  explicitLevel?: number
 ): Promise<WorldAuditMapSummary | undefined> {
   const cleanRef = mapRef.replace(/^\[\[|\]\]$/g, "").trim();
   const dest =
@@ -48,6 +66,7 @@ async function loadVaultMapSummary(
   if (!body || !isHexMapSource(body)) return undefined;
 
   const top = parseHexMap(body);
+  const level = explicitLevel ?? top.view?.level ?? 0;
   const readImport = async (link: string, from: string) => {
     const f = app.metadataCache.getFirstLinkpathDest(link, from);
     if (!f) return null;
@@ -56,7 +75,7 @@ async function loadVaultMapSummary(
   };
 
   const { imports } = await loadImports(top, dest.path, readImport);
-  const merged = mergeImports(parseHexMap(levelView(body, 0)), importsAtLevel(imports, 0));
+  const merged = mergeImports(parseHexMap(levelView(body, level)), importsAtLevel(imports, level));
 
   const hexRows = new Map<string, WorldAuditHex>();
   for (const c of merged.cells) {
@@ -78,12 +97,13 @@ async function loadVaultMapSummary(
     }
   }
 
-  const scaleRaw = levelScale(top.scale, 0) ?? "30 mi";
+  const scaleRaw = levelScale(top.scale, level) ?? "30 mi";
   const scaleNum = Number.parseFloat(scaleRaw);
 
   return {
     note: dest.path,
     title: top.title,
+    level,
     scaleMiles: Number.isFinite(scaleNum) && scaleNum > 0 ? scaleNum : 30,
     hexes: [...hexRows.values()],
     marks: merged.markers.map((m) => ({
@@ -110,14 +130,16 @@ function WorldAuditHost({
     try {
       const parsed = (parseYaml(source) as WorldAuditBlockConfig | null) ?? {};
       const rootPrefix = (parsed.root ?? "tales-of-the-valiant/atlas").replace(/\/+$/, "");
-      const parentPrefix = rootPrefix.includes("/") ? rootPrefix.split("/").slice(0, -1).join("/") : rootPrefix;
+      const companionPrefixes = companionPrefixesOf(rootPrefix);
       const mdFiles = app.vault
         .getMarkdownFiles()
         .filter(
           (f) =>
-            f.path === `${rootPrefix}.md` ||
-            f.path.startsWith(`${rootPrefix}/`) ||
-            f.path.startsWith(`${parentPrefix}/history/`)
+            !f.path.startsWith(".") &&
+            !f.path.includes("/.") &&
+            (f.path === `${rootPrefix}.md` ||
+              f.path.startsWith(`${rootPrefix}/`) ||
+              companionPrefixes.some((p) => f.path.startsWith(p)))
         );
       const notes: WorldAuditInputNote[] = await Promise.all(
         mdFiles.map(async (f) => ({
@@ -126,7 +148,7 @@ function WorldAuditHost({
           content: await app.vault.cachedRead(f),
         }))
       );
-      const mapSummary = parsed.map ? await loadVaultMapSummary(app, parsed.map, sourcePath) : undefined;
+      const mapSummary = parsed.map ? await loadVaultMapSummary(app, parsed.map, sourcePath, parsed.level) : undefined;
       setReport(analyzeWorldAudit(rootPrefix, notes, mapSummary));
       setError(null);
     } catch (e) {

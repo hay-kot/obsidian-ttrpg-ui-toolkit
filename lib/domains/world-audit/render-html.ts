@@ -29,9 +29,10 @@ function severityLabel(severity: AuditFinding["severity"]): string {
 }
 
 export function renderWorldAuditFeedbackHtml(report: WorldAuditReport, opts: RenderWorldAuditHtmlOptions = {}): string {
+  const isLocalScale = report.scaleMiles !== undefined && report.scaleMiles <= 5;
   const title = opts.title ?? `World Causality Audit — ${report.root.split("/").pop() ?? report.root}`;
-  const topicId = opts.topicId ?? "world-audit";
-  const storageKey = `rpg-world-audit:${report.root}`;
+  const topicId = opts.topicId ?? (isLocalScale ? "session-audit" : "world-audit");
+  const storageKey = `rpg-world-audit:${topicId}:${report.root}:${report.mapNote ?? ""}`;
   const badCount = report.findings.filter((f) => f.severity === "bad").length;
   const askCount = report.findings.filter((f) => f.severity === "ask").length;
   const okCount = report.findings.filter((f) => f.severity === "ok").length;
@@ -84,10 +85,42 @@ export function renderWorldAuditFeedbackHtml(report: WorldAuditReport, opts: Ren
         hasImage && f.visual
           ? `<figure class="shot-box">
               <button type="button" class="shot-btn" data-zoom-src="${esc(f.visual.filename)}" data-zoom-alt="${esc(f.visual.caption)}" aria-label="Zoom map for question ${qNum}">
-                <img src="${esc(f.visual.filename)}" alt="${esc(f.visual.caption)}" loading="lazy">
+                <img src="${esc(f.visual.filename)}" alt="${esc(f.visual.caption)}">
               </button>
               <figcaption>${esc(f.visual.caption)} · <span>Pinch to zoom or tap map to enlarge</span></figcaption>
             </figure>`
+          : "";
+
+      const geminiHtml =
+        f.imagePrompts && f.imagePrompts.length > 0
+          ? `<div class="gemini-list" role="region" aria-label="Gemini image prompts for question ${qNum}">
+              ${f.imagePrompts
+                .map((ip, ipIdx) => {
+                  const pKey = `q${qNum}-img${ipIdx}`;
+                  const geminiUrl = `https://gemini.google.com/app?q=${encodeURIComponent(ip.prompt)}`;
+                  return `<div class="gemini-box" data-prompt-key="${pKey}" data-target-path="${esc(ip.targetPath)}">
+                    <div class="gemini-head">
+                      <span class="gemini-badge">Gemini Image Prompt</span>
+                      <span class="gemini-target">Save as <code>${esc(ip.targetPath)}</code></span>
+                    </div>
+                    <label class="note-label" for="${pKey}-text">${esc(ip.label)} — edit prompt if needed, then tap Open Gemini (copies prompt automatically)</label>
+                    <textarea id="${pKey}-text" class="note-input gemini-prompt" rows="5">${esc(ip.prompt)}</textarea>
+                    <div class="gemini-actions">
+                      <a class="gemini-open-btn" id="${pKey}-open" href="${esc(geminiUrl)}" target="_blank" rel="noopener noreferrer">Copy prompt &amp; open Gemini</a>
+                      <button type="button" class="gemini-sub-btn" data-copy-prompt="${pKey}-text">Copy prompt</button>
+                      <button type="button" class="gemini-sub-btn gemini-share-btn" data-share-prompt="${pKey}-text" hidden>Share to app…</button>
+                    </div>
+                    <label class="chip gemini-done-chip" for="${pKey}-done">
+                      <input type="checkbox" id="${pKey}-done" data-done-target="${esc(ip.targetPath)}">
+                      <span class="chip-body">
+                        <span class="chip-title">Generated in Gemini</span>
+                        <span class="chip-desc">Marks <code>${esc(ip.targetPath)}</code> as ready in your copied feedback answer.</span>
+                      </span>
+                    </label>
+                  </div>`;
+                })
+                .join("\n")}
+            </div>`
           : "";
 
       return `<article class="audit-card" id="card-${qNum}" data-q="${qNum}" aria-label="Question ${qNum}: ${esc(f.title)}">
@@ -117,6 +150,7 @@ export function renderWorldAuditFeedbackHtml(report: WorldAuditReport, opts: Ren
               <dd>${esc(f.impactIfChanged)}</dd>
             </div>
           </dl>
+          ${geminiHtml}
           <fieldset class="choices" aria-label="Your ruling for question ${qNum}">
             <legend>Choose ruling (canon notes stay untouched unless you ask to apply)</legend>
             <div class="chip-list">
@@ -517,6 +551,94 @@ export function renderWorldAuditFeedbackHtml(report: WorldAuditReport, opts: Ren
       color: var(--ink);
       resize: vertical;
     }
+    .gemini-list {
+      display: grid;
+      gap: 10px;
+    }
+    .gemini-box {
+      display: grid;
+      gap: 8px;
+      padding: 12px;
+      border-radius: 11px;
+      border: 1.5px solid var(--accent);
+      background: var(--accent-soft);
+    }
+    .gemini-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .gemini-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      background: var(--accent);
+      color: #ffffff;
+    }
+    @media (prefers-color-scheme: dark) {
+      .gemini-badge {
+        color: #141311;
+      }
+    }
+    .gemini-target {
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .gemini-prompt {
+      background: var(--surface);
+      font-size: 16px;
+    }
+    .gemini-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .gemini-open-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 48px;
+      padding: 0 16px;
+      border-radius: 10px;
+      background: var(--accent);
+      color: #ffffff;
+      text-decoration: none;
+      font-size: 0.92rem;
+      font-weight: 700;
+      flex: 1 1 220px;
+      text-align: center;
+    }
+    @media (prefers-color-scheme: dark) {
+      .gemini-open-btn {
+        color: #141311;
+      }
+    }
+    .gemini-sub-btn {
+      min-height: 48px;
+      padding: 0 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    label.chip.gemini-done-chip input[type="checkbox"] {
+      margin-top: 3px;
+      width: 18px;
+      height: 18px;
+      flex: 0 0 18px;
+      accent-color: var(--accent);
+    }
     .general-box {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -644,9 +766,9 @@ export function renderWorldAuditFeedbackHtml(report: WorldAuditReport, opts: Ren
       <h1>${esc(title)}</h1>
       <p class="hero-lead">Read-only causality pass across <code>${esc(report.root)}</code>. Zero canon files were modified; cards are ordered from smallest to largest blast radius with our recommended call preselected.</p>
       <div class="kpi-grid" role="group" aria-label="Audit metrics">
-        <div class="kpi"><span class="kpi-val">${report.scannedNotes}</span><span class="kpi-lbl">Atlas notes read</span></div>
-        <div class="kpi"><span class="kpi-val">${report.totalPopulation.toLocaleString()}</span><span class="kpi-lbl">Total population</span></div>
-        <div class="kpi"><span class="kpi-val">${badCount} need call · ${askCount} open</span><span class="kpi-lbl">${okCount} grounded lore split</span></div>
+        <div class="kpi"><span class="kpi-val">${report.scannedNotes}</span><span class="kpi-lbl">Notes audited</span></div>
+        <div class="kpi"><span class="kpi-val">${isLocalScale ? `${report.scaleMiles} mi/hex` : report.totalPopulation.toLocaleString()}</span><span class="kpi-lbl">${isLocalScale ? `${report.settlements.length} mapped settlements` : "Total population"}</span></div>
+        <div class="kpi"><span class="kpi-val">${badCount} need call · ${askCount} open</span><span class="kpi-lbl">${okCount} grounded</span></div>
         <div class="kpi"><span class="kpi-val">0 edited</span><span class="kpi-lbl">Canon preserved</span></div>
       </div>
       ${
@@ -694,7 +816,7 @@ export function renderWorldAuditFeedbackHtml(report: WorldAuditReport, opts: Ren
 
   <dialog id="zoom-dialog" aria-label="Enlarged map">
     <div class="zoom-wrap">
-      <img id="zoom-img" src="" alt="">
+      <img id="zoom-img" alt="">
       <div class="zoom-bar">
         <span id="zoom-caption"></span>
         <button type="button" class="zoom-close" id="zoom-close">Close</button>
@@ -732,6 +854,21 @@ export function renderWorldAuditFeedbackHtml(report: WorldAuditReport, opts: Ren
               if (noteEl && typeof data["n" + q] === "string") {
                 noteEl.value = data["n" + q];
               }
+              card.querySelectorAll(".gemini-box").forEach(function (box) {
+                var pKey = box.getAttribute("data-prompt-key");
+                var pText = document.getElementById(pKey + "-text");
+                var pOpen = document.getElementById(pKey + "-open");
+                var pDone = document.getElementById(pKey + "-done");
+                if (pText && typeof data["gp:" + pKey] === "string") {
+                  pText.value = data["gp:" + pKey];
+                }
+                if (pOpen && pText) {
+                  pOpen.href = "https://gemini.google.com/app?q=" + encodeURIComponent(pText.value.trim());
+                }
+                if (pDone && typeof data["gd:" + pKey] === "boolean") {
+                  pDone.checked = data["gd:" + pKey];
+                }
+              });
             });
             if (generalEl && typeof data.general === "string") {
               generalEl.value = data.general;
@@ -752,9 +889,31 @@ export function renderWorldAuditFeedbackHtml(report: WorldAuditReport, opts: Ren
           var isDefault = checked ? checked.getAttribute("data-default") === "1" : false;
           var noteEl = document.getElementById("note-" + q);
           var note = noteEl ? noteEl.value.trim().replace(/\\s+/g, " ") : "";
-          if (!isDefault || note) customized++;
+          var genImgs = [];
+          card.querySelectorAll(".gemini-box").forEach(function (box) {
+            var pKey = box.getAttribute("data-prompt-key");
+            var pText = document.getElementById(pKey + "-text");
+            var pOpen = document.getElementById(pKey + "-open");
+            var pDone = document.getElementById(pKey + "-done");
+            if (pText) {
+              state["gp:" + pKey] = pText.value;
+              if (pOpen) {
+                pOpen.href = "https://gemini.google.com/app?q=" + encodeURIComponent(pText.value.trim());
+              }
+            }
+            if (pDone) {
+              state["gd:" + pKey] = Boolean(pDone.checked);
+              if (pDone.checked) {
+                genImgs.push(pDone.getAttribute("data-done-target") || "image");
+              }
+            }
+          });
+          var extraParts = [];
+          if (genImgs.length > 0) extraParts.push("[image generated: " + genImgs.join(", ") + "]");
+          if (note) extraParts.push(note);
+          if (!isDefault || extraParts.length > 0) customized++;
           if (choice.indexOf("Pause") === 0) paused++;
-          lines.push("#" + q + " " + choice + (note ? " — " + note : ""));
+          lines.push("#" + q + " " + choice + (extraParts.length > 0 ? " — " + extraParts.join(" · ") : ""));
           state["q" + q] = choice;
           state["n" + q] = noteEl ? noteEl.value : "";
         });
@@ -824,6 +983,76 @@ export function renderWorldAuditFeedbackHtml(report: WorldAuditReport, opts: Ren
         });
         dialog.addEventListener("click", function (ev) {
           if (ev.target === dialog) dialog.close();
+        });
+      }
+
+      function copyTextRaw(val, onDone) {
+        function legacyCopy() {
+          var tmp = document.createElement("textarea");
+          tmp.value = val;
+          tmp.setAttribute("readonly", "");
+          tmp.style.position = "fixed";
+          tmp.style.opacity = "0";
+          document.body.appendChild(tmp);
+          tmp.select();
+          try {
+            document.execCommand("copy");
+            if (onDone) onDone();
+          } catch (_e) {}
+          document.body.removeChild(tmp);
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(val).then(function () {
+            if (onDone) onDone();
+          }, legacyCopy);
+        } else {
+          legacyCopy();
+        }
+      }
+
+      document.querySelectorAll(".gemini-box").forEach(function (box) {
+        var pKey = box.getAttribute("data-prompt-key");
+        var pText = document.getElementById(pKey + "-text");
+        var pOpen = document.getElementById(pKey + "-open");
+        if (pOpen && pText) {
+          pOpen.addEventListener("click", function () {
+            var val = pText.value.trim();
+            pOpen.href = "https://gemini.google.com/app?q=" + encodeURIComponent(val);
+            copyTextRaw(val, function () {
+              var orig = pOpen.textContent;
+              pOpen.textContent = "Prompt copied! Paste in Gemini if needed";
+              setTimeout(function () {
+                pOpen.textContent = orig;
+              }, 3200);
+            });
+          });
+        }
+      });
+
+      document.querySelectorAll("[data-copy-prompt]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var targetId = btn.getAttribute("data-copy-prompt");
+          var pText = document.getElementById(targetId);
+          if (!pText) return;
+          copyTextRaw(pText.value.trim(), function () {
+            var orig = btn.textContent;
+            btn.textContent = "Copied!";
+            setTimeout(function () {
+              btn.textContent = orig;
+            }, 2000);
+          });
+        });
+      });
+
+      if (navigator.share) {
+        document.querySelectorAll(".gemini-share-btn").forEach(function (btn) {
+          btn.hidden = false;
+          btn.addEventListener("click", function () {
+            var targetId = btn.getAttribute("data-share-prompt");
+            var pText = document.getElementById(targetId);
+            if (!pText) return;
+            navigator.share({ text: pText.value.trim() }).catch(function () {});
+          });
         });
       }
 

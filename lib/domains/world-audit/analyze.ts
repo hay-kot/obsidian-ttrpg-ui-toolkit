@@ -5,6 +5,7 @@
  * rulings ordered from smallest to largest blast radius.
  */
 
+import { analyzeLocalSessionPlaces } from "./analyze-local";
 import {
   type AuditFinding,
   type HistoricalEventSummary,
@@ -128,9 +129,9 @@ function extractSettlementNotes(
     if (!/^#\s+(City|Town|Settlement|Village)\b/im.test(plain) && !n.path.includes("/settlements/")) {
       continue;
     }
-    const popMatch = /(?:houses(?:\s+over)?|home\s+to|population(?:\s+of)?)\s+([\d,]+)\s+(?:people|residents)/i.exec(
-      plain
-    );
+    const popMatch =
+      /(?:houses(?:\s+over)?|home\s+to|population(?:\s+of)?)\s+([\d,]+)\s+(?:people|residents)/i.exec(plain) ??
+      /\bAround\s+([\d,]+)\s+live\s+there\b/i.exec(plain);
     const acresMatch = /([\d,]+)\s+acres\s+of\s+arable\s+land/i.exec(plain);
     const coords = findMarkCoords(n.name, map);
     const ctx = inspectHexContext(coords, map);
@@ -318,6 +319,25 @@ export function analyzeWorldAudit(
   const fullCorpus = notes.map((n) => stripFences(stripFrontmatter(n.content))).join("\n");
   const hasLongLivedLineages = /\[\[(?:Elf|Elves|Dwarf|Dwarves)\]\]|\bElven\s+families\b/i.test(fullCorpus);
 
+  // Local / session-scale pass (1–5 mi/hex maps such as Pointy Woods level 2, or folders without macro realms)
+  if ((map && scaleMiles <= 5) || realms.length === 0) {
+    const localSettlements = [...settlementMap.values()].filter((s) => !map || s.coords !== undefined);
+    const localPop = localSettlements.reduce((sum, s) => sum + (s.population ?? 0), 0);
+    const localFindings = analyzeLocalSessionPlaces(notes, map);
+    return {
+      root,
+      mapNote: map?.note,
+      scaleMiles,
+      scannedNotes: notes.length,
+      totalPopulation: localPop,
+      hasLongLivedLineages,
+      realms: [],
+      settlements: localSettlements,
+      events,
+      findings: localFindings,
+    };
+  }
+
   const findings: AuditFinding[] = [];
 
   // 1. Cross-realm sovereignty / copy-paste check (Blast Radius 1 — smallest, isolated 1-line check)
@@ -424,7 +444,7 @@ export function analyzeWorldAudit(
             mapNote: map.note,
             around: [-2, -3],
             radius: 4,
-            marks: ["-6,-1=Treyfell (Cloth/Paper)@blue", "-2,-5=Iselspear (Paper)@blue", "-4,0=The Craters@amber"],
+            marks: ["-6,-1=Treyfell (Cloth/Paper)@blue", "-2,-5=Iselspear (Paper)@blue", "-4,0=The Craters@gold"],
             filename: "rindelbran-craft.png",
           }
         : undefined,
@@ -471,7 +491,7 @@ export function analyzeWorldAudit(
             mapNote: map.note,
             around: [0, 5],
             radius: 4,
-            marks: ["-3,6=Featherbark@amber", "4,0=Mervine@green", "5,3=Bulfen@blue"],
+            marks: ["-3,6=Featherbark@gold", "4,0=Mervine@green", "5,3=Bulfen@blue"],
             filename: "barelquag-memory.png",
           }
         : undefined,
@@ -691,7 +711,7 @@ export function analyzeWorldAudit(
               radius: 7,
               marks: [
                 "0,0=Borelhearth (Throne)@red",
-                "6,-7=Port Bilegeld (210 mi)@amber",
+                "6,-7=Port Bilegeld (210 mi)@gold",
                 "-6,-1=Treyfell (180 mi)@blue",
                 "-2,-5=Iselspear (150 mi)@blue",
                 "4,0=Mervine@green",
@@ -772,7 +792,7 @@ export function analyzeWorldAudit(
             marks: [
               "0,0=Borelhearth (100k)@red",
               "2,-5=Lake Fandelgate@blue",
-              "5,-4=Moonflow Coast@amber",
+              "5,-4=Moonflow Coast@gold",
               "4,0=Mervine (20k)@green",
             ],
             filename: "borelhearth-artery.png",

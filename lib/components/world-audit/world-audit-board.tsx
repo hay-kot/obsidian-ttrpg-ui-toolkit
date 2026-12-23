@@ -131,6 +131,32 @@ export function WorldAuditBoard({ report, onOpenNote }: WorldAuditBoardProps): R
                   <dd>{f.impactIfChanged}</dd>
                 </div>
               </dl>
+              {f.imagePrompts && f.imagePrompts.length > 0 ? (
+                <div className="rpg-wa-gemini-list">
+                  {f.imagePrompts.map((ip) => (
+                    <div key={ip.id} className="rpg-wa-gemini">
+                      <div className="rpg-wa-gemini-head">
+                        <span className="rpg-wa-badge is-ask">Gemini Image Prompt</span>
+                        <code className="rpg-wa-gemini-target">{ip.targetPath}</code>
+                      </div>
+                      <p className="rpg-wa-opt-desc">{ip.prompt}</p>
+                      <a
+                        className="rpg-wa-gemini-btn"
+                        href={`https://gemini.google.com/app?q=${encodeURIComponent(ip.prompt)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => {
+                          if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+                            void navigator.clipboard.writeText(ip.prompt);
+                          }
+                        }}
+                      >
+                        Copy prompt &amp; open Gemini
+                      </a>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
               <div className="rpg-wa-options" role="radiogroup" aria-label={`Ruling for finding ${num}`}>
                 {allOptions.map((opt) => {
                   const active = selected === opt.label;

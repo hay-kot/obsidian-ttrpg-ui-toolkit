@@ -264,3 +264,44 @@
   font-weight: var(--font-semibold, 600);
   cursor: pointer;
 }
+
+.rpg-wa-gemini-list {
+  display: grid;
+  gap: 8px;
+}
+
+.rpg-wa-gemini {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border-radius: var(--radius-s, 6px);
+  border: 1px solid color-mix(in srgb, var(--interactive-accent) 45%, var(--background-modifier-border));
+  background: color-mix(in srgb, var(--interactive-accent) 10%, var(--background-primary));
+}
+
+.rpg-wa-gemini-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.rpg-wa-gemini-target {
+  font-size: var(--font-ui-smaller, 0.75rem);
+}
+
+.rpg-wa-gemini-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 6px 12px;
+  border-radius: var(--radius-s, 6px);
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+  font-size: var(--font-ui-small, 0.85rem);
+  font-weight: var(--font-semibold, 600);
+  text-decoration: none;
+  justify-self: start;
+}

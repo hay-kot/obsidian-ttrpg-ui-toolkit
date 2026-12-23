@@ -174,5 +174,5 @@ export const WORLD_HELP = `rpg world — read-only causality-first worldbuilding
 Reads existing atlas notes and merged \`rpg map\` hex grids without modifying canon files.
 
 Usage:
-  rpg world [audit] [<folder-or-note>] [--map "<note>"] [--html <out.html>] [--title "…"] [--packs <folder>] [--json]
+  rpg world [audit] [<folder-or-note>] [--map "<note>"] [--level <N>] [--html <out.html>] [--title "…"] [--topic <id>] [--packs <folder>] [--json]
 `;

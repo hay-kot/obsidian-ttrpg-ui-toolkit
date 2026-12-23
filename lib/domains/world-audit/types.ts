@@ -31,6 +31,7 @@ export interface WorldAuditMark {
 export interface WorldAuditMapSummary {
   note: string;
   title?: string;
+  level?: number;
   scaleMiles: number;
   hexes: WorldAuditHex[];
   marks: WorldAuditMark[];
@@ -47,10 +48,18 @@ export interface AuditVisualSpec {
   key: string;
   caption: string;
   mapNote: string;
+  level?: number;
   around?: [number, number];
   radius?: number;
   marks?: string[];
   filename: string;
+}
+
+export interface AuditImagePrompt {
+  id: string;
+  label: string;
+  targetPath: string;
+  prompt: string;
 }
 
 export interface AuditFinding {
@@ -66,6 +75,7 @@ export interface AuditFinding {
   verdict: string;
   impactIfChanged: string;
   visual?: AuditVisualSpec;
+  imagePrompts?: AuditImagePrompt[];
   options: AuditOption[];
 }
 

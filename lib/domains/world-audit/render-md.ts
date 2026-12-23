@@ -49,6 +49,13 @@ export function renderWorldAuditMarkdown(report: WorldAuditReport): string {
     lines.push(`- **Benchmark:** ${f.benchmark}`);
     lines.push(`- **Recommended call:** ${f.verdict}`);
     lines.push(`- **Impact if changed:** ${f.impactIfChanged}`);
+    if (f.imagePrompts && f.imagePrompts.length > 0) {
+      for (const ip of f.imagePrompts) {
+        lines.push(
+          `- **Gemini image prompt (\`${ip.targetPath}\`):** [Open in Gemini](https://gemini.google.com/app?q=${encodeURIComponent(ip.prompt)}) — \`${ip.prompt}\``
+        );
+      }
+    }
     lines.push(`- **Options:**`);
     for (const opt of f.options) {
       const prefix = opt.recommended && !opt.label.includes("(Recommended)") ? "**[Recommended]** " : "";
