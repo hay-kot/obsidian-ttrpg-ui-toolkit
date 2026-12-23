@@ -62,6 +62,7 @@ import {
   SHELF_HELP,
   UNDO_HELP,
   VTT_HELP,
+  WORLD_HELP,
 } from "./help";
 import { forkLine, listLines, listSessions, packSession, saveLine, switchLine, unpackSession } from "./session/lines";
 import { manifest, renderManifest } from "./session/manifest";
@@ -69,6 +70,7 @@ import { giveTurn, tableLink, takeTurn } from "./session/table";
 import { simEntry, type SimIo } from "./sim";
 import { spellEntry } from "./spell";
 import { statblockEntry } from "./statblock";
+import { worldEntry } from "./world";
 
 export class CliUsageError extends Error {
   readonly help: string;
@@ -221,6 +223,8 @@ function scopedHelpOf(command?: string, sub?: string): string {
     case "handoff":
     case "table":
       return HANDOFF_HELP;
+    case "world":
+      return WORLD_HELP;
     default:
       return ROOT_HELP;
   }
@@ -343,6 +347,7 @@ export async function runCli(
     }
     if (primary === "spell" || primary === "spells") return await spellEntry(stripped, safeIo);
     if (primary === "catalog") return await catalogEntry(stripped, safeIo);
+    if (primary === "world") return await worldEntry(stripped, safeIo, ctxOverride);
 
     // Relocated top-level commands: emit a direct 1-line redirect hint
     if (primary === "blocks") {

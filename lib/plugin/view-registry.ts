@@ -13,6 +13,7 @@ import { EncounterCatalogView, EncounterEntryView } from "lib/views/EncounterCat
 import { FeatureGMView } from "lib/views/FeatureGMView";
 import { SessionLogView } from "lib/views/SessionLogView";
 import { ShowView } from "lib/views/ShowView";
+import { WorldAuditView } from "lib/views/WorldAuditView";
 import {
   SystemView,
   SystemAttributesView,
@@ -41,6 +42,7 @@ export function createViews(app: App, kv: KeyValueStore): BaseView[] {
     new DraftView(app),
     new EncounterCatalogView(app),
     new EncounterEntryView(app),
+    new WorldAuditView(app),
     new ShowView(app),
 
     // System definition blocks (read-only display)
