@@ -16,6 +16,7 @@ Authoring & Auditing (dry run by default; --write saves):
                                        (aliases: stat, monster; see: rpg statblock --help)
   rpg spell <cmd> …                    show | rolls | adjust
                                        (alias: spells; see: rpg spell --help)
+  rpg world [audit] [<folder>] …       read-only causality audit & mobile feedback HTML (see: rpg world --help)
 
 Encounters & Simulation:
   rpg sim <cmd> …                      plan | run | suggest | build | calibrate  (see: rpg sim --help)
@@ -167,4 +168,11 @@ Usage:
   rpg handoff link "<session>" [--pr N]              the link the player pastes in Obsidian settings
   rpg handoff take "<session>"                       after git pull: what the player said and added
   rpg handoff give "<session>" --note "GM message"   hand the turn back (then commit and push)
+`;
+
+export const WORLD_HELP = `rpg world — read-only causality-first worldbuilding audit (The Grainbound framework)
+Reads existing atlas notes and merged \`rpg map\` hex grids without modifying canon files.
+
+Usage:
+  rpg world [audit] [<folder-or-note>] [--map "<note>"] [--html <out.html>] [--title "…"] [--packs <folder>] [--json]
 `;

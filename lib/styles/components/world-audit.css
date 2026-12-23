@@ -1,0 +1,266 @@
+/* ─── World Causality Audit Board (`rpg world-audit`) ─── */
+
+.rpg-wa-board {
+  --rpg-wa-ok: var(--color-green);
+  --rpg-wa-ask: var(--color-yellow);
+  --rpg-wa-bad: var(--color-red);
+  --rpg-wa-ink-ok: color-mix(in srgb, var(--rpg-wa-ok) 50%, var(--text-normal));
+  --rpg-wa-ink-ask: color-mix(in srgb, var(--rpg-wa-ask) 45%, var(--text-normal));
+  --rpg-wa-ink-bad: color-mix(in srgb, var(--rpg-wa-bad) 60%, var(--text-normal));
+
+  display: grid;
+  gap: var(--size-4-3, 0.75rem);
+  margin-block: var(--size-4-2, 0.5rem) var(--size-4-6, 1.5rem);
+  font-family: var(--font-text);
+}
+
+.rpg-wa-board.is-loading {
+  color: var(--text-muted);
+}
+
+.rpg-wa-board.is-error {
+  color: var(--rpg-wa-ink-bad);
+}
+
+.rpg-wa-board :is(button, input):focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+.rpg-wa-header {
+  display: grid;
+  gap: 8px;
+}
+
+.rpg-wa-chips,
+.rpg-wa-filters,
+.rpg-wa-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rpg-wa-chip {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  font-size: var(--font-ui-smaller, 0.75rem);
+  font-variant-numeric: tabular-nums;
+}
+
+.rpg-wa-chip.is-accent {
+  background: color-mix(in srgb, var(--interactive-accent) 16%, var(--background-primary));
+  border-color: color-mix(in srgb, var(--interactive-accent) 45%, transparent);
+  font-weight: var(--font-semibold, 600);
+}
+
+.rpg-wa-board button.rpg-wa-filter {
+  padding: 4px 10px;
+  min-height: 28px;
+  border-radius: var(--radius-s, 6px);
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller, 0.75rem);
+  cursor: pointer;
+}
+
+.rpg-wa-board button.rpg-wa-filter.is-active {
+  background: color-mix(in srgb, var(--interactive-accent) 18%, var(--background-primary));
+  border-color: var(--interactive-accent);
+  color: var(--text-normal);
+  font-weight: var(--font-semibold, 600);
+}
+
+.rpg-wa-list {
+  display: grid;
+  gap: 12px;
+}
+
+.rpg-wa-card {
+  container-type: inline-size;
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border-radius: var(--radius-m, 8px);
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+}
+
+.rpg-wa-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.rpg-wa-index {
+  font-size: var(--font-ui-smaller, 0.75rem);
+  font-weight: var(--font-semibold, 600);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.rpg-wa-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: var(--font-ui-smaller, 0.75rem);
+  font-weight: var(--font-semibold, 600);
+}
+
+.rpg-wa-badge.is-ok {
+  background: color-mix(in srgb, var(--rpg-wa-ok) 16%, var(--background-primary));
+  color: var(--rpg-wa-ink-ok);
+}
+
+.rpg-wa-badge.is-ask {
+  background: color-mix(in srgb, var(--rpg-wa-ask) 18%, var(--background-primary));
+  color: var(--rpg-wa-ink-ask);
+}
+
+.rpg-wa-badge.is-bad {
+  background: color-mix(in srgb, var(--rpg-wa-bad) 16%, var(--background-primary));
+  color: var(--rpg-wa-ink-bad);
+}
+
+.rpg-wa-title {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.3;
+}
+
+.rpg-wa-expected {
+  margin: 0;
+  font-size: var(--font-ui-small, 0.85rem);
+  color: var(--text-muted);
+}
+
+.rpg-wa-board button.rpg-wa-link {
+  padding: 2px 8px;
+  height: auto;
+  border-radius: 999px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  color: var(--text-accent);
+  font-size: var(--font-ui-smaller, 0.75rem);
+  cursor: pointer;
+}
+
+.rpg-wa-dl {
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.rpg-wa-dl-row {
+  padding: 7px 10px;
+  border-radius: var(--radius-s, 6px);
+  background: var(--background-secondary);
+  border-left: 3px solid var(--background-modifier-border);
+}
+
+.rpg-wa-dl-row.is-ok {
+  border-left-color: var(--rpg-wa-ok);
+}
+
+.rpg-wa-dl-row.is-ask {
+  border-left-color: var(--rpg-wa-ask);
+}
+
+.rpg-wa-dl-row.is-bad {
+  border-left-color: var(--rpg-wa-bad);
+}
+
+@container (min-width: 520px) {
+  .rpg-wa-dl-row {
+    display: grid;
+    grid-template-columns: 110px minmax(0, 1fr);
+    gap: 8px;
+    align-items: baseline;
+  }
+}
+
+.rpg-wa-dl dt {
+  font-size: var(--font-ui-smaller, 0.75rem);
+  font-weight: var(--font-semibold, 600);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.rpg-wa-dl dd {
+  margin: 0;
+  font-size: var(--font-ui-small, 0.85rem);
+}
+
+.rpg-wa-options {
+  display: grid;
+  gap: 6px;
+}
+
+.rpg-wa-board button.rpg-wa-opt {
+  display: grid;
+  gap: 2px;
+  height: auto;
+  min-height: 44px;
+  padding: 8px 10px;
+  text-align: left;
+  white-space: normal;
+  border-radius: var(--radius-s, 6px);
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  cursor: pointer;
+}
+
+.rpg-wa-board button.rpg-wa-opt.is-selected {
+  border-color: var(--interactive-accent);
+  background: color-mix(in srgb, var(--interactive-accent) 14%, var(--background-primary));
+}
+
+.rpg-wa-opt-label {
+  font-size: var(--font-ui-small, 0.85rem);
+  font-weight: var(--font-semibold, 600);
+  color: var(--text-normal);
+}
+
+.rpg-wa-opt-desc {
+  font-size: var(--font-ui-smaller, 0.75rem);
+  color: var(--text-muted);
+}
+
+.rpg-wa-note {
+  width: 100%;
+  padding: 6px 9px;
+  border-radius: var(--radius-s, 6px);
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  font-size: var(--font-ui-small, 0.85rem);
+}
+
+.rpg-wa-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.rpg-wa-status {
+  font-size: var(--font-ui-smaller, 0.75rem);
+  color: var(--text-muted);
+}
+
+.rpg-wa-board button.rpg-wa-copy {
+  padding: 6px 14px;
+  min-height: 34px;
+  border-radius: var(--radius-s, 6px);
+  border: 0;
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+  font-weight: var(--font-semibold, 600);
+  cursor: pointer;
+}
