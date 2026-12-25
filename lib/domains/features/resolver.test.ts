@@ -1365,6 +1365,66 @@ describe("resolveFeatures — class-scoped subclasses sharing a bare name", () =
     expect(pickedOwls.traits.Aspect).toEqual(["Barn Owl"]);
     expect(pickedOwls.sources[0]?.features.some((f) => f.name === "Rite of the Parliament")).toBe(true);
   });
+
+  it("resolves ToV noun-suffixed subclasses from bare or suffixed character-sheet declarations (including glyph suffixes and spell grants)", () => {
+    const sorcererDoc: SourceDoc = {
+      name: "Sorcerer",
+      kind: "class",
+      meta: {},
+      details: [
+        {
+          name: "Spellcasting",
+          level: 1,
+          spellcasting: { ability: "CHA", type: "known", tier: "full", pool: "[[Arcane]]", cantrips: 4, known: 2 },
+        },
+      ],
+      options: [],
+      unlocks: [{ kind: "subclass", level: 3 }],
+      tables: [],
+    };
+    const draconicOrigin: SourceDoc = {
+      name: "Draconic Origin",
+      kind: "subclass",
+      meta: {},
+      parent_class: "Sorcerer",
+      details: [
+        {
+          name: "Draconic Origin Spells",
+          level: 3,
+          spellcasting: { granted: { prepared: { 3: ["[[command]]"] } } },
+        },
+      ],
+      options: [],
+      unlocks: [],
+      tables: [],
+    };
+    const spiritCallerOrigin: SourceDoc = {
+      name: "Spirit Caller Origin ᴷ",
+      kind: "subclass",
+      meta: {},
+      parent_class: "Sorcerer",
+      details: [{ name: "Occult Expertise", level: 3, traits: { "Skill P.": "[[Arcana]]" } }],
+      options: [],
+      unlocks: [],
+      tables: [],
+    };
+    const lib: CompendiumLib = {
+      classes: { Sorcerer: sorcererDoc },
+      subclasses: {
+        "Sorcerer:Draconic Origin": draconicOrigin,
+        "Sorcerer:Spirit Caller Origin ᴷ": spiritCallerOrigin,
+      },
+      lineages: {},
+      heritages: {},
+      backgrounds: {},
+    };
+
+    expect(lookupSubclass(lib.subclasses, "Sorcerer", "Draconic")?.name).toBe("Draconic Origin");
+    expect(lookupSubclass(lib.subclasses, "Sorcerer", "Spirit Caller ᴷ")?.name).toBe("Spirit Caller Origin ᴷ");
+
+    const view = resolveFeatures({ classes: [{ name: "Sorcerer", level: 3, subclass: "Draconic" }] }, lib);
+    expect(view.casters[0]?.granted.prepared[3]).toEqual(["[[command]]"]);
+  });
 });
 
 const VAULT_CANDIDATES = [

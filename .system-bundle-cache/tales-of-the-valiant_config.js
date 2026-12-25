@@ -1821,14 +1821,15 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
   var header = ({ self, lookup, expressions, trigger }) => {
     var _a;
     return /* @__PURE__ */ React2.createElement(import_rpg_ui_toolkit2.Header.Banner, { label: "Character", background: self.banner, distribution: "2 1" }, /* @__PURE__ */ React2.createElement("hgroup", { "aria-details": "Name & Summary" }, /* @__PURE__ */ React2.createElement(import_rpg_ui_toolkit2.Title, null), /* @__PURE__ */ React2.createElement(import_rpg_ui_toolkit2.Line.Pills, null, self.classes && self.classes.map((cls, i) => {
-      var _a2, _b, _c, _d;
+      var _a2, _b, _c, _d, _e, _f;
       const classLink = bareLink(cls.name);
       const classLabel = linkLabel(cls.name);
       const rawSub = (_a2 = cls.sub) != null ? _a2 : cls.subclass;
       const rawSubLink = bareLink(rawSub);
       const subclassLabel = linkLabel(rawSub);
       const subMap = (_b = lookup.$compendium) == null ? void 0 : _b.subclasses;
-      const resolvedSubDoc = rawSubLink && !rawSubLink.includes("/") && subMap ? (_d = (_c = subMap[`${classLabel}:${rawSubLink}`]) != null ? _c : subMap[`${classLabel.toLowerCase()}/${rawSubLink}`]) != null ? _d : subMap[rawSubLink] : void 0;
+      const strippedClass = classLabel.replace(/\s+[ºᴷᴰᴴ]$/u, "");
+      const resolvedSubDoc = rawSubLink && !rawSubLink.includes("/") && subMap ? (_f = (_e = (_d = (_c = subMap[`${classLabel}:${rawSubLink}`]) != null ? _c : subMap[`${classLabel.toLowerCase()}/${rawSubLink}`]) != null ? _d : subMap[`${strippedClass}:${rawSubLink}`]) != null ? _e : subMap[`${strippedClass.toLowerCase()}/${rawSubLink}`]) != null ? _f : subMap[rawSubLink] : void 0;
       const subclassLink = (resolvedSubDoc == null ? void 0 : resolvedSubDoc.path) ? resolvedSubDoc.path.replace(/\.md$/i, "") : rawSubLink;
       return /* @__PURE__ */ React2.createElement(React2.Fragment, { key: `class-${i}` }, /* @__PURE__ */ React2.createElement(import_rpg_ui_toolkit2.Pill.Link, { link: classLink }, cls.level != null ? `${classLabel} ${cls.level}` : classLabel), subclassLink && /* @__PURE__ */ React2.createElement(import_rpg_ui_toolkit2.Pill.Link, { link: subclassLink }, subclassLabel));
     }), self.lineage && /* @__PURE__ */ React2.createElement(PillRef, { details: self.lineage }), self.heritage && /* @__PURE__ */ React2.createElement(PillRef, { details: self.heritage }), self.background && /* @__PURE__ */ React2.createElement(PillRef, { details: self.background }))), /* @__PURE__ */ React2.createElement("fieldset", { "aria-details": "Leveling" }, /* @__PURE__ */ React2.createElement(import_rpg_ui_toolkit2.Line.BigElements, null, /* @__PURE__ */ React2.createElement(import_rpg_ui_toolkit2.Line.Buttons, null, /* @__PURE__ */ React2.createElement(import_rpg_ui_toolkit2.Button.Trigger, { onClick: () => trigger("short-rest"), "aria-label": "Short Rest" }, /* @__PURE__ */ React2.createElement(import_rpg_ui_toolkit2.Lucide.UtensilsCrossed, { size: 28, strokeWidth: 1 })), /* @__PURE__ */ React2.createElement(import_rpg_ui_toolkit2.Button.Trigger, { onClick: () => trigger("long-rest"), "aria-label": "Long Rest" }, /* @__PURE__ */ React2.createElement(import_rpg_ui_toolkit2.Lucide.FlameKindling, { size: 28, strokeWidth: 1 }))), /* @__PURE__ */ React2.createElement(

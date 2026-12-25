@@ -677,13 +677,64 @@ function stripProvenanceMark(s: string): string {
   return s.replace(/\s*[ºᴷᴰᴴ]$/u, "").trim();
 }
 
+/** Official ToV per-class subclass umbrella nouns used for collision disambiguation. */
+const TOV_SUBCLASS_NOUNS: Record<string, string> = {
+  barbarian: "Path",
+  bard: "College",
+  cleric: "Domain",
+  druid: "Ring",
+  fighter: "Archetype",
+  monk: "Way",
+  paladin: "Oath",
+  ranger: "Calling",
+  rogue: "Specialty",
+  sorcerer: "Origin",
+  tamer: "Paradigm",
+  theurge: "Devotion",
+  warlock: "Patron",
+  witch: "Coven",
+  wizard: "Tradition",
+};
+
+const SUBCLASS_NOUN_PATTERN =
+  /\s+(?:Path|College|Domain|Ring|Archetype|Way|Oath|Calling|Specialty|Origin|Paradigm|Devotion|Patron|Coven|Tradition)(\s*[ºᴷᴰᴴ])?$/iu;
+
+function subclassCandidates(bareSub: string, bareClass: string): string[] {
+  const out: string[] = [];
+  const push = (s: string) => {
+    const t = s.trim();
+    if (t && !out.includes(t)) out.push(t);
+  };
+  push(bareSub);
+  const strippedLegacy = bareSub
+    .replace(new RegExp(`\\s*\\(${bareClass.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\)`, "i"), "")
+    .trim();
+  push(strippedLegacy);
+
+  const noun = TOV_SUBCLASS_NOUNS[bareClass.toLowerCase()];
+  for (const base of [...out]) {
+    if (SUBCLASS_NOUN_PATTERN.test(base)) {
+      push(base.replace(SUBCLASS_NOUN_PATTERN, "$1"));
+    } else if (noun) {
+      const glyphMatch = base.match(/\s*([ºᴷᴰᴴ])$/u);
+      if (glyphMatch) {
+        const stem = base.slice(0, base.length - glyphMatch[0].length).trim();
+        push(`${stem} ${noun} ${glyphMatch[1]}`);
+      } else {
+        push(`${base} ${noun}`);
+      }
+    }
+  }
+  return out;
+}
+
 /**
  * Look up a subclass document for a given parent class, preferring class-scoped
  * keys (`"Barbarian:Chaos"` / `"barbarian/Chaos"`) so two classes that share a
  * bare subclass name (`Chaos` on Barbarian and Sorcerer) resolve without colliding.
- * Also strips legacy `" (<Class>)"` suffixes if a character sheet still names one,
- * and matches provenance-marked class docs (`"Warmage º"`) against bare
- * `parent_class` frontmatter (`"Warmage"`).
+ * Also strips legacy `" (<Class>)"` suffixes, expands/strips ToV subclass umbrella
+ * nouns (`"Draconic"` ↔ `"Draconic Origin"`), and matches provenance-marked class
+ * docs (`"Warmage º"`) against bare `parent_class` frontmatter (`"Warmage"`).
  */
 export function lookupSubclass(
   subclasses: Record<string, SourceDoc> | undefined,
@@ -695,10 +746,7 @@ export function lookupSubclass(
   const bareSub = cleanSub.split("/").pop()!.trim();
   const bareClass = stripProvenanceMark(className);
   const classPrefixes = bareClass && bareClass !== className ? [className, bareClass] : [className];
-  const strippedLegacy = bareSub
-    .replace(new RegExp(`\\s*\\(${bareClass.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\)`, "i"), "")
-    .trim();
-  const candidates = strippedLegacy && strippedLegacy !== bareSub ? [bareSub, strippedLegacy] : [bareSub];
+  const candidates = subclassCandidates(bareSub, bareClass);
 
   for (const cls of classPrefixes) {
     for (const cand of candidates) {
@@ -831,9 +879,7 @@ function resolveCasters(sources: ResolvedSource[], decl: CharacterDecl): Resolve
     if (classEntry.subclass) {
       const bareSub = classEntry.subclass.replace(/\.md$/i, "").split("/").pop()!.trim();
       const bareClass = stripProvenanceMark(classEntry.name);
-      const strippedSub = bareSub
-        .replace(new RegExp(`\\s*\\(${bareClass.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\)`, "i"), "")
-        .trim();
+      const candSet = new Set([...subclassCandidates(bareSub, bareClass), classEntry.subclass]);
       const subSrc =
         sources.find(
           (s) =>
@@ -841,14 +887,8 @@ function resolveCasters(sources: ResolvedSource[], decl: CharacterDecl): Resolve
             s.kind === "subclass" &&
             s.parent_class != null &&
             stripProvenanceMark(s.parent_class).toLowerCase() === bareClass.toLowerCase() &&
-            (s.source === bareSub || s.source === strippedSub || s.source === classEntry.subclass)
-        ) ??
-        sources.find(
-          (s) =>
-            !claimed.has(s) &&
-            s.kind === "subclass" &&
-            (s.source === bareSub || s.source === strippedSub || s.source === classEntry.subclass)
-        );
+            candSet.has(s.source)
+        ) ?? sources.find((s) => !claimed.has(s) && s.kind === "subclass" && candSet.has(s.source));
       if (subSrc) {
         mergeFragmentsInto(caster, subSrc);
         claimed.add(subSrc);
