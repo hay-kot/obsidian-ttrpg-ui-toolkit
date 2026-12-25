@@ -161,6 +161,10 @@ interface ResolveOpts {
    *  basename. Looked up when a `type: "talent"` pick lands, so the talent's
    *  feature.details blocks can be spread into the picking source. */
   talents?: Record<string, SourceDoc>;
+  /** Extra `feature.choice` options contributed by an active child source
+   *  (e.g. a subclass contributing `parent: Heroic Boon` or `parent: Epic Boon`
+   *  options to its parent class's picker). */
+  extraOptions?: FeatureChoiceOption[];
 }
 
 function resolveSource(
@@ -458,7 +462,10 @@ function resolveSource(
       const at = detail.name.lastIndexOf("@");
       const baseName = at >= 0 && /^\d+$/.test(detail.name.slice(at + 1)) ? detail.name.slice(0, at) : detail.name;
       const suffix = baseName !== detail.name ? detail.name.slice(at) : "";
-      const allOptions = doc.options.filter((o) => o.parent === baseName);
+      const allOptions = [
+        ...doc.options.filter((o) => o.parent === baseName),
+        ...(opts.extraOptions?.filter((o) => o.parent === baseName) ?? []),
+      ];
       const picked = pickedNames(picksForSource?.[detail.name]);
 
       for (const pickedName of picked) {
@@ -564,7 +571,10 @@ function resolveSource(
     // the actual budget and disables options whose cost exceeds what's
     // left.
     if (detail.buy != null && detail.pick == null) {
-      const allOptions = doc.options.filter((o) => o.parent === detail.name);
+      const allOptions = [
+        ...doc.options.filter((o) => o.parent === detail.name),
+        ...(opts.extraOptions?.filter((o) => o.parent === detail.name) ?? []),
+      ];
       const picked = pickedNames(picksForSource?.[detail.name]);
       for (const pickedName of picked) {
         const option = allOptions.find((o) => (o.name ?? "") === pickedName);
@@ -649,6 +659,8 @@ function resolveSource(
 
   return {
     source: doc.name,
+    ...(doc.path ? { path: doc.path } : {}),
+    ...(doc.parent_class ? { parent_class: doc.parent_class } : {}),
     kind: doc.kind,
     level,
     features,
@@ -658,6 +670,57 @@ function resolveSource(
     traitsByLevel,
     spellcastingAbilityPick,
   };
+}
+
+/** Strip trailing provenance markers (`º`, `ᴷ`, `ᴰ`, `ᴴ`) from a class/source stem. */
+function stripProvenanceMark(s: string): string {
+  return s.replace(/\s*[ºᴷᴰᴴ]$/u, "").trim();
+}
+
+/**
+ * Look up a subclass document for a given parent class, preferring class-scoped
+ * keys (`"Barbarian:Chaos"` / `"barbarian/Chaos"`) so two classes that share a
+ * bare subclass name (`Chaos` on Barbarian and Sorcerer) resolve without colliding.
+ * Also strips legacy `" (<Class>)"` suffixes if a character sheet still names one,
+ * and matches provenance-marked class docs (`"Warmage º"`) against bare
+ * `parent_class` frontmatter (`"Warmage"`).
+ */
+export function lookupSubclass(
+  subclasses: Record<string, SourceDoc> | undefined,
+  className: string,
+  subclassKey: string
+): SourceDoc | undefined {
+  if (!subclasses || !subclassKey) return undefined;
+  const cleanSub = subclassKey.replace(/\.md$/i, "").trim();
+  const bareSub = cleanSub.split("/").pop()!.trim();
+  const bareClass = stripProvenanceMark(className);
+  const classPrefixes = bareClass && bareClass !== className ? [className, bareClass] : [className];
+  const strippedLegacy = bareSub
+    .replace(new RegExp(`\\s*\\(${bareClass.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\)`, "i"), "")
+    .trim();
+  const candidates = strippedLegacy && strippedLegacy !== bareSub ? [bareSub, strippedLegacy] : [bareSub];
+
+  for (const cls of classPrefixes) {
+    for (const cand of candidates) {
+      const scoped = subclasses[`${cls}:${cand}`] ?? subclasses[`${cls.toLowerCase()}/${cand}`];
+      if (scoped) return scoped;
+    }
+  }
+  if (subclasses[cleanSub]) return subclasses[cleanSub];
+  for (const cand of candidates) {
+    const hit = subclasses[cand];
+    if (
+      hit &&
+      (!hit.parent_class ||
+        classPrefixes.some((cls) => stripProvenanceMark(hit.parent_class!).toLowerCase() === cls.toLowerCase()))
+    ) {
+      return hit;
+    }
+  }
+  for (const cand of candidates) {
+    if (subclasses[cand]) return subclasses[cand];
+  }
+  return undefined;
 }
 
 // ─── Public entrypoint ────────────────────────────────────────────────────────
@@ -673,6 +736,13 @@ export function resolveFeatures(decl: CharacterDecl, lib: CompendiumLib): Resolv
     const classDoc = lib.classes[entry.name];
     if (!classDoc) continue;
 
+    const unlockedSubclass =
+      entry.subclass && subclassUnlockedAt(classDoc, entry.level)
+        ? lookupSubclass(lib.subclasses, entry.name, entry.subclass)
+        : undefined;
+    const subclassDetailNames = unlockedSubclass ? new Set(unlockedSubclass.details.map((d) => d.name)) : undefined;
+    const extraOptions = unlockedSubclass?.options.filter((o) => !subclassDetailNames?.has(o.parent));
+
     const classPicks = decl.choices?.[entry.name];
     sources.push(
       resolveSource(classDoc, entry.level, classPicks, traits, {
@@ -680,22 +750,23 @@ export function resolveFeatures(decl: CharacterDecl, lib: CompendiumLib): Resolv
         tagIndex,
         folderIndex,
         talents,
+        extraOptions,
       })
     );
 
-    if (entry.subclass) {
-      const subclassDoc = lib.subclasses[entry.subclass];
-      if (subclassDoc && subclassUnlockedAt(classDoc, entry.level)) {
-        const subclassPicks = decl.choices?.[entry.subclass];
-        sources.push(
-          resolveSource(subclassDoc, entry.level, subclassPicks, traits, {
-            maxLevel: entry.level,
-            tagIndex,
-            folderIndex,
-            talents,
-          })
-        );
-      }
+    if (unlockedSubclass && entry.subclass) {
+      const subclassPicks =
+        decl.choices?.[`${entry.name}:${unlockedSubclass.name}`] ??
+        decl.choices?.[unlockedSubclass.name] ??
+        decl.choices?.[entry.subclass];
+      sources.push(
+        resolveSource(unlockedSubclass, entry.level, subclassPicks, traits, {
+          maxLevel: entry.level,
+          tagIndex,
+          folderIndex,
+          talents,
+        })
+      );
     }
   }
 
@@ -747,24 +818,40 @@ const ASPECT_KEYS = ["action", "bonus", "reaction", "active", "passive", "resour
  * grants into the class caster via the `decl.classes[].subclass` link).
  */
 function resolveCasters(sources: ResolvedSource[], decl: CharacterDecl): ResolvedCaster[] {
-  const bySource = new Map<string, ResolvedSource>();
-  for (const s of sources) bySource.set(s.source, s);
-
   const out: ResolvedCaster[] = [];
-  const claimed = new Set<string>();
+  const claimed = new Set<ResolvedSource>();
 
   // 1) Classes — one caster per class, subclass merges into its parent.
   for (const classEntry of decl.classes ?? []) {
-    const classSrc = bySource.get(classEntry.name);
+    const classSrc = sources.find((s) => s.kind === "class" && s.source === classEntry.name && !claimed.has(s));
     if (!classSrc) continue;
     const caster = foldCasterFromSource(classSrc);
     if (!caster) continue;
-    claimed.add(classEntry.name);
+    claimed.add(classSrc);
     if (classEntry.subclass) {
-      const subSrc = bySource.get(classEntry.subclass);
+      const bareSub = classEntry.subclass.replace(/\.md$/i, "").split("/").pop()!.trim();
+      const bareClass = stripProvenanceMark(classEntry.name);
+      const strippedSub = bareSub
+        .replace(new RegExp(`\\s*\\(${bareClass.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\)`, "i"), "")
+        .trim();
+      const subSrc =
+        sources.find(
+          (s) =>
+            !claimed.has(s) &&
+            s.kind === "subclass" &&
+            s.parent_class != null &&
+            stripProvenanceMark(s.parent_class).toLowerCase() === bareClass.toLowerCase() &&
+            (s.source === bareSub || s.source === strippedSub || s.source === classEntry.subclass)
+        ) ??
+        sources.find(
+          (s) =>
+            !claimed.has(s) &&
+            s.kind === "subclass" &&
+            (s.source === bareSub || s.source === strippedSub || s.source === classEntry.subclass)
+        );
       if (subSrc) {
         mergeFragmentsInto(caster, subSrc);
-        claimed.add(classEntry.subclass);
+        claimed.add(subSrc);
       }
     }
     out.push(caster);
@@ -776,10 +863,10 @@ function resolveCasters(sources: ResolvedSource[], decl: CharacterDecl): Resolve
   //    Acolyte-style heritages land here. Per-source aggregation: each
   //    qualifying source gets its own standalone caster.
   for (const src of sources) {
-    if (claimed.has(src.source)) continue;
+    if (claimed.has(src)) continue;
     const caster = foldCasterFromSource(src);
     if (caster) {
-      claimed.add(src.source);
+      claimed.add(src);
       out.push(caster);
     }
   }
@@ -790,7 +877,7 @@ function resolveCasters(sources: ResolvedSource[], decl: CharacterDecl): Resolve
   //    sources don't declare a new caster — they just contribute slot
   //    counts or grants to existing ones.
   for (const src of sources) {
-    if (claimed.has(src.source)) continue;
+    if (claimed.has(src)) continue;
     const hasFragment = src.features.some((f) => f.spellcasting);
     if (!hasFragment) continue;
     for (const classEntry of decl.classes ?? []) {
@@ -823,9 +910,14 @@ function foldCasterFromSource(src: ResolvedSource): ResolvedCaster | undefined {
       // `cantrip_pool: "[[Divine-Cantrip]]"` and `ritual_pool:
       // "[[Divine-Ritual]]"` — composite tags synthesised by the system
       // config from each spell's `source × circle` combination.
-      const poolMagic = frag.pool ? stripWikilinkToName(frag.pool) : undefined;
-      const autoCantrip = poolMagic ? `[[${poolMagic}-Cantrip]]` : undefined;
-      const autoRitual = poolMagic ? `[[${poolMagic}-Ritual]]` : undefined;
+      const poolParts = frag.pool
+        ? frag.pool
+            .split(/,(?![^[]*\]\])/)
+            .map((p) => stripWikilinkToName(p.trim()))
+            .filter(Boolean)
+        : [];
+      const autoCantrip = poolParts.length > 0 ? poolParts.map((m) => `[[${m}-Cantrip]]`).join(", ") : undefined;
+      const autoRitual = poolParts.length > 0 ? poolParts.map((m) => `[[${m}-Ritual]]`).join(", ") : undefined;
       caster = {
         source: src.source,
         level: src.level ?? 0,
@@ -887,6 +979,30 @@ function foldFragment(
   providerSource: string,
   atLevel: number
 ): void {
+  // When a cantrip-only or ritual-only base class (`tier: "none"`, e.g.
+  // Warmage º or Investigator º) takes a subclass that unlocks leveled
+  // spell slots (House of Bishops º, Occultist º), upgrade the caster's
+  // tier and adopt the subclass's leveled/cantrip pool while keeping any
+  // broader base ritual_pool intact.
+  const upgradingFromNone = caster.tier === "none" && !!frag.tier && frag.tier !== "none";
+  if (upgradingFromNone && frag.tier) {
+    caster.tier = frag.tier;
+  }
+  if ((!caster.pool || upgradingFromNone) && typeof frag.pool === "string") {
+    caster.pool = frag.pool;
+    if (!caster.cantrip_pool || upgradingFromNone) {
+      const poolParts = frag.pool
+        .split(/,(?![^[]*\]\])/)
+        .map((p) => stripWikilinkToName(p.trim()))
+        .filter(Boolean);
+      if (poolParts.length > 0) {
+        caster.cantrip_pool = poolParts.map((m) => `[[${m}-Cantrip]]`).join(", ");
+      }
+    }
+  }
+  if (typeof frag.cantrip_pool === "string" && !caster.cantrip_pool) {
+    caster.cantrip_pool = frag.cantrip_pool;
+  }
   if (typeof frag.cantrips === "number") caster.cantrips += frag.cantrips;
   if (typeof frag.rituals === "number") {
     caster.rituals += frag.rituals;
@@ -1139,7 +1255,7 @@ function aggregateTables(decl: CharacterDecl, lib: CompendiumLib): Record<string
   };
   for (const entry of decl.classes ?? []) {
     add(lib.classes[entry.name]);
-    if (entry.subclass) add(lib.subclasses[entry.subclass]);
+    if (entry.subclass) add(lookupSubclass(lib.subclasses, entry.name, entry.subclass));
   }
   if (decl.lineage) add(lib.lineages[decl.lineage]);
   if (decl.heritage) add(lib.heritages[decl.heritage]);

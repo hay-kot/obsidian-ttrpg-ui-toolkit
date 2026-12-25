@@ -1076,6 +1076,8 @@ export type SourceDocKind = "class" | "subclass" | "lineage" | "heritage" | "bac
 /** All blocks parsed from one compendium document. */
 export interface SourceDoc {
   name: string;
+  /** Vault-relative file path when known (e.g. `tales-of-the-valiant/worldbuilding/traits/subclasses/sorcerer/Draconic.md`). */
+  path?: string;
   kind: SourceDocKind;
   meta: Record<string, unknown>;
   details: FeatureDetails[];
@@ -1166,6 +1168,10 @@ export interface PendingChoice {
 
 export interface ResolvedSource {
   source: string;
+  /** Vault-relative file path when known, used to disambiguate internal links. */
+  path?: string;
+  /** Parent class name for subclass sources. */
+  parent_class?: string;
   kind: SourceDocKind;
   level?: number;
   /** Features that apply at the character's level (already filtered). */

@@ -14,7 +14,8 @@
  *   worldbuilding/bestiary/vehicles/<land|water|air>/
  *   worldbuilding/enchantments/<type>/  magic items, by item type (armor, weapon, wondrous, potion…)
  *   worldbuilding/items/weapons/<kind>/, items/armor/<kind>/, items/adventuring-gear/…, items/tools/
- *   worldbuilding/traits/classes|subclasses|lineages|heritages|backgrounds/
+ *   worldbuilding/traits/classes|lineages|heritages|backgrounds/
+ *   worldbuilding/traits/subclasses/<class>/
  *   worldbuilding/traits/talents/<magic|martial|technical>/
  *   worldbuilding/traits/features/    one traits note a creature type
  */
@@ -159,6 +160,68 @@ const magicFolder = (type: string): string => {
   return "wondrous";
 };
 
+const WIZARD_SCHOOL_AGENTS: Record<string, string> = {
+  abjuration: "Abjurer",
+  biomancy: "Biomancer",
+  conjuration: "Conjurer",
+  divination: "Diviner",
+  enchantment: "Enchanter",
+  evocation: "Evoker",
+  illusion: "Illusionist",
+  necromancy: "Necromancer",
+  transmutation: "Transmuter",
+};
+
+/**
+ * Normalize a subclass title to Tales of the Valiant naming style:
+ * strips 5e framing prefixes/suffixes on core classes (`Path of …`,
+ * `College of …`, `Circle of …`, `Way of …` / `Warrior of …`, `Oath of …`,
+ * `… Sorcery` / `… Bloodline`, `… Patron` / leading `The `, `Coven of …`,
+ * `School of …`), keeps `Domain` on Cleric domains, preserves third-party
+ * standalone class naming (`Dragon Banner`, `Calibarons' Guild`, `Burden of …`,
+ * `House of …`), and drops any trailing `(<Parent>)` since the note already
+ * lives in `subclasses/<class>/`.
+ */
+export function tovSubclassName(rawTitle: string, parentClass: string): string {
+  let core = rawTitle.trim();
+  const cls = parentClass.trim();
+  if (cls) {
+    const escaped = cls.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    core = core.replace(new RegExp(`\\s*\\(${escaped}\\)`, "i"), "").trim();
+  }
+  let glyph = "";
+  const gm = core.match(/\s+([ᴷᴰº])$/);
+  if (gm) {
+    glyph = ` ${gm[1]}`;
+    core = core.slice(0, gm.index).trim();
+  }
+  const lowerCls = cls.toLowerCase();
+  if (lowerCls === "barbarian") {
+    core = core.replace(/^Path of (?:the )?/i, "");
+  } else if (lowerCls === "bard") {
+    core = core.replace(/^College of (?:the )?/i, "").replace(/\s+College$/i, "");
+  } else if (lowerCls === "druid") {
+    core = core.replace(/^Circle of (?:the )?/i, "").replace(/^The\s+/i, "");
+  } else if (lowerCls === "monk") {
+    core = core.replace(/^Way of (?:the )?/i, "").replace(/^Warrior of /i, "");
+  } else if (lowerCls === "paladin") {
+    core = core.replace(/^Oath of (?:the )?/i, "");
+  } else if (lowerCls === "sorcerer") {
+    core = core.replace(/\s+(?:Sorcery|Bloodline)$/i, "");
+  } else if (lowerCls === "warlock") {
+    core = core.replace(/\s+Patron$/i, "").replace(/^The\s+/i, "");
+  } else if (lowerCls === "witch") {
+    core = core.replace(/^Coven of (?:the )?/i, "");
+  } else if (lowerCls === "wizard") {
+    const schoolMatch = core.match(/^School of (?:the )?(.+)$/i);
+    if (schoolMatch) {
+      const rest = schoolMatch[1].trim();
+      core = WIZARD_SCHOOL_AGENTS[rest.toLowerCase()] ?? rest;
+    }
+  }
+  return `${core.trim()}${glyph}`;
+}
+
 /** The note path (no `.md`), from the vault's root, for an entity of a book imported into `system`. */
 export function placer(system: string, book: string, marker = ""): Placer {
   const world = `${system.replace(/\/+$/, "")}/worldbuilding`;
@@ -194,13 +257,14 @@ export function placer(system: string, book: string, marker = ""): Placer {
       case "class":
         return `${world}/traits/classes/${name}`;
       case "subclass": {
-        // Named with its class (`Draconic (Sorcerer)`), so it never meets a language or spell of its name.
-        // "Sorcerer Subclass: Umbral" is the Umbral subclass of the sorcerer.
+        // Grouped by parent class (`subclasses/<class>/<Name>`) using ToV naming style.
+        // "Sorcerer Subclass: Umbral" is `subclasses/sorcerer/Umbral`.
         const own = title.match(NAMED_SUBCLASS);
         if (own) title = own[2];
         const parent = (info.parent ?? own?.[1] ?? "").replace(/^\d+\.\s*/, "").trim();
-        const full = parent && !title.toLowerCase().includes(parent.toLowerCase()) ? `${title} (${parent})` : title;
-        return `${world}/traits/subclasses/${fileName(full)}${mark}`;
+        const classSlug = slug(parent);
+        const clean = tovSubclassName(title, parent);
+        return `${world}/traits/subclasses/${classSlug ? `${classSlug}/` : ""}${fileName(clean)}${mark}`;
       }
       case "lineage":
         return `${world}/traits/lineages/${name}`;

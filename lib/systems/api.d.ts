@@ -821,6 +821,7 @@ export interface GMFeature {
 
 export interface SourceDoc {
   name: string;
+  path?: string;
   kind: SourceDocKind;
   meta: Record<string, unknown>;
   details: FeatureDetails[];
@@ -868,6 +869,8 @@ export interface PendingChoice {
 
 export interface ResolvedSource {
   source: string;
+  path?: string;
+  parent_class?: string;
   kind: SourceDocKind;
   level?: number;
   features: FeatureDetails[];
@@ -934,12 +937,18 @@ export interface ResolvedCaster {
 
 export interface SourceDocInput {
   $name: string;
+  $path?: string;
   $contents?: string;
   [key: string]: unknown;
 }
 
 export declare function parseSourceDoc(raw: SourceDocInput, kind: SourceDocKind): SourceDoc;
 export declare function parseSourceDocs(raws: SourceDocInput[], kind: SourceDocKind): Record<string, SourceDoc>;
+export declare function lookupSubclass(
+  subclasses: Record<string, SourceDoc>,
+  className: string,
+  subclassKey: string
+): SourceDoc | undefined;
 export declare function resolveFeatures(decl: CharacterDecl, lib: CompendiumLib): ResolvedView;
 
 /**

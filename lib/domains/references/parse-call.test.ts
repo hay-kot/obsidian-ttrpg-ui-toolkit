@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { evaluateFilter, parseFilterExpr } from "./filter-expr";
 import { CALL_PATTERN, matchAllCalls, parseArgs, parseCall } from "./parse-call";
 
 describe("parseArgs", () => {
@@ -341,5 +342,24 @@ describe("matchAllCalls", () => {
     expect(m.chain.map((c) => c.fn)).toEqual(["filter", "facets", "highlight"]);
     // An option alone is still the call's function.
     expect(parseCall("@[[note]].highlight()")!.fn).toBe("highlight");
+  });
+});
+
+describe("filter-expr", () => {
+  it("strips surrounding quotes in filter values", () => {
+    const expr = parseFilterExpr('source contains "The Old Margreve"')!;
+    expect(expr).toEqual({ type: "contains", field: "source", value: "The Old Margreve" });
+    expect(
+      evaluateFilter(expr, { source: 'From **Tales of the Valiant** "The Old Margreve" by **Kobold Press**.' })
+    ).toBe(true);
+    expect(evaluateFilter(expr, { source: 'From **Tales of the Valiant** "Night Hunters" by **Kobold Press**.' })).toBe(
+      false
+    );
+  });
+
+  it("resolves leading-dot frontmatter keys like .SUBCLASS.parent_class", () => {
+    const expr = parseFilterExpr(".SUBCLASS.parent_class == Druid")!;
+    expect(evaluateFilter(expr, { ".SUBCLASS": { parent_class: "Druid" } })).toBe(true);
+    expect(evaluateFilter(expr, { ".SUBCLASS": { parent_class: "Cleric" } })).toBe(false);
   });
 });

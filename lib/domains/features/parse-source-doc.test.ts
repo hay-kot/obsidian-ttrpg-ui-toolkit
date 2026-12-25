@@ -210,6 +210,30 @@ describe("parseSourceDocs", () => {
     expect(Object.keys(map).sort()).toEqual(["Cleric", "Fighter"]);
     expect(map.Cleric.details.length).toBeGreaterThan(0);
   });
+
+  it("indexes subclasses under parent_class-scoped keys so shared bare names do not collide", () => {
+    const map = parseSourceDocs(
+      [
+        {
+          $name: "Chaos",
+          $path: "tales-of-the-valiant/worldbuilding/traits/subclasses/barbarian/Chaos.md",
+          $contents: "```rpg feature.details\nname: Chaos Conduit\nlevel: 3\n```",
+          ".SUBCLASS": { parent_class: "Barbarian" },
+        },
+        {
+          $name: "Chaos",
+          $path: "tales-of-the-valiant/worldbuilding/traits/subclasses/sorcerer/Chaos.md",
+          $contents: "```rpg feature.details\nname: Volatile Magic\nlevel: 3\n```",
+          ".SUBCLASS": { parent_class: "Sorcerer" },
+        },
+      ],
+      "subclass"
+    );
+    expect(map["Barbarian:Chaos"].details[0].name).toBe("Chaos Conduit");
+    expect(map["Barbarian:Chaos"].path).toBe("tales-of-the-valiant/worldbuilding/traits/subclasses/barbarian/Chaos.md");
+    expect(map["Sorcerer:Chaos"].details[0].name).toBe("Volatile Magic");
+    expect(map["sorcerer/Chaos"].details[0].name).toBe("Volatile Magic");
+  });
 });
 
 describe("parseSourceDoc — feature.level attachment", () => {

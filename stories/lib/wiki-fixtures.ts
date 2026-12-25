@@ -35,11 +35,14 @@ const rawClasses = import.meta.glob("../../../testing-vault/tales-of-the-valiant
   eager: true,
 }) as Record<string, string>;
 
-const rawSubclasses = import.meta.glob("../../../testing-vault/tales-of-the-valiant/compendium/subclasses/*.md", {
-  query: "?raw",
-  import: "default",
-  eager: true,
-}) as Record<string, string>;
+const rawSubclasses = import.meta.glob(
+  "../../../testing-vault/tales-of-the-valiant/worldbuilding/traits/subclasses/**/*.md",
+  {
+    query: "?raw",
+    import: "default",
+    eager: true,
+  }
+) as Record<string, string>;
 
 const rawLineages = import.meta.glob("../../../testing-vault/tales-of-the-valiant/compendium/lineages/*.md", {
   query: "?raw",
