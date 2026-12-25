@@ -810,6 +810,36 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
   var React = __toESM(__require("react"));
   var import_rpg_ui_toolkit = __require("rpg-ui-toolkit");
 
+  // vault:tales-of-the-valiant/config/entities/character.common.ts
+  function cleanNoteStem(raw) {
+    let cur = raw;
+    while (Array.isArray(cur)) cur = cur[0];
+    if (typeof cur !== "string") return "";
+    return cur.replace(/^!\[\[/, "").replace(/^\[\[/, "").replace(/\]\]$/, "").split("|")[0].split("/").pop().replace(/\.[a-z0-9]+$/i, "").trim().toLowerCase();
+  }
+  function isMagicStyleAccessEnabled(opts) {
+    var _a, _b, _c, _d;
+    if (typeof ((_a = opts.spellsBlock) == null ? void 0 : _a.style_access) === "boolean") {
+      return opts.spellsBlock.style_access;
+    }
+    const optedPcs = opts.magicStyleRulePcs;
+    if (!optedPcs || Object.keys(optedPcs).length === 0) return false;
+    if (opts.noteKey && opts.noteKey !== "default") {
+      const stem4 = cleanNoteStem(opts.noteKey);
+      if (stem4 && optedPcs[stem4]) return true;
+    }
+    const b = opts.blocks;
+    const candidates = [(_b = opts.frontmatter) == null ? void 0 : _b.token_image, (_c = b == null ? void 0 : b.health) == null ? void 0 : _c.portrait, (_d = b == null ? void 0 : b.sheet) == null ? void 0 : _d.portrait];
+    for (const raw of candidates) {
+      const base = cleanNoteStem(raw);
+      if (!base) continue;
+      if (optedPcs[base]) return true;
+      const stripped = base.replace(/\s+token(?:\s+\d+)?$/i, "").replace(/\s+\d+$/, "").trim();
+      if (stripped && optedPcs[stripped]) return true;
+    }
+    return false;
+  }
+
   // vault:tales-of-the-valiant/config/entities/roll-card.ts
   function rollBucket(roll, hurts) {
     const attacks = roll.form === "melee" || roll.form === "ranged" || roll.form === "spell";
@@ -827,14 +857,22 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
   }
 
   // vault:tales-of-the-valiant/config/blocks/character/rolls.tsx
-  function deriveRollRows(manual, blocks, lookup) {
+  function deriveRollRows(manual, blocks, lookup, frontmatter3, noteKey) {
     const stats2 = resolveWielderStats(blocks);
     const characterLevel = resolveCharacterLevel(blocks);
     const equip = resolveEquipState(blocks, lookup);
     const resolvedCasters = resolveCasters(blocks, lookup);
+    const spellsBlock = blocks == null ? void 0 : blocks.spells;
+    const styleAccessEnabled = isMagicStyleAccessEnabled({
+      spellsBlock,
+      blocks,
+      frontmatter: frontmatter3,
+      magicStyleRulePcs: lookup == null ? void 0 : lookup.$magicStyleRulePcs,
+      noteKey
+    });
     const rawRows = [
       ...deriveWeaponRows(blocks, lookup, stats2, equip),
-      ...deriveSpellRows(blocks, lookup, stats2, resolvedCasters, characterLevel),
+      ...deriveSpellRows(blocks, lookup, stats2, resolvedCasters, characterLevel, styleAccessEnabled),
       ...deriveFeatureRows(blocks, lookup, characterLevel),
       ...deriveManualRows(manual)
     ];
@@ -917,8 +955,15 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
       ...inflicts ? { inflicts } : {}
     };
   }
-  var rolls = ({ self, blocks, lookup }) => {
-    const { rows, stats: stats2, characterLevel } = deriveRollRows(self.rolls, blocks, lookup);
+  var rolls = ({ self, blocks, frontmatter: frontmatter3, lookup }) => {
+    const noteKey = useNoteKey();
+    const { rows, stats: stats2, characterLevel } = deriveRollRows(
+      self.rolls,
+      blocks,
+      lookup,
+      frontmatter3,
+      noteKey
+    );
     return /* @__PURE__ */ React.createElement("section", { "aria-details": "Character Rolls", className: "rpg-rolls" }, rows.length === 0 ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("header", { className: "rpg-tag-heading" }, /* @__PURE__ */ React.createElement("span", null, "Rolls")), /* @__PURE__ */ React.createElement("p", { className: "rpg-rolls__empty" }, /* @__PURE__ */ React.createElement("em", null, "No rolls available."))) : /* @__PURE__ */ React.createElement("div", { className: "rpg-rolls__scroll" }, /* @__PURE__ */ React.createElement("table", { className: "rpg-rolls__table" }, /* @__PURE__ */ React.createElement("thead", { className: "rpg-rolls__head-band" }, /* @__PURE__ */ React.createElement("tr", null, /* @__PURE__ */ React.createElement("th", { className: "rpg-rolls__head-label" }, "Rolls"), /* @__PURE__ */ React.createElement("th", null, "Hit"), /* @__PURE__ */ React.createElement("th", null, "DC"), /* @__PURE__ */ React.createElement("th", null, "Range"), /* @__PURE__ */ React.createElement("th", null, "Damage"), /* @__PURE__ */ React.createElement("th", null, "Cost"), /* @__PURE__ */ React.createElement("th", null, "Effects"))), /* @__PURE__ */ React.createElement("tbody", null, rows.map((row) => /* @__PURE__ */ React.createElement(RollRowUI, { key: row.id, row, blocks, stats: stats2, characterLevel }))))));
   };
   function useNoteKey() {
@@ -977,9 +1022,17 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
     stats: stats2,
     characterLevel
   }) {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p;
     const noteKey = useNoteKey();
-    const baseRoll = row.roll;
+    const themeRolls = (_a = row.themeRolls) != null ? _a : [];
+    const defaultThemeIdx = React.useMemo(() => {
+      if (themeRolls.length <= 1) return 0;
+      const idx = themeRolls.findIndex((t) => t.roll.name === row.roll.name);
+      return idx >= 0 ? idx : 0;
+    }, [themeRolls, row.roll.name]);
+    const [themeIdxRaw, setThemeIdx] = usePersistentNumber(`${noteKey}:rolls:${row.id}:theme`, defaultThemeIdx);
+    const activeThemeIdx = themeRolls.length > 1 ? (themeIdxRaw != null ? themeIdxRaw : defaultThemeIdx) % themeRolls.length : 0;
+    const baseRoll = themeRolls.length > 1 ? themeRolls[activeThemeIdx].roll : row.roll;
     const declaredCircles = React.useMemo(() => {
       var _a2, _b2;
       const raw = [
@@ -988,7 +1041,7 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
         ...Object.keys((_b2 = baseRoll.upcast) != null ? _b2 : {}).map(Number)
       ].filter((n) => typeof n === "number" && Number.isFinite(n));
       return Array.from(new Set(raw)).sort((a, b) => a - b);
-    }, [baseRoll.circle, baseRoll.upcast, (_a = row.downcastRoll) == null ? void 0 : _a.circle]);
+    }, [baseRoll.circle, baseRoll.upcast, (_b = row.downcastRoll) == null ? void 0 : _b.circle]);
     const { castable, anyAvailable } = filterCastableCircles(declaredCircles, row.caster, blocks);
     const [upcastCircleRaw, setUpcastCircle] = usePersistentNumber(`${noteKey}:rolls:${row.id}:upcast`, baseRoll.circle);
     const upcastCircle = React.useMemo(() => {
@@ -998,7 +1051,7 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
       const normalOrHigher = baseRoll.circle != null ? castable.find((c) => c >= baseRoll.circle) : void 0;
       return normalOrHigher != null ? normalOrHigher : castable[castable.length - 1];
     }, [upcastCircleRaw, castable, baseRoll.circle]);
-    const swapOptions = (_c = (_b = baseRoll.swapOn) == null ? void 0 : _b.options) != null ? _c : [];
+    const swapOptions = (_d = (_c = baseRoll.swapOn) == null ? void 0 : _c.options) != null ? _d : [];
     const swapInitialIdx = React.useMemo(() => {
       if (!baseRoll.swapOn) return 0;
       const baseValue = baseRoll.swapOn.field === "range" ? baseRoll.range : baseRoll.name;
@@ -1007,7 +1060,7 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
     }, [baseRoll, swapOptions]);
     const [swapIndexRaw, setSwapIndex] = usePersistentNumber(`${noteKey}:rolls:${row.id}:swap`, swapInitialIdx);
     const swapIndex = swapIndexRaw != null ? swapIndexRaw : swapInitialIdx;
-    const [costAmountRaw, setCostAmount] = usePersistentNumber(`${noteKey}:rolls:${row.id}:cost`, (_d = baseRoll.cost) == null ? void 0 : _d.amount);
+    const [costAmountRaw, setCostAmount] = usePersistentNumber(`${noteKey}:rolls:${row.id}:cost`, (_e = baseRoll.cost) == null ? void 0 : _e.amount);
     const costAmount = costAmountRaw;
     let roll = baseRoll;
     if (row.downcastRoll && upcastCircle != null && upcastCircle === row.downcastRoll.circle) {
@@ -1022,12 +1075,12 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
       else roll = { ...roll, name: opt.value };
     }
     const name = roll.name || row.sourceNote;
-    const dcText = roll.save ? `${roll.save.ability} ${(_e = roll.save.dc) != null ? _e : "\u2014"}` : "";
+    const dcText = roll.save ? `${roll.save.ability} ${(_f = roll.save.dc) != null ? _f : "\u2014"}` : "";
     const formHasHit = roll.form === "melee" || roll.form === "ranged" || roll.form === "spell";
-    const hitText = formHasHit ? (_f = roll.to_hit) != null ? _f : "" : "";
+    const hitText = formHasHit ? (_g = roll.to_hit) != null ? _g : "" : "";
     const slotGated = row.kind === "spell" && declaredCircles.length > 0 && !anyAvailable;
     const available = row.available && !slotGated;
-    const unavailReason = !row.available ? `Unavailable: needs ${(_g = roll.requires) != null ? _g : "equip"}` : slotGated ? "Unavailable: out of spell slots" : void 0;
+    const unavailReason = !row.available ? `Unavailable: needs ${(_h = roll.requires) != null ? _h : "equip"}` : slotGated ? "Unavailable: out of spell slots" : void 0;
     const cycleUpcast = () => {
       if (castable.length <= 1) return;
       const active = upcastCircle != null ? upcastCircle : castable[0];
@@ -1039,7 +1092,11 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
       if (swapOptions.length <= 1) return;
       setSwapIndex((swapIndex + 1) % swapOptions.length);
     };
-    const resolvedCostMax = resolveCostMax((_h = baseRoll.cost) == null ? void 0 : _h.max, {
+    const cycleTheme = () => {
+      if (themeRolls.length <= 1) return;
+      setThemeIdx((activeThemeIdx + 1) % themeRolls.length);
+    };
+    const resolvedCostMax = resolveCostMax((_i = baseRoll.cost) == null ? void 0 : _i.max, {
       pb: stats2.pb,
       characterLevel,
       sourceLevel: row.sourceLevel
@@ -1051,7 +1108,17 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
       const next = current >= resolvedCostMax ? 1 : current + 1;
       setCostAmount(next);
     };
-    return /* @__PURE__ */ React.createElement("tr", { "data-form": roll.form, "data-available": available ? "true" : "false", "aria-description": unavailReason }, /* @__PURE__ */ React.createElement("td", { className: "rpg-rolls__name" }, /* @__PURE__ */ React.createElement(FormCell, { roll: baseRoll, effectiveCircle: upcastCircle, onCycle: cycleUpcast, canCycle: castable.length > 1 }), /* @__PURE__ */ React.createElement(
+    return /* @__PURE__ */ React.createElement("tr", { "data-form": roll.form, "data-available": available ? "true" : "false", "aria-description": unavailReason }, /* @__PURE__ */ React.createElement("td", { className: "rpg-rolls__name" }, /* @__PURE__ */ React.createElement(FormCell, { roll: baseRoll, effectiveCircle: upcastCircle, onCycle: cycleUpcast, canCycle: castable.length > 1 }), themeRolls.length > 1 ? /* @__PURE__ */ React.createElement(
+      "button",
+      {
+        type: "button",
+        className: "rpg-rolls__swap-btn",
+        onClick: cycleTheme,
+        "aria-label": `${name} (${(_k = (_j = themeRolls[activeThemeIdx]) == null ? void 0 : _j.key) != null ? _k : "theme"}). Click to cycle cantrip theme.`,
+        "data-tip": `Theme: ${(_m = (_l = themeRolls[activeThemeIdx]) == null ? void 0 : _l.key) != null ? _m : name} \u2014 click to cycle`
+      },
+      name
+    ) : /* @__PURE__ */ React.createElement(
       SwapOrText,
       {
         field: "name",
@@ -1060,11 +1127,11 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
         onCycle: cycleSwap,
         fallback: /* @__PURE__ */ React.createElement("a", { className: "internal-link", href: row.sourceNote, "data-href": row.sourceNote }, name)
       }
-    )), /* @__PURE__ */ React.createElement("td", { className: "rpg-rolls__hit" }, hitText), /* @__PURE__ */ React.createElement("td", { className: "rpg-rolls__dc" }, dcText), /* @__PURE__ */ React.createElement("td", { className: "rpg-rolls__range" }, /* @__PURE__ */ React.createElement(SwapOrText, { field: "range", value: (_i = roll.range) != null ? _i : "", swapOn: baseRoll.swapOn, onCycle: cycleSwap })), /* @__PURE__ */ React.createElement("td", { className: "rpg-rolls__damage" }, /* @__PURE__ */ React.createElement(DamageCell, { damage: roll.damage })), /* @__PURE__ */ React.createElement("td", { className: "rpg-rolls__cost" }, /* @__PURE__ */ React.createElement(
+    )), /* @__PURE__ */ React.createElement("td", { className: "rpg-rolls__hit" }, hitText), /* @__PURE__ */ React.createElement("td", { className: "rpg-rolls__dc" }, dcText), /* @__PURE__ */ React.createElement("td", { className: "rpg-rolls__range" }, /* @__PURE__ */ React.createElement(SwapOrText, { field: "range", value: (_n = roll.range) != null ? _n : "", swapOn: baseRoll.swapOn, onCycle: cycleSwap })), /* @__PURE__ */ React.createElement("td", { className: "rpg-rolls__damage" }, /* @__PURE__ */ React.createElement(DamageCell, { damage: roll.damage })), /* @__PURE__ */ React.createElement("td", { className: "rpg-rolls__cost" }, /* @__PURE__ */ React.createElement(
       CostCell,
       {
         cost: roll.cost,
-        amount: (_k = costAmount != null ? costAmount : (_j = roll.cost) == null ? void 0 : _j.amount) != null ? _k : 1,
+        amount: (_p = costAmount != null ? costAmount : (_o = roll.cost) == null ? void 0 : _o.amount) != null ? _p : 1,
         resolvedMax: resolvedCostMax,
         onCycle: cycleCost
       }
@@ -1449,6 +1516,7 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
           tier: (_b = c.tier) != null ? _b : "none",
           level: typeof c.level === "number" ? c.level : 0,
           pool: c.pool,
+          cantrip_pool: c.cantrip_pool,
           style: c.style
         });
       }
@@ -1456,8 +1524,8 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
     }
     return out;
   }
-  function deriveSpellRows(blocks, lookup, stats2, casters, characterLevel) {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n;
+  function deriveSpellRows(blocks, lookup, stats2, casters, characterLevel, styleAccessEnabled = false) {
+    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s;
     const spellsBlock = blocks == null ? void 0 : blocks.spells;
     const castersState = (_a = spellsBlock == null ? void 0 : spellsBlock.casters) != null ? _a : {};
     const blockStyles = Array.isArray(spellsBlock == null ? void 0 : spellsBlock.style) ? spellsBlock.style : typeof (spellsBlock == null ? void 0 : spellsBlock.style) === "string" ? [spellsBlock.style] : [];
@@ -1473,57 +1541,85 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
       const maxSlots = slotsForCaster(resolved.tier, resolved.level);
       const maxCircle = maxSlots.reduce((m, n, i) => n > 0 ? i + 1 : m, 0);
       const casterMagics = (0, import_rpg_ui_toolkit.extractPoolMagics)(resolved.pool);
-      const casterStyles = [...(_c = resolved.style) != null ? _c : [], ...blockStyles];
-      const pool = [...(_d = state.cantrips) != null ? _d : [], ...flattenSpellLevels(state.prepared), ...flattenSpellLevels(state.known)];
+      const cantripMagics = (0, import_rpg_ui_toolkit.extractPoolMagics)((_c = resolved.cantrip_pool) != null ? _c : resolved.pool);
+      const casterStyles = styleAccessEnabled ? [...(_d = resolved.style) != null ? _d : [], ...blockStyles] : [];
+      const cantripSet = new Set(((_e = state.cantrips) != null ? _e : []).map(stripWikilink).filter(Boolean));
+      const pool = [...(_f = state.cantrips) != null ? _f : [], ...flattenSpellLevels(state.prepared), ...flattenSpellLevels(state.known)];
       for (const raw of pool) {
         const name = stripWikilink(raw);
         if (!name || seen.has(name)) continue;
         seen.add(name);
         const body = library[name];
         if (!body) continue;
+        const isCantripPick = cantripSet.has(name);
         const variantRes = (0, import_rpg_ui_toolkit.resolveSpellVariantForCaster)(
           body,
           {
-            selectedTheme: (_e = state.themes) == null ? void 0 : _e[name],
-            casterMagics,
+            selectedTheme: (_g = state.themes) == null ? void 0 : _g[name],
+            casterMagics: isCantripPick ? cantripMagics : casterMagics,
             casterStyles,
-            maxCircle: resolved.tier !== "none" ? maxCircle : void 0
+            maxCircle: isCantripPick ? 0 : resolved.tier !== "none" ? maxCircle : void 0
           },
           name
         );
+        let themeRolls;
+        if (variantRes.baseCircle === 0 && variantRes.eligibleThemes.length > 1) {
+          const built = [];
+          for (const tv of variantRes.eligibleThemes) {
+            const tRoll = tv.body.roll;
+            if (!tRoll) continue;
+            const tName = (_h = tRoll.name) != null ? _h : typeof tv.body.name === "string" && tv.body.name.trim() ? tv.body.name.trim() : tv.key || name;
+            const tFilled = {
+              ...tRoll,
+              name: tName,
+              circle: 0,
+              upcast: void 0,
+              to_hit: tRoll.form === "spell" ? (_i = tRoll.to_hit) != null ? _i : toHit : tRoll.to_hit,
+              save: tRoll.save ? { ...tRoll.save, dc: (_j = tRoll.save.dc) != null ? _j : dc } : tRoll.save
+            };
+            built.push({ key: tv.key, roll: resolveLeveled(tFilled, "spell", void 0, characterLevel) });
+          }
+          if (built.length > 1) themeRolls = built;
+        }
         const roll = variantRes.active.roll;
-        if (!roll) continue;
-        const displayName = (_f = roll.name) != null ? _f : typeof variantRes.active.name === "string" && variantRes.active.name.trim() ? variantRes.active.name.trim() : name;
-        const filled = {
-          ...roll,
-          name: displayName,
-          circle: (_g = variantRes.effectiveCircle) != null ? _g : roll.circle,
-          // Early-downcast spells never scale by slot; higher slots cast normal mode once unlocked.
-          upcast: variantRes.mode === "theme" ? roll.upcast : void 0,
-          to_hit: roll.form === "spell" ? (_h = roll.to_hit) != null ? _h : toHit : roll.to_hit,
-          save: roll.save ? { ...roll.save, dc: (_i = roll.save.dc) != null ? _i : dc } : roll.save
-        };
-        const leveled = resolveLeveled(filled, "spell", void 0, characterLevel);
+        if (!roll && (!themeRolls || themeRolls.length === 0)) continue;
+        let leveled;
+        if (roll) {
+          const displayName = (_k = roll.name) != null ? _k : typeof variantRes.active.name === "string" && variantRes.active.name.trim() ? variantRes.active.name.trim() : name;
+          const filled = {
+            ...roll,
+            name: displayName,
+            circle: (_l = variantRes.effectiveCircle) != null ? _l : roll.circle,
+            // Early-downcast spells never scale by slot; higher slots cast normal mode once unlocked.
+            upcast: variantRes.mode === "theme" ? roll.upcast : void 0,
+            to_hit: roll.form === "spell" ? (_m = roll.to_hit) != null ? _m : toHit : roll.to_hit,
+            save: roll.save ? { ...roll.save, dc: (_n = roll.save.dc) != null ? _n : dc } : roll.save
+          };
+          leveled = resolveLeveled(filled, "spell", void 0, characterLevel);
+        } else {
+          leveled = themeRolls[0].roll;
+        }
         let downcastRoll;
-        const rawDownRoll = (_j = variantRes.downcastVariant) == null ? void 0 : _j.body.roll;
-        if (variantRes.mode === "theme" && rawDownRoll && variantRes.downcastCircle != null && variantRes.downcastCircle < ((_k = leveled.circle) != null ? _k : Infinity)) {
+        const rawDownRoll = (_o = variantRes.downcastVariant) == null ? void 0 : _o.body.roll;
+        if (variantRes.mode === "theme" && rawDownRoll && variantRes.downcastCircle != null && variantRes.downcastCircle < ((_p = leveled.circle) != null ? _p : Infinity)) {
           const downBody = variantRes.downcastVariant.body;
-          const downName = (_l = rawDownRoll.name) != null ? _l : typeof downBody.name === "string" && downBody.name.trim() ? downBody.name.trim() : variantRes.downcastVariant.key || name;
+          const downName = (_q = rawDownRoll.name) != null ? _q : typeof downBody.name === "string" && downBody.name.trim() ? downBody.name.trim() : variantRes.downcastVariant.key || name;
           const filledDown = {
             ...rawDownRoll,
             name: downName,
             circle: variantRes.downcastCircle,
             upcast: void 0,
-            to_hit: rawDownRoll.form === "spell" ? (_m = rawDownRoll.to_hit) != null ? _m : toHit : rawDownRoll.to_hit,
-            save: rawDownRoll.save ? { ...rawDownRoll.save, dc: (_n = rawDownRoll.save.dc) != null ? _n : dc } : rawDownRoll.save
+            to_hit: rawDownRoll.form === "spell" ? (_r = rawDownRoll.to_hit) != null ? _r : toHit : rawDownRoll.to_hit,
+            save: rawDownRoll.save ? { ...rawDownRoll.save, dc: (_s = rawDownRoll.save.dc) != null ? _s : dc } : rawDownRoll.save
           };
           downcastRoll = resolveLeveled(filledDown, "spell", void 0, characterLevel);
         }
         rows.push({
-          id: `spell:${source}:${name}:${variantRes.activeKey}`,
+          id: variantRes.baseCircle === 0 ? `spell:${source}:${name}` : `spell:${source}:${name}:${variantRes.activeKey}`,
           kind: "spell",
           roll: leveled,
           ...downcastRoll ? { downcastRoll } : {},
+          ...themeRolls ? { themeRolls } : {},
           sourceNote: name,
           caster: resolved
         });
@@ -1725,11 +1821,15 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
   var header = ({ self, lookup, expressions, trigger }) => {
     var _a;
     return /* @__PURE__ */ React2.createElement(import_rpg_ui_toolkit2.Header.Banner, { label: "Character", background: self.banner, distribution: "2 1" }, /* @__PURE__ */ React2.createElement("hgroup", { "aria-details": "Name & Summary" }, /* @__PURE__ */ React2.createElement(import_rpg_ui_toolkit2.Title, null), /* @__PURE__ */ React2.createElement(import_rpg_ui_toolkit2.Line.Pills, null, self.classes && self.classes.map((cls, i) => {
-      var _a2, _b;
+      var _a2, _b, _c, _d;
       const classLink = bareLink(cls.name);
       const classLabel = linkLabel(cls.name);
-      const subclassLink = bareLink((_a2 = cls.sub) != null ? _a2 : cls.subclass);
-      const subclassLabel = linkLabel((_b = cls.sub) != null ? _b : cls.subclass);
+      const rawSub = (_a2 = cls.sub) != null ? _a2 : cls.subclass;
+      const rawSubLink = bareLink(rawSub);
+      const subclassLabel = linkLabel(rawSub);
+      const subMap = (_b = lookup.$compendium) == null ? void 0 : _b.subclasses;
+      const resolvedSubDoc = rawSubLink && !rawSubLink.includes("/") && subMap ? (_d = (_c = subMap[`${classLabel}:${rawSubLink}`]) != null ? _c : subMap[`${classLabel.toLowerCase()}/${rawSubLink}`]) != null ? _d : subMap[rawSubLink] : void 0;
+      const subclassLink = (resolvedSubDoc == null ? void 0 : resolvedSubDoc.path) ? resolvedSubDoc.path.replace(/\.md$/i, "") : rawSubLink;
       return /* @__PURE__ */ React2.createElement(React2.Fragment, { key: `class-${i}` }, /* @__PURE__ */ React2.createElement(import_rpg_ui_toolkit2.Pill.Link, { link: classLink }, cls.level != null ? `${classLabel} ${cls.level}` : classLabel), subclassLink && /* @__PURE__ */ React2.createElement(import_rpg_ui_toolkit2.Pill.Link, { link: subclassLink }, subclassLabel));
     }), self.lineage && /* @__PURE__ */ React2.createElement(PillRef, { details: self.lineage }), self.heritage && /* @__PURE__ */ React2.createElement(PillRef, { details: self.heritage }), self.background && /* @__PURE__ */ React2.createElement(PillRef, { details: self.background }))), /* @__PURE__ */ React2.createElement("fieldset", { "aria-details": "Leveling" }, /* @__PURE__ */ React2.createElement(import_rpg_ui_toolkit2.Line.BigElements, null, /* @__PURE__ */ React2.createElement(import_rpg_ui_toolkit2.Line.Buttons, null, /* @__PURE__ */ React2.createElement(import_rpg_ui_toolkit2.Button.Trigger, { onClick: () => trigger("short-rest"), "aria-label": "Short Rest" }, /* @__PURE__ */ React2.createElement(import_rpg_ui_toolkit2.Lucide.UtensilsCrossed, { size: 28, strokeWidth: 1 })), /* @__PURE__ */ React2.createElement(import_rpg_ui_toolkit2.Button.Trigger, { onClick: () => trigger("long-rest"), "aria-label": "Long Rest" }, /* @__PURE__ */ React2.createElement(import_rpg_ui_toolkit2.Lucide.FlameKindling, { size: 28, strokeWidth: 1 }))), /* @__PURE__ */ React2.createElement(
       import_rpg_ui_toolkit2.Level.Inspirational,
@@ -2975,7 +3075,11 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
         var _a2, _b2;
         const row = mergeTraitMaps(classByLevel[lvl], subByLevel[lvl]);
         if (sub && lvl === subUnlockLevel) {
-          row["Subclass"] = [...(_a2 = row["Subclass"]) != null ? _a2 : [], `[[${sub.source}]]`];
+          const subHref = sub.path ? sub.path.replace(/\.md$/i, "") : sub.source;
+          row["Subclass"] = [
+            ...(_a2 = row["Subclass"]) != null ? _a2 : [],
+            subHref !== sub.source ? `[[${subHref}|${sub.source}]]` : `[[${sub.source}]]`
+          ];
         }
         const grants = grantsAtLevel(caster, lvl).map(grantToWikilink);
         if (grants.length > 0) {
@@ -3652,20 +3756,29 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
         "aria-details": "Enabling Source"
       },
       enablerSource
-    ), hasVariantControls && /* @__PURE__ */ React9.createElement("div", { className: "rpg-spell-entry-variants" }, showThemePicker && resolved && /* @__PURE__ */ React9.createElement("span", { className: "rpg-spell-entry-theme-group", role: "group", "aria-label": `Long-rest theme for ${stem4}` }, /* @__PURE__ */ React9.createElement("span", { className: "rpg-spell-entry-variants-label" }, "Long-Rest Theme:"), /* @__PURE__ */ React9.createElement("span", { className: "rpg-spell-entry-seg" }, resolved.eligibleThemes.map((v) => {
-      const pressed = resolved.themeVariant.key === v.key;
-      return /* @__PURE__ */ React9.createElement(
-        "button",
-        {
-          key: v.key,
-          type: "button",
-          "aria-pressed": pressed,
-          disabled: !onSelectTheme,
-          onClick: () => onSelectTheme == null ? void 0 : onSelectTheme(v.key)
-        },
-        v.key
-      );
-    }))), showEarlyDowncast && resolved && /* @__PURE__ */ React9.createElement("span", { className: "rpg-spell-entry-downcast-pill", "data-mode": "early" }, /* @__PURE__ */ React9.createElement(import_rpg_ui_toolkit8.Lucide.ArrowDown, { size: 11, strokeWidth: 2.2, "aria-hidden": "true" }), /* @__PURE__ */ React9.createElement("span", null, ordinal((_b = resolved.effectiveCircle) != null ? _b : 1), "-circle downcast", resolved.baseCircle ? ` \xB7 full ${stem4} unlocks at ${ordinal(resolved.baseCircle)} Circle` : ""))), subParts.length > 0 && /* @__PURE__ */ React9.createElement("span", { className: "rpg-spell-entry-subline" }, subParts.map((p, i) => /* @__PURE__ */ React9.createElement(React9.Fragment, { key: p.key }, i > 0 && /* @__PURE__ */ React9.createElement("span", { className: "rpg-spell-entry-sep" }, " \xB7 "), /* @__PURE__ */ React9.createElement("small", { "aria-details": p.label }, p.value)))), showDowncastInspection && (resolved == null ? void 0 : resolved.downcastVariant) && /* @__PURE__ */ React9.createElement(
+    ), hasVariantControls && /* @__PURE__ */ React9.createElement("div", { className: "rpg-spell-entry-variants" }, showThemePicker && resolved && /* @__PURE__ */ React9.createElement(
+      "span",
+      {
+        className: "rpg-spell-entry-theme-group",
+        role: "group",
+        "aria-label": `${resolved.baseCircle === 0 ? "At-cast" : "Long-rest"} theme for ${stem4}`
+      },
+      /* @__PURE__ */ React9.createElement("span", { className: "rpg-spell-entry-variants-label" }, resolved.baseCircle === 0 ? "Theme:" : "Long-Rest Theme:"),
+      /* @__PURE__ */ React9.createElement("span", { className: "rpg-spell-entry-seg" }, resolved.eligibleThemes.map((v) => {
+        const pressed = resolved.themeVariant.key === v.key;
+        return /* @__PURE__ */ React9.createElement(
+          "button",
+          {
+            key: v.key,
+            type: "button",
+            "aria-pressed": pressed,
+            disabled: !onSelectTheme,
+            onClick: () => onSelectTheme == null ? void 0 : onSelectTheme(v.key)
+          },
+          v.key
+        );
+      }))
+    ), showEarlyDowncast && resolved && /* @__PURE__ */ React9.createElement("span", { className: "rpg-spell-entry-downcast-pill", "data-mode": "early" }, /* @__PURE__ */ React9.createElement(import_rpg_ui_toolkit8.Lucide.ArrowDown, { size: 11, strokeWidth: 2.2, "aria-hidden": "true" }), /* @__PURE__ */ React9.createElement("span", null, ordinal((_b = resolved.effectiveCircle) != null ? _b : 1), "-circle downcast", resolved.baseCircle ? ` \xB7 full ${stem4} unlocks at ${ordinal(resolved.baseCircle)} Circle` : ""))), subParts.length > 0 && /* @__PURE__ */ React9.createElement("span", { className: "rpg-spell-entry-subline" }, subParts.map((p, i) => /* @__PURE__ */ React9.createElement(React9.Fragment, { key: p.key }, i > 0 && /* @__PURE__ */ React9.createElement("span", { className: "rpg-spell-entry-sep" }, " \xB7 "), /* @__PURE__ */ React9.createElement("small", { "aria-details": p.label }, p.value)))), showDowncastInspection && (resolved == null ? void 0 : resolved.downcastVariant) && /* @__PURE__ */ React9.createElement(
       DowncastInspection,
       {
         noteKey,
@@ -3885,12 +3998,23 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
     noteKey,
     abilityMod,
     proficiencyBonus,
-    extraStyles
+    extraStyles,
+    styleAccessEnabled
   }) {
     const slots = slotsForCaster(caster.tier, caster.level);
     const highest = slots.reduce((max, n, i) => n > 0 ? i + 1 : max, 0);
     const casterMagics = React9.useMemo(() => (0, import_rpg_ui_toolkit8.extractPoolMagics)(caster.pool), [caster.pool]);
-    const casterStyles = React9.useMemo(() => mergeCasterStyles(caster, extraStyles), [caster, extraStyles]);
+    const cantripMagics = React9.useMemo(
+      () => {
+        var _a;
+        return (0, import_rpg_ui_toolkit8.extractPoolMagics)((_a = caster.cantrip_pool) != null ? _a : caster.pool);
+      },
+      [caster.cantrip_pool, caster.pool]
+    );
+    const casterStyles = React9.useMemo(
+      () => styleAccessEnabled ? mergeCasterStyles(caster, extraStyles) : [],
+      [caster, extraStyles, styleAccessEnabled]
+    );
     const saveDc = 8 + proficiencyBonus + abilityMod;
     return /* @__PURE__ */ React9.createElement("article", { "aria-label": `Spellcasting \xB7 ${caster.source}`, className: "rpg-caster" }, /* @__PURE__ */ React9.createElement("header", { className: "rpg-caster-header" }, /* @__PURE__ */ React9.createElement("span", null, "Spellcasting \xB7 ", caster.source, /* @__PURE__ */ React9.createElement("small", { className: "rpg-caster-meta" }, caster.ability ? /* @__PURE__ */ React9.createElement(React9.Fragment, null, " ", "\xB7 ", caster.ability, " ", signed2(abilityMod), " \xB7 DC ", saveDc) : /* @__PURE__ */ React9.createElement(React9.Fragment, null, " ", "\xB7 ", /* @__PURE__ */ React9.createElement("em", null, "pick ability")), " ", "\xB7 ", caster.type === "prepared" ? "prepared" : "known", caster.tier !== "none" && /* @__PURE__ */ React9.createElement(React9.Fragment, null, " \xB7 ", caster.tier, "-caster")))), /* @__PURE__ */ React9.createElement("div", { className: "rpg-caster-body" }, (() => {
       const cantripEntries = bundleForCircle(
@@ -3898,7 +4022,7 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
         state,
         0,
         spells2,
-        casterMagics,
+        cantripMagics,
         casterStyles,
         highest
       );
@@ -3915,7 +4039,7 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
           entries: cantripEntries,
           spells: spells2,
           noteKey,
-          casterMagics,
+          casterMagics: cantripMagics,
           casterStyles,
           maxCircle: highest,
           themes: state.themes,
@@ -4005,13 +4129,14 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
     }
     return out;
   }
-  function collectPending(casters, castersState, tagIndex, folderIndex, preparedBudgets, spellLibrary, extraStyles) {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w;
+  function collectPending(casters, castersState, tagIndex, folderIndex, preparedBudgets, spellLibrary, extraStyles, styleAccessEnabled = false) {
+    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x;
     const out = [];
     for (const caster of casters) {
       const state = (_a = castersState[caster.source]) != null ? _a : {};
-      const mergedStyles = mergeCasterStyles(caster, extraStyles);
+      const mergedStyles = styleAccessEnabled ? mergeCasterStyles(caster, extraStyles) : [];
       const casterMagics = (0, import_rpg_ui_toolkit8.extractPoolMagics)(caster.pool);
+      const cantripMagics = (0, import_rpg_ui_toolkit8.extractPoolMagics)((_b = caster.cantrip_pool) != null ? _b : caster.pool);
       const effectiveCaster = { ...caster, style: mergedStyles };
       const resolveDocForCircle = (stem4, capCircle) => {
         var _a2;
@@ -4021,17 +4146,17 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
           doc,
           {
             selectedTheme: (_a2 = state.themes) == null ? void 0 : _a2[stem4],
-            casterMagics,
+            casterMagics: capCircle === 0 ? cantripMagics : casterMagics,
             casterStyles: mergedStyles,
             maxCircle: capCircle
           },
           stem4
         );
       };
-      const cantripPicks = ((_b = state.cantrips) != null ? _b : []).map(bareStem).filter(Boolean);
+      const cantripPicks = ((_c = state.cantrips) != null ? _c : []).map(bareStem).filter(Boolean);
       const cantripDeficit = Math.max(0, caster.cantrips - cantripPicks.length);
       const mainPool = caster.pool ? (0, import_rpg_ui_toolkit8.expandOptionRefs)([caster.pool], tagIndex, folderIndex) : [];
-      const cantripSource = (_c = caster.cantrip_pool) != null ? _c : caster.pool;
+      const cantripSource = (_d = caster.cantrip_pool) != null ? _d : caster.pool;
       const cantripRaw = cantripSource ? (0, import_rpg_ui_toolkit8.expandOptionRefs)([cantripSource], tagIndex, folderIndex) : [];
       const cantripPool = caster.cantrip_pool && caster.pool && mainPool.length > 0 ? cantripRaw.filter((c) => mainPool.includes(c)) : cantripRaw;
       if (cantripDeficit > 0) {
@@ -4052,12 +4177,12 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
         });
       }
       if (caster.type === "prepared" && mainPool.length > 0) {
-        const budget = (_d = preparedBudgets[caster.source]) != null ? _d : 0;
+        const budget = (_e = preparedBudgets[caster.source]) != null ? _e : 0;
         const preparedPicksByCircle = {};
         const allPicks = [];
         const slots = slotsForCaster(caster.tier, caster.level);
         const maxCircle = slots.reduce((m, n, i) => n > 0 ? i + 1 : m, 0);
-        for (const [cStr, list2] of Object.entries((_e = state.prepared) != null ? _e : {})) {
+        for (const [cStr, list2] of Object.entries((_f = state.prepared) != null ? _f : {})) {
           const storedCircle = Number(cStr);
           if (!Number.isFinite(storedCircle)) continue;
           for (const s of list2 != null ? list2 : []) {
@@ -4071,9 +4196,9 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
               casterMagics,
               mergedStyles,
               maxCircle,
-              (_f = state.themes) == null ? void 0 : _f[stem4]
+              (_g = state.themes) == null ? void 0 : _g[stem4]
             ) : storedCircle;
-            ((_g = preparedPicksByCircle[targetCircle]) != null ? _g : preparedPicksByCircle[targetCircle] = []).push(stem4);
+            ((_h = preparedPicksByCircle[targetCircle]) != null ? _h : preparedPicksByCircle[targetCircle] = []).push(stem4);
             allPicks.push(stem4);
           }
         }
@@ -4087,8 +4212,8 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
             const res = resolveDocForCircle(stem4, maxCircle);
             const c = res == null ? void 0 : res.effectiveCircle;
             if (c == null || c === 0 || c > maxCircle) continue;
-            if (/ritual/i.test((_h = res == null ? void 0 : res.active.circle) != null ? _h : "")) continue;
-            ((_i = poolByCircle[c]) != null ? _i : poolByCircle[c] = []).push(ref);
+            if (/ritual/i.test((_i = res == null ? void 0 : res.active.circle) != null ? _i : "")) continue;
+            ((_j = poolByCircle[c]) != null ? _j : poolByCircle[c] = []).push(ref);
           }
           const flavorByCircle = {};
           for (const ref of collectFlavorOptions(effectiveCaster, inPool, spellLibrary)) {
@@ -4096,18 +4221,18 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
             const res = resolveDocForCircle(stem4, maxCircle);
             const c = res == null ? void 0 : res.effectiveCircle;
             if (c == null || c === 0 || c > maxCircle) continue;
-            if (/ritual/i.test((_j = res == null ? void 0 : res.active.circle) != null ? _j : "")) continue;
-            ((_k = flavorByCircle[c]) != null ? _k : flavorByCircle[c] = []).push(ref);
+            if (/ritual/i.test((_k = res == null ? void 0 : res.active.circle) != null ? _k : "")) continue;
+            ((_l = flavorByCircle[c]) != null ? _l : flavorByCircle[c] = []).push(ref);
           }
           const circles = [];
           for (let c = 1; c <= maxCircle; c++) {
-            const options = (_l = poolByCircle[c]) != null ? _l : [];
-            const flavor = (_m = flavorByCircle[c]) != null ? _m : [];
+            const options = (_m = poolByCircle[c]) != null ? _m : [];
+            const flavor = (_n = flavorByCircle[c]) != null ? _n : [];
             if (options.length === 0 && flavor.length === 0) continue;
             circles.push({
               circle: c,
               options,
-              picked: (_n = preparedPicksByCircle[c]) != null ? _n : [],
+              picked: (_o = preparedPicksByCircle[c]) != null ? _o : [],
               flavorOptions: flavor.length > 0 ? flavor : void 0
             });
           }
@@ -4124,7 +4249,7 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
         }
       }
       if ((caster.rituals > 0 || caster.rituals_per_circle > 0) && (caster.ritual_pool || caster.pool)) {
-        const poolRef = (_o = caster.ritual_pool) != null ? _o : caster.pool;
+        const poolRef = (_p = caster.ritual_pool) != null ? _p : caster.pool;
         const rawRitualPool = (0, import_rpg_ui_toolkit8.expandOptionRefs)([poolRef], tagIndex, folderIndex);
         const ritualPool = rawRitualPool.filter((ref) => {
           var _a2;
@@ -4139,7 +4264,7 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
           const res = resolveDocForCircle(stem4);
           return /ritual/i.test((_a2 = res == null ? void 0 : res.active.circle) != null ? _a2 : "");
         });
-        const effectiveByLevel = { ...(_p = caster.ritualsByLevel) != null ? _p : {} };
+        const effectiveByLevel = { ...(_q = caster.ritualsByLevel) != null ? _q : {} };
         if (caster.rituals_per_circle > 0) {
           const slotsAtCurrent = slotsForCaster(caster.tier, caster.level);
           const maxCircleNow = slotsAtCurrent.reduce((m, n, i) => n > 0 ? i + 1 : m, 0);
@@ -4147,13 +4272,13 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
             let unlockLevel;
             for (let lv = 1; lv <= caster.level; lv++) {
               const slots = slotsForCaster(caster.tier, lv);
-              if (((_q = slots[circle - 1]) != null ? _q : 0) > 0) {
+              if (((_r = slots[circle - 1]) != null ? _r : 0) > 0) {
                 unlockLevel = lv;
                 break;
               }
             }
             if (unlockLevel == null) continue;
-            effectiveByLevel[unlockLevel] = ((_r = effectiveByLevel[unlockLevel]) != null ? _r : 0) + caster.rituals_per_circle;
+            effectiveByLevel[unlockLevel] = ((_s = effectiveByLevel[unlockLevel]) != null ? _s : 0) + caster.rituals_per_circle;
           }
         }
         const grantLevels = Object.keys(effectiveByLevel).map(Number).filter((n) => {
@@ -4161,8 +4286,8 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
           return Number.isFinite(n) && n > 0 && n <= caster.level && ((_a2 = effectiveByLevel[n]) != null ? _a2 : 0) > 0;
         }).sort((a, b) => a - b);
         for (const grantLevel of grantLevels) {
-          const budget = (_s = effectiveByLevel[grantLevel]) != null ? _s : 0;
-          const picks = (_u = (_t = state.rituals) == null ? void 0 : _t[grantLevel]) != null ? _u : [];
+          const budget = (_t = effectiveByLevel[grantLevel]) != null ? _t : 0;
+          const picks = (_v = (_u = state.rituals) == null ? void 0 : _u[grantLevel]) != null ? _v : [];
           const deficit = Math.max(0, budget - picks.length);
           if (deficit === 0) continue;
           const slots = slotsForCaster(caster.tier, grantLevel);
@@ -4183,8 +4308,8 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
           const flavorByCircle = bucketByCircle(flavorRitualRefs);
           const circles = [];
           for (let c = 1; c <= maxCircleAtGrant; c++) {
-            const options = (_v = poolByCircle[c]) != null ? _v : [];
-            const flavor = (_w = flavorByCircle[c]) != null ? _w : [];
+            const options = (_w = poolByCircle[c]) != null ? _w : [];
+            const flavor = (_x = flavorByCircle[c]) != null ? _x : [];
             if (options.length === 0 && flavor.length === 0) continue;
             circles.push({
               circle: c,
@@ -4358,7 +4483,7 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
       }))))
     );
   }
-  var spells = ({ self, blocks, lookup, expressions }) => {
+  var spells = ({ self, blocks, frontmatter: frontmatter3, lookup, expressions }) => {
     var _a, _b, _c;
     const header2 = blocks.header;
     const features2 = blocks.features;
@@ -4495,6 +4620,13 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
       preparedBudgets[caster.source] = evalPreparedMax(caster.prepared_max, vars);
     }
     const extraStyles = Array.isArray(self.style) ? self.style : self.style != null ? [self.style] : [];
+    const styleAccessEnabled = isMagicStyleAccessEnabled({
+      spellsBlock: self,
+      blocks,
+      frontmatter: frontmatter3,
+      magicStyleRulePcs: lookup.$magicStyleRulePcs,
+      noteKey
+    });
     const pending = collectPending(
       view.casters,
       castersState,
@@ -4502,7 +4634,8 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
       compendium == null ? void 0 : compendium.folderIndex,
       preparedBudgets,
       spellLibrary,
-      extraStyles
+      extraStyles,
+      styleAccessEnabled
     );
     return /* @__PURE__ */ React9.createElement("section", { "aria-details": "Character Spells" }, view.casters.map((caster) => {
       var _a2;
@@ -4520,6 +4653,7 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
           abilityMod: mod,
           proficiencyBonus: pb,
           extraStyles,
+          styleAccessEnabled,
           onSpentChange: updateSpent ? (circle, next) => updateSpent(caster.source, circle, next) : void 0,
           onSelectTheme: updateTheme ? (spellStem2, themeKey) => updateTheme(caster.source, spellStem2, themeKey) : void 0
         }
@@ -5484,6 +5618,7 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
     return find(Array.isArray(items) ? items : [], []);
   }
   var character = (0, import_rpg_ui_toolkit11.CreateEntity)(async ({ wiki }) => {
+    var _a, _b;
     const [
       classDocs,
       subclassDocs,
@@ -5498,7 +5633,8 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
       weaponOptionDocs,
       toolDocs,
       expandedToolDocs,
-      tacticDocs
+      tacticDocs,
+      binderDocs
     ] = await Promise.all([
       wiki.folder("worldbuilding/traits/classes"),
       wiki.folder("worldbuilding/traits/subclasses"),
@@ -5522,8 +5658,28 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
       wiki.folder("worldbuilding/items/tools"),
       wiki.folder("topics/equipment-expanded"),
       // Book of Blades' battle tactics, picked by the Battle Tactician talent.
-      wiki.folder("worldbuilding/traits/talents/battle-tactics")
+      wiki.folder("worldbuilding/traits/talents/battle-tactics"),
+      // Active campaign / session notes (`binder/`), checked for opt-in house rules
+      // such as `rules: [magic-style-spells]` paired with `pcs:`.
+      wiki.folder("binder").catch(() => [])
     ]);
+    const magicStyleRulePcs = {};
+    for (const d of binderDocs != null ? binderDocs : []) {
+      if (!d || typeof d !== "object") continue;
+      const rawRules = (_b = (_a = d.rules) != null ? _a : d["house-rules"]) != null ? _b : d.optional_rules;
+      const ruleList = (Array.isArray(rawRules) ? rawRules : rawRules != null ? [rawRules] : []).map(
+        (r) => String(r).trim().toLowerCase()
+      );
+      if (!ruleList.includes("magic-style-spells")) continue;
+      const pcs = Array.isArray(d.pcs) ? d.pcs : [];
+      for (const rawPc of pcs) {
+        let v = rawPc;
+        while (Array.isArray(v)) v = v[0];
+        if (typeof v !== "string") continue;
+        const pcStem = v.replace(/^\[\[/, "").replace(/\]\]$/, "").split("|")[0].split("/").pop().replace(/\.md$/i, "").trim().toLowerCase();
+        if (pcStem) magicStyleRulePcs[pcStem] = true;
+      }
+    }
     const refPaths = /* @__PURE__ */ new Set();
     const refRe = /@([A-Za-z0-9][A-Za-z0-9/_\-]*)/g;
     const scanForRefs = (text) => {
@@ -5552,9 +5708,9 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
     refPaths.add("adventuring/collected");
     const refLoads = await Promise.all(
       [...refPaths].map(async (p) => {
-        var _a;
+        var _a2;
         try {
-          const docs = (_a = await wiki.folder(p)) != null ? _a : [];
+          const docs = (_a2 = await wiki.folder(p)) != null ? _a2 : [];
           return { path: p, docs };
         } catch (e) {
           return { path: p, docs: [] };
@@ -5565,8 +5721,8 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
     for (const { docs } of refLoads) {
       if (!docs || docs.length === 0) continue;
       const dirs = docs.map((d) => {
-        var _a;
-        const p = (_a = d == null ? void 0 : d.$path) != null ? _a : "";
+        var _a2;
+        const p = (_a2 = d == null ? void 0 : d.$path) != null ? _a2 : "";
         return p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "";
       }).filter(Boolean);
       if (dirs.length === 0) continue;
@@ -5588,9 +5744,9 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
     }
     const parentLoads = await Promise.all(
       [...parentPaths].map(async (p) => {
-        var _a;
+        var _a2;
         try {
-          const docs = (_a = await wiki.folder(p)) != null ? _a : [];
+          const docs = (_a2 = await wiki.folder(p)) != null ? _a2 : [];
           return { path: p, docs };
         } catch (e) {
           return { path: p, docs: [] };
@@ -5598,11 +5754,11 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
       })
     );
     const refDocs = [...refLoads.flatMap((r) => {
-      var _a;
-      return (_a = r.docs) != null ? _a : [];
+      var _a2;
+      return (_a2 = r.docs) != null ? _a2 : [];
     }), ...parentLoads.flatMap((r) => {
-      var _a;
-      return (_a = r.docs) != null ? _a : [];
+      var _a2;
+      return (_a2 = r.docs) != null ? _a2 : [];
     })];
     const indexDocs = [];
     const extraTagsFor = (d) => {
@@ -5643,8 +5799,8 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
     };
     const indexedPaths = /* @__PURE__ */ new Set();
     const pushIndexDoc = (d) => {
-      var _a, _b;
-      const $path = (_a = d == null ? void 0 : d.$path) != null ? _a : "";
+      var _a2, _b2;
+      const $path = (_a2 = d == null ? void 0 : d.$path) != null ? _a2 : "";
       if (!$path || indexedPaths.has($path)) return;
       indexedPaths.add($path);
       const frontmatterTags = Array.isArray(d == null ? void 0 : d.$tags) ? d.$tags.map((t) => t.replace(/^#/, "")) : [];
@@ -5653,7 +5809,7 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
       while (parentDir) {
         let suffix = parentDir;
         while (suffix) {
-          indexDocs.push({ $name: (_b = d == null ? void 0 : d.$name) != null ? _b : "", folder: suffix, tags });
+          indexDocs.push({ $name: (_b2 = d == null ? void 0 : d.$name) != null ? _b2 : "", folder: suffix, tags });
           const slash = suffix.indexOf("/");
           if (slash < 0) break;
           suffix = suffix.slice(slash + 1);
@@ -5770,19 +5926,19 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
       const items = inventoryRaw.items;
       if (!Array.isArray(items)) return { merged, bySource };
       const absorb = (source, traits) => {
-        var _a, _b;
+        var _a2, _b2;
         const scoped = {};
         for (const [key, values] of Object.entries(traits)) {
           if (values.length === 0) continue;
-          ((_a = merged[key]) != null ? _a : merged[key] = []).push(...values);
-          ((_b = scoped[key]) != null ? _b : scoped[key] = []).push(...values);
+          ((_a2 = merged[key]) != null ? _a2 : merged[key] = []).push(...values);
+          ((_b2 = scoped[key]) != null ? _b2 : scoped[key] = []).push(...values);
         }
         if (Object.keys(scoped).length > 0) {
           bySource.push({ source, traits: scoped });
         }
       };
       const walk = (entry) => {
-        var _a, _b, _c, _d;
+        var _a2, _b2, _c, _d;
         if (!entry || typeof entry !== "object") return;
         const o = entry;
         const rawName = typeof o.name === "string" ? o.name : Array.isArray(o.name) ? (() => {
@@ -5790,7 +5946,7 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
           while (Array.isArray(v)) v = v[0];
           return typeof v === "string" ? v : "";
         })() : "";
-        const stem4 = (_a = rawName.replace(/^\[\[|\]\]$/g, "").split("|")[0].split("/").pop()) == null ? void 0 : _a.trim();
+        const stem4 = (_a2 = rawName.replace(/^\[\[|\]\]$/g, "").split("|")[0].split("/").pop()) == null ? void 0 : _a2.trim();
         if (stem4) {
           const personal2 = personalLibrary[stem4];
           if (personal2) {
@@ -5803,7 +5959,7 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
               stem4
             );
             if (resolution) {
-              const isShield = ((_b = resolution.effectiveElement.armor) == null ? void 0 : _b.category) === "Shield";
+              const isShield = ((_b2 = resolution.effectiveElement.armor) == null ? void 0 : _b2.category) === "Shield";
               const authored = o.equipped === true || typeof o.slot === "string";
               if (isShield || authored) {
                 const personalName = personal2.name;
@@ -5838,16 +5994,16 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
     };
     const featuresCache = /* @__PURE__ */ new Map();
     const $features = (header2, choices, additional, inventoryRaw) => {
-      var _a, _b;
+      var _a2, _b2;
       const decl = {
-        classes: ((_a = header2 == null ? void 0 : header2.classes) != null ? _a : []).map((c) => {
-          var _a2, _b2;
+        classes: ((_a2 = header2 == null ? void 0 : header2.classes) != null ? _a2 : []).map((c) => {
+          var _a3, _b3;
           return {
-            name: (_a2 = linkStem2(c.name)) != null ? _a2 : "",
+            name: (_a3 = linkStem2(c.name)) != null ? _a3 : "",
             level: c.level,
             // Accept either `sub:` (terse alias for testing) or
             // `subclass:` (long form). `sub` wins when both are set.
-            subclass: (_b2 = linkStem2(c.sub)) != null ? _b2 : linkStem2(c.subclass)
+            subclass: (_b3 = linkStem2(c.sub)) != null ? _b3 : linkStem2(c.subclass)
           };
         }),
         lineage: pillStem2(header2 == null ? void 0 : header2.lineage),
@@ -5864,7 +6020,7 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
       const mergedTraits = {};
       for (const [k, v] of Object.entries(baseView.traits)) mergedTraits[k] = [...v];
       for (const [k, v] of Object.entries(equipped.merged)) {
-        ((_b = mergedTraits[k]) != null ? _b : mergedTraits[k] = []).push(...v);
+        ((_b2 = mergedTraits[k]) != null ? _b2 : mergedTraits[k] = []).push(...v);
       }
       const extraSources = equipped.bySource.map((entry) => ({
         source: entry.source,
@@ -5896,7 +6052,8 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
         $magic: magicLibrary,
         $personal: personalLibrary,
         $containers: containerLibrary,
-        $containerPaths: containerPathLibrary
+        $containerPaths: containerPathLibrary,
+        $magicStyleRulePcs: magicStyleRulePcs
       },
       blocks: {
         header: header_default,
@@ -5915,17 +6072,17 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
       features: defaultFeatures,
       expressions: {
         CharacterLevel: (_, { blocks }) => {
-          var _a, _b;
-          const header2 = (_a = blocks.header) != null ? _a : blocks.sheet;
-          const classes = (_b = header2 == null ? void 0 : header2.classes) != null ? _b : [];
+          var _a2, _b2;
+          const header2 = (_a2 = blocks.header) != null ? _a2 : blocks.sheet;
+          const classes = (_b2 = header2 == null ? void 0 : header2.classes) != null ? _b2 : [];
           return classes.map((c) => c.level).reduce((a, b) => a + b, 0);
         },
         // A caster's spell slots by circle (index 0 = 1st), from its tier and
         // class level — what the session log counts slots left against.
         SpellSlots: ([caster], { blocks, lookup }) => {
-          var _a, _b, _c, _d, _e, _f;
-          const header2 = (_a = blocks.header) != null ? _a : blocks.sheet;
-          const featuresBlock = (_b = blocks.features) != null ? _b : blocks.sheet;
+          var _a2, _b2, _c, _d, _e, _f;
+          const header2 = (_a2 = blocks.header) != null ? _a2 : blocks.sheet;
+          const featuresBlock = (_b2 = blocks.features) != null ? _b2 : blocks.sheet;
           const view = (_c = lookup.$features) == null ? void 0 : _c.call(lookup, header2, featuresBlock == null ? void 0 : featuresBlock.choices, featuresBlock == null ? void 0 : featuresBlock.additional);
           const found = ((_d = view == null ? void 0 : view.casters) != null ? _d : []).find((c) => c.source === caster);
           return found ? slotsForCaster((_e = found.tier) != null ? _e : "none", (_f = found.level) != null ? _f : 0) : [];
@@ -5935,15 +6092,15 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
           return Math.floor((level2 - 1) / 4) + 2;
         },
         ModifierTotal: ([{ attribute, proficiency, bonus }], { blocks, lookup, expressions }) => {
-          var _a, _b, _c, _d, _e, _f, _g;
-          const statsSource = (_a = blocks.stats) != null ? _a : blocks.sheet;
+          var _a2, _b2, _c, _d, _e, _f, _g;
+          const statsSource = (_a2 = blocks.stats) != null ? _a2 : blocks.sheet;
           const cell = statsSource == null ? void 0 : statsSource[attribute];
           let attrValue = 10;
           if (typeof cell === "number") attrValue = cell;
           else if (cell && typeof cell === "object" && typeof cell.value === "number") {
             attrValue = cell.value;
           }
-          const header2 = (_b = blocks.header) != null ? _b : blocks.sheet;
+          const header2 = (_b2 = blocks.header) != null ? _b2 : blocks.sheet;
           const featuresBlock = (_c = blocks.features) != null ? _c : blocks.sheet;
           const asiTraits = (_g = (_f = (_e = (_d = lookup.$features) == null ? void 0 : _d.call(lookup, header2, featuresBlock == null ? void 0 : featuresBlock.choices, featuresBlock == null ? void 0 : featuresBlock.additional)) == null ? void 0 : _e.traits) == null ? void 0 : _f["Ability Scores"]) != null ? _g : [];
           const LONG = {
@@ -5970,9 +6127,9 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
           return 10 + expressions.ModifierTotal({ attribute, proficiency, bonus }) + 5 * vantage;
         },
         ArmorClass: (_, { blocks, lookup }) => {
-          var _a, _b, _c, _d, _e;
-          const header2 = (_a = blocks.header) != null ? _a : blocks.sheet;
-          const featuresBlock = (_b = blocks.features) != null ? _b : blocks.sheet;
+          var _a2, _b2, _c, _d, _e;
+          const header2 = (_a2 = blocks.header) != null ? _a2 : blocks.sheet;
+          const featuresBlock = (_b2 = blocks.features) != null ? _b2 : blocks.sheet;
           const traits = (_e = (_d = (_c = lookup.$features) == null ? void 0 : _c.call(
             lookup,
             header2,
@@ -5985,20 +6142,20 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
           return ac.armor + ac.shieldBonus + ac.bonus;
         },
         HitPoints: (_, { blocks }) => {
-          var _a;
+          var _a2;
           const health2 = blocks.health;
           if ((health2 == null ? void 0 : health2.max_hp) == null) return void 0;
-          return { current: (_a = health2.current_hp) != null ? _a : health2.max_hp, max: health2.max_hp };
+          return { current: (_a2 = health2.current_hp) != null ? _a2 : health2.max_hp, max: health2.max_hp };
         },
         Modifier: ([name], { blocks, lookup, expressions }) => {
-          var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x, _y;
+          var _a2, _b2, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x, _y;
           const key = bareLabel(String(name != null ? name : ""));
           const lower = key.toLowerCase();
           const paired = key.match(/^([A-Za-z]+)\s*\((.+)\)$/);
-          const pairedAttr = paired ? (_a = ATTR_BY_NAME[paired[1].toLowerCase()]) != null ? _a : /^(str|dex|con|int|wis|cha)$/i.test(paired[1]) ? paired[1].toUpperCase() : void 0 : void 0;
+          const pairedAttr = paired ? (_a2 = ATTR_BY_NAME[paired[1].toLowerCase()]) != null ? _a2 : /^(str|dex|con|int|wis|cha)$/i.test(paired[1]) ? paired[1].toUpperCase() : void 0 : void 0;
           if (paired && pairedAttr) {
             const what = bareLabel(paired[2]);
-            const header2 = (_b = blocks.header) != null ? _b : blocks.sheet;
+            const header2 = (_b2 = blocks.header) != null ? _b2 : blocks.sheet;
             const featuresBlock = (_c = blocks.features) != null ? _c : blocks.sheet;
             const traits = (_f = (_e = (_d = lookup.$features) == null ? void 0 : _d.call(
               lookup,
@@ -6076,14 +6233,19 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
           if (attr) return expressions.ModifierTotal({ attribute: attr, proficiency: 0, bonus: 0 });
           return void 0;
         },
-        SessionActions: (_, { blocks, lookup, expressions }) => {
-          var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k;
-          const manual = (_a = blocks.rolls) == null ? void 0 : _a.rolls;
-          const { rows } = deriveRollRows(manual, blocks, lookup);
-          const attacks = rows.filter((r) => r.available).map((r) => {
+        SessionActions: (_, { blocks, frontmatter: frontmatter3, lookup, expressions }) => {
+          var _a2, _b2, _c, _d, _e, _f, _g, _h, _i, _j, _k;
+          const manual = (_a2 = blocks.rolls) == null ? void 0 : _a2.rolls;
+          const { rows } = deriveRollRows(manual, blocks, lookup, frontmatter3);
+          const attacks = rows.filter((r) => r.available).flatMap((r) => {
+            if (r.themeRolls && r.themeRolls.length > 1) {
+              return r.themeRolls.map(
+                (tr) => rollRowAction({ ...r, roll: tr.roll }, lookup.$conditions)
+              );
+            }
             const action = rollRowAction(r, lookup.$conditions);
             const ammo = r.kind === "weapon" ? ammoFor(r.sourceNote, blocks, lookup) : void 0;
-            return ammo ? { ...action, ammo } : action;
+            return [ammo ? { ...action, ammo } : action];
           });
           const dc = 8 + Math.max(
             expressions.ModifierTotal({ attribute: "STR", proficiency: 1, bonus: 0 }),
@@ -6098,7 +6260,7 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
           const basics = basicSessionActions(lookup.$defaultFeatures).filter(
             (a) => dual || !/^two-weapon fighting$/i.test(a.name)
           );
-          const header2 = (_b = blocks.header) != null ? _b : blocks.sheet;
+          const header2 = (_b2 = blocks.header) != null ? _b2 : blocks.sheet;
           const featuresBlock = (_c = blocks.features) != null ? _c : blocks.sheet;
           const inventory2 = blocks.inventory;
           const traits = (_f = (_e = (_d = lookup.$features) == null ? void 0 : _d.call(lookup, header2, featuresBlock == null ? void 0 : featuresBlock.choices, featuresBlock == null ? void 0 : featuresBlock.additional, inventory2)) == null ? void 0 : _e.traits) != null ? _f : {};

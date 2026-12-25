@@ -27,6 +27,7 @@ import type {
 /** Minimal shape we consume — matches `WikiFileDescriptor` without importing it. */
 export interface SourceDocInput {
   $name: string;
+  $path?: string;
   $contents?: string;
   [key: string]: unknown;
 }
@@ -259,8 +260,11 @@ export function parseSourceDoc(raw: SourceDocInput, kind: SourceDocKind): Source
     }
   }
 
+  const path = typeof raw.$path === "string" && raw.$path ? raw.$path : undefined;
+
   return {
     name: raw.$name,
+    ...(path ? { path } : {}),
     kind,
     meta,
     details,
@@ -272,12 +276,29 @@ export function parseSourceDoc(raw: SourceDocInput, kind: SourceDocKind): Source
   };
 }
 
-/** Convenience: parse an array of docs (one folder's worth) into a name-keyed map. */
+/**
+ * Convenience: parse an array of docs (one folder's worth) into a name-keyed map.
+ *
+ * Subclasses are organized under per-class folders (`subclasses/barbarian/Chaos.md`
+ * vs `subclasses/sorcerer/Chaos.md`), so two classes can share a bare subclass
+ * name. For `kind === "subclass"`, each doc with `parent_class` is registered
+ * under `"<ParentClass>:<Name>"` and `"<parent_slug>/<Name>"` in addition to its
+ * bare `name` (keeping the first bare `name` on collision).
+ */
 export function parseSourceDocs(raws: SourceDocInput[], kind: SourceDocKind): Record<string, SourceDoc> {
   const out: Record<string, SourceDoc> = {};
   for (const raw of raws) {
     const doc = parseSourceDoc(raw, kind);
-    out[doc.name] = doc;
+    if (kind === "subclass" && doc.parent_class) {
+      const parent = doc.parent_class.trim();
+      if (parent) {
+        out[`${parent}:${doc.name}`] = doc;
+        out[`${parent.toLowerCase()}/${doc.name}`] = doc;
+      }
+    }
+    if (kind !== "subclass" || !(doc.name in out)) {
+      out[doc.name] = doc;
+    }
   }
   return out;
 }

@@ -1078,12 +1078,12 @@ describe("styles of other books", () => {
     expect(place("talent", "Magic Talent: Teleporting Harrier", {}, ["Talents"])).toBe(
       "tov/worldbuilding/traits/talents/magic/Teleporting Harrier"
     );
-    expect(place("subclass", "Barbarian: Titan", {}, [])).toBe("tov/worldbuilding/traits/subclasses/Titan (Barbarian)");
+    expect(place("subclass", "Barbarian: Titan", {}, [])).toBe("tov/worldbuilding/traits/subclasses/barbarian/Titan");
     expect(place("subclass", "Sorcerer Subclass: Umbral", {}, [])).toBe(
-      "tov/worldbuilding/traits/subclasses/Umbral (Sorcerer)"
+      "tov/worldbuilding/traits/subclasses/sorcerer/Umbral"
     );
     expect(place("subclass", "Frostborn Raider", { parent: "Barbarian" }, [])).toBe(
-      "tov/worldbuilding/traits/subclasses/Frostborn Raider (Barbarian)"
+      "tov/worldbuilding/traits/subclasses/barbarian/Frostborn Raider"
     );
     // Companions: Beasts and Animal-tagged creatures by who can take their form.
     expect(place("creature", "Deer", { type: "Beast", cr: "0" }, [])).toBe(
@@ -1157,10 +1157,16 @@ describe("styles of other books", () => {
       "tov/worldbuilding/enchantments/weapon/Flame Tongue"
     );
     expect(place("subclass", "Draconic", { parent: "Sorcerer" }, [])).toBe(
-      "tov/worldbuilding/traits/subclasses/Draconic (Sorcerer)"
+      "tov/worldbuilding/traits/subclasses/sorcerer/Draconic"
     );
     expect(place("subclass", "Life Domain", { parent: "13. Cleric" }, [])).toBe(
-      "tov/worldbuilding/traits/subclasses/Life Domain (Cleric)"
+      "tov/worldbuilding/traits/subclasses/cleric/Life Domain"
+    );
+    expect(placer("tov", "Valda", "º")("subclass", "House of Cards (Warmage)", { parent: "Warmage" }, [])).toBe(
+      "tov/worldbuilding/traits/subclasses/warmage/House of Cards º"
+    );
+    expect(placer("tov", "Valda", "º")("subclass", "Dragon Banner", { parent: "Captain" }, [])).toBe(
+      "tov/worldbuilding/traits/subclasses/captain/Dragon Banner º"
     );
     expect(place("vehicle", "Galley", { type: "Gargantuan Water Vehicle" }, [])).toBe(
       "tov/worldbuilding/bestiary/vehicles/water/Galley"
@@ -1662,8 +1668,7 @@ describe("runes, 5e class-list spells, subclasses, small-caps and shaded stat bl
     const { files, kinds } = write(section("Subclasses", 0, [], [group]), { place: placer("tov", "Chronicle", "º") });
     expect(kinds).toEqual({ subclass: 1 });
     const note =
-      files.find((f) => f.path === "tov/worldbuilding/traits/subclasses/Path of Shamanic Wrath (Barbarian) º.md")
-        ?.text ?? "";
+      files.find((f) => f.path === "tov/worldbuilding/traits/subclasses/barbarian/Shamanic Wrath º.md")?.text ?? "";
     expect(note).toContain("parent_class: Barbarian");
     expect(note).toContain("level: 3");
     expect(note).toContain("level: 6");

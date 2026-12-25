@@ -353,6 +353,7 @@ export async function evaluateSystemBundle(
           return Object.assign({}, core, UIModule, {
             parseSourceDoc: parseSourceDocMod.parseSourceDoc,
             parseSourceDocs: parseSourceDocMod.parseSourceDocs,
+            lookupSubclass: resolverMod.lookupSubclass,
             resolveFeatures: resolverMod.resolveFeatures,
             buildCompendiumIndex: indexBuilderMod.buildCompendiumIndex,
             expandOptionRefs: indexBuilderMod.expandOptionRefs,

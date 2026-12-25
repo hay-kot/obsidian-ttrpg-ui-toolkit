@@ -1817,10 +1817,21 @@ function resolveFolderCall(
           (deps.app.metadataCache.getCache(ctx.sourcePath)?.frontmatter as Record<string, unknown> | undefined) ?? {};
         const callerSource = normalizeSource(callerFm.source ? String(callerFm.source) : "");
         const blockId = typeof call.args[0] === "string" ? call.args[0] : undefined;
-        for (const { file: f, raw } of entries) {
+        for (const { file: f, raw, fences, dotless } of entries) {
           const cleaned = stripLocalFences(raw, call);
           const fileFm =
             (deps.app.metadataCache.getCache(f.path)?.frontmatter as Record<string, unknown> | undefined) ?? {};
+          if (call.chain.length > 0) {
+            const blockSpec = call.chain.find((s) => s.fn === "block");
+            const fileData = extractFileData(
+              cleaned,
+              fileFm,
+              blockSpec ? String(blockSpec.args[0] ?? "") : undefined,
+              f.basename,
+              hasOmit ? undefined : { fences, dotless }
+            );
+            if (!applyChain(call.chain, fileData).pass) continue;
+          }
           const resolved = blockId ? resolveTabBlockFields(cleaned, fileFm, f.basename, blockId) : null;
           const body = resolved ? resolved.body : stripFileFrontmatter(cleaned);
           const order = resolved
@@ -1844,6 +1855,10 @@ function resolveFolderCall(
               ...(homebrew && { homebrew: true }),
             },
           });
+        }
+        if (built.length === 0) {
+          renderError(span, `No files matched in [[${call.target}]] with .${call.fn}()`);
+          return;
         }
         built.sort((a, b) => a.order - b.order);
         const tabs = built.map((b) => b.tab);

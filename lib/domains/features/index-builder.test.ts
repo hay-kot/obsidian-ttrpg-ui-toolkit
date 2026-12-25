@@ -67,4 +67,14 @@ describe("expandOptionRefs", () => {
       "[[Warhammer]]",
     ]);
   });
+
+  it("splits comma-joined multi-pool refs without breaking commas inside [[wikilinks]]", () => {
+    expect(expandOptionRefs(["[[Martial]], [[Divine]], [[Crossbow, light]]"], tagIndex, folderIndex)).toEqual([
+      "[[Longsword]]",
+      "[[Warhammer]]",
+      "[[Guidance]]",
+      "[[Cure Wounds]]",
+      "[[Crossbow, light]]",
+    ]);
+  });
 });

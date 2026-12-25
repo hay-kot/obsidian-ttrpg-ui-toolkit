@@ -88,11 +88,17 @@ export function expandOptionRefs(
 ): string[] {
   const out: string[] = [];
   const seen = new Set<string>();
+  const flattened: string[] = [];
   for (const raw of options) {
     if (typeof raw !== "string") continue;
-    const trimmed = raw.trim();
-    if (!trimmed) continue;
-
+    // Support comma-joined pool/option strings (e.g. `"[[Arcane]], [[Divine]]"` for Theurge)
+    // without splitting commas inside `[[Crossbow, light]]` wikilinks.
+    for (const part of raw.split(/,(?![^[]*\]\])/)) {
+      const trimmed = part.trim();
+      if (trimmed) flattened.push(trimmed);
+    }
+  }
+  for (const trimmed of flattened) {
     let expanded: string[] | null = null;
     if (trimmed.startsWith("@")) {
       const path = trimmed.slice(1).replace(/\/+$/, "");

@@ -1,5 +1,8 @@
-import { describe, it, expect } from "vitest";
-import { resolveFeatures, normalizeTraitValue } from "./resolver";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
+import { describe, it, expect, vi } from "vitest";
+import { parseSourceDocs, type SourceDocInput } from "./parse-source-doc";
+import { lookupSubclass, resolveFeatures, normalizeTraitValue } from "./resolver";
 import type { CompendiumLib, SourceDoc } from "./types";
 
 // ─── Hand-rolled fixtures (new shape: text + traits) ────────────────────────
@@ -1143,5 +1146,315 @@ describe("resolveFeatures — a picked talent's own choose", () => {
     const names = view.sources.flatMap((s) => s.features.map((f) => f.name));
     expect(names).toEqual(expect.arrayContaining(["Battle Tactician", "Combat Medicine", "Endure Pain"]));
     expect(view.pendingChoices.find((p) => p.feature.name === "Battle Tactician")?.remaining).toBe(1);
+  });
+});
+
+describe("resolveFeatures — class-scoped subclasses sharing a bare name", () => {
+  it("resolves Barbarian Chaos vs Sorcerer Chaos without collision", () => {
+    const barb: SourceDoc = {
+      name: "Barbarian",
+      kind: "class",
+      meta: {},
+      details: [],
+      options: [],
+      unlocks: [{ kind: "subclass", level: 3 }],
+      tables: [],
+    };
+    const sorc: SourceDoc = {
+      name: "Sorcerer",
+      kind: "class",
+      meta: {},
+      details: [
+        {
+          name: "Spellcasting",
+          level: 1,
+          spellcasting: { ability: "CHA", type: "known", tier: "full", pool: "[[Arcane]]", cantrips: 4, known: 2 },
+        },
+      ],
+      options: [],
+      unlocks: [{ kind: "subclass", level: 3 }],
+      tables: [],
+    };
+    const barbChaos: SourceDoc = {
+      name: "Chaos",
+      path: "tales-of-the-valiant/worldbuilding/traits/subclasses/barbarian/Chaos.md",
+      kind: "subclass",
+      parent_class: "Barbarian",
+      meta: {},
+      details: [{ name: "Chaos Conduit", level: 3, traits: { SubFeat: "BarbChaos" } }],
+      options: [],
+      unlocks: [],
+      tables: [],
+    };
+    const sorcChaos: SourceDoc = {
+      name: "Chaos",
+      path: "tales-of-the-valiant/worldbuilding/traits/subclasses/sorcerer/Chaos.md",
+      kind: "subclass",
+      parent_class: "Sorcerer",
+      meta: {},
+      details: [
+        {
+          name: "Chaos Origin Spells",
+          level: 3,
+          spellcasting: { granted: { prepared: { 3: ["[[chaos bolt]]"] } } },
+        },
+        { name: "Volatile Magic", level: 3, traits: { SubFeat: "SorcChaos" } },
+      ],
+      options: [],
+      unlocks: [],
+      tables: [],
+    };
+    const dualLib: CompendiumLib = {
+      classes: { Barbarian: barb, Sorcerer: sorc },
+      subclasses: {
+        Chaos: barbChaos,
+        "Barbarian:Chaos": barbChaos,
+        "Sorcerer:Chaos": sorcChaos,
+      },
+      lineages: {},
+      heritages: {},
+      backgrounds: {},
+    };
+
+    const sorcView = resolveFeatures({ classes: [{ name: "Sorcerer", level: 3, subclass: "Chaos" }] }, dualLib);
+    expect(sorcView.traits.SubFeat).toEqual(["SorcChaos"]);
+    expect(sorcView.casters[0]?.granted.prepared[3]).toEqual(["[[chaos bolt]]"]);
+    expect(sorcView.sources.find((s) => s.kind === "subclass")?.path).toBe(
+      "tales-of-the-valiant/worldbuilding/traits/subclasses/sorcerer/Chaos.md"
+    );
+
+    const multiView = resolveFeatures(
+      {
+        classes: [
+          { name: "Barbarian", level: 3, subclass: "Chaos" },
+          { name: "Sorcerer", level: 3, subclass: "Chaos" },
+        ],
+      },
+      dualLib
+    );
+    expect(multiView.traits.SubFeat).toEqual(["BarbChaos", "SorcChaos"]);
+    expect(multiView.casters[0]?.granted.prepared[3]).toEqual(["[[chaos bolt]]"]);
+  });
+
+  it("matches provenance-suffixed classes against bare parent_class and upgrades tier:none casters via third-caster subclasses", () => {
+    const warmage: SourceDoc = {
+      name: "Warmage º",
+      kind: "class",
+      meta: {},
+      details: [
+        {
+          name: "Spellcasting",
+          level: 1,
+          spellcasting: { ability: "INT", type: "known", tier: "none", pool: "[[Arcane]]", cantrips: 4 },
+          levels: [{ level: 3, spellcasting: { cantrips: 1 } }],
+        },
+      ],
+      options: [],
+      unlocks: [{ kind: "subclass", level: 3 }],
+      tables: [],
+    };
+    const bishops: SourceDoc = {
+      name: "House of Bishops º",
+      kind: "subclass",
+      parent_class: "Warmage",
+      meta: {},
+      details: [
+        {
+          name: "Spellcasting",
+          level: 3,
+          spellcasting: { ability: "INT", type: "known", tier: "third", pool: "[[Arcane]]", known: 3 },
+          levels: [{ level: 4, spellcasting: { known: 1 } }],
+        },
+      ],
+      options: [],
+      unlocks: [],
+      tables: [],
+    };
+    const lib: CompendiumLib = {
+      classes: { "Warmage º": warmage },
+      subclasses: {
+        "Warmage:House of Bishops º": bishops,
+        "House of Bishops º": bishops,
+      },
+      lineages: {},
+      heritages: {},
+      backgrounds: {},
+    };
+
+    const view = resolveFeatures({ classes: [{ name: "Warmage º", level: 4, subclass: "House of Bishops º" }] }, lib);
+    expect(view.casters).toHaveLength(1);
+    expect(view.casters[0]?.source).toBe("Warmage º");
+    expect(view.casters[0]?.tier).toBe("third");
+    expect(view.casters[0]?.cantrips).toBe(5);
+    expect(view.casters[0]?.known).toBe(4);
+  });
+
+  it("merges active subclass parent: Heroic Boon choices into the parent class picker without leaking local subclass picks", () => {
+    const druidDoc: SourceDoc = {
+      name: "Druid",
+      kind: "class",
+      meta: {},
+      details: [{ name: "Heroic Boon", level: 10, pick: 1, text: "Choose one heroic boon." }],
+      options: [
+        { parent: "Heroic Boon", name: "Rite of the Kingdom", traits: { Boon: "Kingdom" } },
+        { parent: "Heroic Boon", name: "Rite of the Shaper", traits: { Boon: "Shaper" } },
+      ],
+      unlocks: [{ kind: "subclass", level: 3 }],
+      tables: [],
+    };
+    const owlsDoc: SourceDoc = {
+      name: "Owls ᴷ",
+      kind: "subclass",
+      meta: {},
+      parent_class: "Druid",
+      details: [{ name: "Owl Aspect", level: 3, pick: 1, text: "Choose an owl aspect." }],
+      options: [
+        { parent: "Owl Aspect", name: "Barn Owl", traits: { Aspect: "Barn Owl" } },
+        {
+          parent: "Heroic Boon",
+          name: "Rite of the Parliament",
+          text: "Disperse into a swirling parliament of owls.",
+          traits: { Boon: "Parliament" },
+        },
+      ],
+      unlocks: [],
+      tables: [],
+    };
+    const leafDoc: SourceDoc = {
+      name: "Leaf",
+      kind: "subclass",
+      meta: {},
+      parent_class: "Druid",
+      details: [{ name: "Verdant Touch", level: 3, text: "Leaf feature." }],
+      options: [],
+      unlocks: [],
+      tables: [],
+    };
+    const lib: CompendiumLib = {
+      classes: { Druid: druidDoc },
+      subclasses: {
+        "Druid:Owls ᴷ": owlsDoc,
+        "Druid:Leaf": leafDoc,
+      },
+      lineages: {},
+      heritages: {},
+      backgrounds: {},
+    };
+
+    const pendingOwls = resolveFeatures({ classes: [{ name: "Druid", level: 10, subclass: "Owls ᴷ" }] }, lib);
+    const boonPending = pendingOwls.pendingChoices.find((p) => p.feature.name === "Heroic Boon");
+    expect(boonPending?.options.map((o) => o.name)).toEqual([
+      "Rite of the Kingdom",
+      "Rite of the Shaper",
+      "Rite of the Parliament",
+    ]);
+
+    const pendingLeaf = resolveFeatures({ classes: [{ name: "Druid", level: 10, subclass: "Leaf" }] }, lib);
+    const leafBoonPending = pendingLeaf.pendingChoices.find((p) => p.feature.name === "Heroic Boon");
+    expect(leafBoonPending?.options.map((o) => o.name)).toEqual(["Rite of the Kingdom", "Rite of the Shaper"]);
+
+    const pickedOwls = resolveFeatures(
+      {
+        classes: [{ name: "Druid", level: 10, subclass: "Owls ᴷ" }],
+        choices: { Druid: { "Heroic Boon": "Rite of the Parliament" }, "Druid:Owls ᴷ": { "Owl Aspect": "Barn Owl" } },
+      },
+      lib
+    );
+    expect(pickedOwls.pendingChoices).toHaveLength(0);
+    expect(pickedOwls.traits.Boon).toEqual(["Parliament"]);
+    expect(pickedOwls.traits.Aspect).toEqual(["Barn Owl"]);
+    expect(pickedOwls.sources[0]?.features.some((f) => f.name === "Rite of the Parliament")).toBe(true);
+  });
+});
+
+const VAULT_CANDIDATES = [
+  process.env.RPG_VAULT_ROOT,
+  resolve(process.cwd(), "../testing-vault"),
+  resolve(process.cwd(), "../../.."),
+].filter((p): p is string => !!p);
+
+const VAULT_ROOT = VAULT_CANDIDATES.find((p) =>
+  existsSync(join(p, "tales-of-the-valiant/worldbuilding/traits/classes"))
+);
+
+const HAS_VALDA_VAULT =
+  !!VAULT_ROOT && existsSync(join(VAULT_ROOT, "tales-of-the-valiant/worldbuilding/traits/classes/Alchemist º.md"));
+
+describe.skipIf(!HAS_VALDA_VAULT)("Valda's Spire of Secrets vault classes & subclasses", () => {
+  function loadVaultDocs(dir: string): SourceDocInput[] {
+    const out: SourceDocInput[] = [];
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        out.push(...loadVaultDocs(full));
+      } else if (entry.name.endsWith(".md")) {
+        const contents = readFileSync(full, "utf8");
+        const mParent = contents.match(/parent_class:\s*([^\n]+)/);
+        out.push({
+          $name: entry.name.replace(/\.md$/, ""),
+          $path: relative(VAULT_ROOT!, full),
+          $contents: contents,
+          ...(mParent ? { ".SUBCLASS": { parent_class: mParent[1].trim() } } : {}),
+        });
+      }
+    }
+    return out;
+  }
+
+  it("parses and resolves all 10 Valda base classes and 152 Valda subclasses without YAML warnings", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const classRaws = loadVaultDocs(join(VAULT_ROOT!, "tales-of-the-valiant/worldbuilding/traits/classes"));
+      const subRaws = loadVaultDocs(join(VAULT_ROOT!, "tales-of-the-valiant/worldbuilding/traits/subclasses"));
+      const lib: CompendiumLib = {
+        classes: parseSourceDocs(classRaws, "class"),
+        subclasses: parseSourceDocs(subRaws, "subclass"),
+        lineages: {},
+        heritages: {},
+        backgrounds: {},
+      };
+      expect(warnSpy).not.toHaveBeenCalled();
+
+      const valdaClasses = classRaws.filter((r) => String(r.$contents).includes("Valda's Spire of Secrets"));
+      const valdaSubs = subRaws.filter(
+        (r) => r.$name.endsWith("º") && String(r.$contents).includes("Valda's Spire of Secrets")
+      );
+      expect(valdaClasses).toHaveLength(10);
+      expect(valdaSubs).toHaveLength(152);
+
+      for (const sub of valdaSubs) {
+        const parentBase = (sub[".SUBCLASS"] as { parent_class?: string } | undefined)?.parent_class ?? "";
+        const className = lib.classes[`${parentBase} º`] ? `${parentBase} º` : parentBase;
+        expect(lookupSubclass(lib.subclasses, className, sub.$name)?.path).toBe(sub.$path);
+        const view = resolveFeatures({ classes: [{ name: className, level: 20, subclass: sub.$name }] }, lib);
+        const subSrc = view.sources.find((s) => s.kind === "subclass");
+        expect(subSrc?.features.length, `${className} + ${sub.$name}`).toBeGreaterThanOrEqual(4);
+      }
+
+      const casterChecks: Array<[string, string, string, number, number, number]> = [
+        ["Hexer º", "Black Magic º", "full", 6, 15, 0],
+        ["Necromancer º", "Blood Ascendant º", "full", 6, 15, 0],
+        ["Warmage º", "House of Cards º", "none", 10, 0, 0],
+        ["Warmage º", "House of Bishops º", "third", 10, 13, 0],
+        ["Investigator º", "Detective º", "none", 0, 0, 23],
+        ["Investigator º", "Occultist º", "third", 3, 11, 23],
+        ["Alchemist º", "Dynamo Engineer º", "third", 0, 13, 0],
+        ["Gunslinger º", "Spellslinger º", "third", 3, 13, 0],
+        ["Warden º", "Soulblood Shaman º", "third", 3, 13, 0],
+        ["Barbarian", "Rage Mage º", "third", 3, 13, 0],
+        ["Martyr º", "Burden of Mercy º", "half", 1, 0, 0],
+      ];
+      for (const [cls, sub, tier, cantrips, known, rituals] of casterChecks) {
+        const view = resolveFeatures({ classes: [{ name: cls, level: 20, subclass: sub }] }, lib);
+        const c = view.casters[0];
+        expect(c, `${cls} + ${sub}`).toBeDefined();
+        expect(c?.tier, `${cls} + ${sub} tier`).toBe(tier);
+        expect(c?.cantrips, `${cls} + ${sub} cantrips`).toBe(cantrips);
+        expect(c?.known, `${cls} + ${sub} known`).toBe(known);
+        expect(c?.rituals, `${cls} + ${sub} rituals`).toBe(rituals);
+      }
+    } finally {
+      warnSpy.mockRestore();
+    }
   });
 });
