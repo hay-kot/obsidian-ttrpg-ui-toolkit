@@ -18,6 +18,8 @@ import type { CombatContest, ContestKind } from "./types";
 /** The words each contest is written with, longest first. */
 const KINDS: Array<[RegExp, ContestKind]> = [
   [/^single(?:\s+combat)?/i, "single"],
+  [/^companion\s+duel(?:ing)?/i, "companion-duel"],
+  [/^relay\s+duel(?:ing)?/i, "relay-duel"],
   [/^ranged\s+duel/i, "ranged-duel"],
   [/^duel(?:ing)?/i, "duel"],
   [/^wrestl(?:e|ing)/i, "wrestling"],
@@ -25,9 +27,9 @@ const KINDS: Array<[RegExp, ContestKind]> = [
   [/^trial(?:\s+by\s+combat)?/i, "trial"],
 ];
 
-type Terms = Pick<CombatContest, "hits" | "rounds" | "lethal">;
+type Terms = Pick<CombatContest, "hits" | "rounds" | "lethal" | "rosterSize" | "wagerGp" | "traps">;
 
-/** One term — `to 3 hits`, `5 rounds`, `no limit`, `lethal` — or null when it isn't one. */
+/** One term — `to 3 hits`, `5 rounds`, `no limit`, `lethal`, `2v2`, `10 gp`, `4 traps` — or null when it isn't one. */
 function readTerm(term: string, into: Terms): boolean {
   const t = term.trim().toLowerCase();
   if (!t) return true;
@@ -51,6 +53,30 @@ function readTerm(term: string, into: Terms): boolean {
   }
   if (t === "lethal") {
     into.lethal = true;
+    return true;
+  }
+  const roster = t.match(/^(\d+)\s*v\s*(\d+)$/);
+  if (roster) {
+    const a = parseInt(roster[1], 10);
+    const b = parseInt(roster[2], 10);
+    if (a >= 1 && a === b) {
+      into.rosterSize = a;
+      return true;
+    }
+    return false;
+  }
+  const wager = t.match(/^(\d+)\s*gp(?:\s+wager)?$/);
+  if (wager) {
+    into.wagerGp = Math.max(0, parseInt(wager[1], 10));
+    return true;
+  }
+  const traps = t.match(/^(\d+)\s+traps?$/);
+  if (traps) {
+    into.traps = Math.max(0, parseInt(traps[1], 10));
+    return true;
+  }
+  if (/^no\s+traps?$/.test(t)) {
+    into.traps = 0;
     return true;
   }
   return false;

@@ -166,8 +166,16 @@ export interface CombatMarkerEntry {
   contest?: CombatContest;
 }
 
-/** The kinds of single combat Book of Blades plays (`[COMBAT: joust]`). */
-export type ContestKind = "single" | "duel" | "ranged-duel" | "wrestling" | "joust" | "trial";
+/** The kinds of single combat Book of Blades and Stibbles' Codex play (`[COMBAT: joust]`, `[COMBAT: companion duel]`). */
+export type ContestKind =
+  | "single"
+  | "duel"
+  | "ranged-duel"
+  | "wrestling"
+  | "joust"
+  | "trial"
+  | "companion-duel"
+  | "relay-duel";
 
 /**
  * A single combat as its `[COMBAT: …]` marker writes it: the contest and the
@@ -183,6 +191,12 @@ export interface CombatContest {
   rounds?: number | null;
   /** `lethal` — the loser isn't set to 0 HP, stable. */
   lethal?: boolean;
+  /** `2v2` / `3v3` — companions per side in a relay duel. */
+  rosterSize?: number;
+  /** `10 gp` — gold wager on a companion duel. */
+  wagerGp?: number;
+  /** `4 traps` / `no traps` — arena hazard count in a companion duel. */
+  traps?: number;
 }
 
 /**

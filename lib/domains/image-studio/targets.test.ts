@@ -120,4 +120,30 @@ describe("a battle map token's picture", () => {
     const withFrost = setFenceKey(withArch, 0, "image", "![[frost-mage.webp|384]]", ["themes", "Frost"]);
     expect(withFrost).toContain('  Frost:\n    name: "Frost Mage"\n    image: "![[frost-mage.webp|384]]"');
   });
+
+  it("exposes and writes per-variant image targets on multi-variant stat.companion notes", () => {
+    const F = "```";
+    const toad = [
+      "# Toad º",
+      `${F}rpg stat.companion`,
+      'name: "Toad"',
+      'image: "![[toad.webp|384]]"',
+      'default_variant: "Standard"',
+      "variants:",
+      "  Standard:",
+      '    name: "Toad"',
+      '    label: "Standard"',
+      "  Toxic:",
+      '    name: "Toxic Toad"',
+      '    label: "Toxic"',
+      F,
+    ].join("\n");
+    const targets = imageTargets(toad, "Toad º");
+    expect(targets.filter((t) => t.kind === "fence").map((t) => t.label)).toEqual([
+      'stat.companion "Toad" · image',
+      'stat.companion "Toxic Toad" (Toxic) · add image',
+    ]);
+    const withToxic = setFenceKey(toad, 0, "image", "![[toxic-toad.webp|384]]", ["variants", "Toxic"]);
+    expect(withToxic).toContain('  Toxic:\n    name: "Toxic Toad"\n    image: "![[toxic-toad.webp|384]]"');
+  });
 });

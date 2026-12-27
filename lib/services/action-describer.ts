@@ -12,8 +12,10 @@ import { parseYaml, TFile, type App } from "obsidian";
 import { EntityResolver } from "./entity-resolver";
 import { buildEntityContext, entityTypeOf } from "./entity-context";
 import { SystemRegistry } from "lib/systems/registry";
+import { adjustCompanionFeatureText, evaluateCompanion, parseCompanionBlock } from "lib/domains/statblocks/companion";
 import { resolveStatFeatures } from "lib/domains/statblocks/resolve-features";
 import { resolveMonsterAtCall } from "lib/domains/statblocks/resolve-monster-call";
+import { loadCompanionBase } from "./creature-notes";
 import { splitFenceBody } from "lib/utils/fence-split";
 import type { SessionAction } from "lib/domains/session-log/session-actions";
 import { extractCardsFromEntity } from "./session-feature-loader";
@@ -118,6 +120,40 @@ async function describe(app: App, page: string, name: string, sourcePath: string
       }
     }
     if (feature?.text) return `**${feature.name}.** ${feature.text}`;
+  }
+
+  const rawComp = entity.codeBlocks.get("stat.companion")?.[0];
+  if (rawComp) {
+    const parsedComp = (parseYaml(splitFenceBody(rawComp).yaml) ?? {}) as Record<string, unknown>;
+    let block = parseCompanionBlock(parsedComp);
+    let featSourcePath = file.path;
+    if (block.base) {
+      const baseRes = await loadCompanionBase(block.base, file.path);
+      if (baseRes) {
+        block = {
+          ...baseRes.block,
+          ...block,
+          stats: Object.keys(block.stats).length ? block.stats : baseRes.block.stats,
+          scores: Object.keys(block.stats).length ? block.scores : baseRes.block.scores,
+          abilities: Object.keys(block.stats).length ? block.abilities : baseRes.block.abilities,
+          features: block.features.length ? block.features : baseRes.block.features,
+        };
+        featSourcePath = baseRes.path;
+      }
+    }
+    const ev = evaluateCompanion(block);
+    const resolvedSpecies = await resolveStatFeatures(block.features, featSourcePath, {
+      name: ev.name.toLowerCase(),
+      type: ev.type,
+      abilities: ev.abilities,
+      stats: ev.stats,
+    });
+    const allCompFeats = [
+      ...resolvedSpecies.map((f) => adjustCompanionFeatureText(f, ev.baseAbilities, ev)),
+      ...ev.addedFeatures,
+    ];
+    const match = allCompFeats.find((f) => f.name && sameName(f.name, name));
+    if (match?.text) return `**${match.name}.** ${match.text}`;
   }
 
   // What its system offers in a session: its numbers, then its note.

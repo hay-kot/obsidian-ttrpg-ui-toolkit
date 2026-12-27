@@ -39,7 +39,7 @@ var __system_module = (() => {
     ruleViews: () => ruleViews,
     system: () => system
   });
-  var import_rpg_ui_toolkit27 = __require("rpg-ui-toolkit");
+  var import_rpg_ui_toolkit29 = __require("rpg-ui-toolkit");
 
   // vault:tales-of-the-valiant/config/attributes.ts
   var attributes = [
@@ -163,7 +163,7 @@ Use CHA for checks to influence or entertain, make an impression, tell a convinc
   var spellslots_default = table;
 
   // vault:tales-of-the-valiant/config/entities/character.tsx
-  var import_rpg_ui_toolkit11 = __require("rpg-ui-toolkit");
+  var import_rpg_ui_toolkit12 = __require("rpg-ui-toolkit");
 
   // vault:tales-of-the-valiant/config/entities/character.lookup.ts
   var xpTable = [
@@ -5119,8 +5119,28 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
 
   // vault:tales-of-the-valiant/config/blocks/character/sheet.tsx
   var React11 = __toESM(__require("react"));
+  var import_rpg_ui_toolkit10 = __require("rpg-ui-toolkit");
+  function BondedCompanionsStrip({ sourcePath }) {
+    const [companions, setCompanions] = React11.useState([]);
+    React11.useEffect(() => {
+      var _a, _b, _c;
+      const app = globalThis.app;
+      const charPath = sourcePath || ((_c = (_b = (_a = app == null ? void 0 : app.workspace) == null ? void 0 : _a.getActiveFile) == null ? void 0 : _b.call(_a)) == null ? void 0 : _c.path) || "";
+      if (!charPath) return;
+      let cancelled = false;
+      void (0, import_rpg_ui_toolkit10.companionsOfCharacter)(charPath).then((list2) => {
+        if (!cancelled) setCompanions(list2);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }, [sourcePath]);
+    if (!companions.length) return null;
+    return /* @__PURE__ */ React11.createElement("div", { className: "rpg-sheet-bar rpg-character-companions", role: "region", "aria-label": "Bonded companions" }, /* @__PURE__ */ React11.createElement("strong", null, "Companions:"), companions.map((c) => /* @__PURE__ */ React11.createElement("span", { key: c.path, className: "rpg-sheet-check" }, /* @__PURE__ */ React11.createElement("a", { className: "internal-link", href: c.path, "data-href": c.path }, c.name), /* @__PURE__ */ React11.createElement("span", { className: "rpg-sheet-note" }, "(", c.name !== c.species ? `${c.species} \xB7 ` : "", c.personality ? `${c.personality} \xB7 ` : "", "Bond ", c.bond, " \xB7 AC ", c.ac, " \xB7 HP ", c.hp, ")"))));
+  }
   var sheet = (ctx) => {
     var _a;
+    const sourcePath = ctx.sourcePath;
     const syntheticBlocks = {
       ...(_a = ctx.blocks) != null ? _a : {},
       header: ctx.self,
@@ -5132,14 +5152,14 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
       proficiencies: ctx.self
     };
     const subCtx = { ...ctx, blocks: syntheticBlocks };
-    return /* @__PURE__ */ React11.createElement("div", { className: "rpg-character-sheet" }, header(subCtx), health(subCtx), stats(subCtx), senses(subCtx), skills(subCtx), rolls_default(subCtx), proficiencies(subCtx));
+    return /* @__PURE__ */ React11.createElement("div", { className: "rpg-character-sheet" }, header(subCtx), health(subCtx), stats(subCtx), senses(subCtx), skills(subCtx), rolls_default(subCtx), proficiencies(subCtx), /* @__PURE__ */ React11.createElement(BondedCompanionsStrip, { sourcePath }));
   };
   var sheet_default = sheet;
 
   // vault:tales-of-the-valiant/config/blocks/character/description.tsx
   var React12 = __toESM(__require("react"));
   var import_obsidian2 = __require("obsidian");
-  var import_rpg_ui_toolkit10 = __require("rpg-ui-toolkit");
+  var import_rpg_ui_toolkit11 = __require("rpg-ui-toolkit");
   function usePersistentTab(key, defaultIndex) {
     const storageKey = `rpg-ui:tab:${key}`;
     const [index, setIndex] = React12.useState(() => {
@@ -5307,7 +5327,7 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
         "aria-label": "Character art"
       },
       /* @__PURE__ */ React12.createElement(
-        import_rpg_ui_toolkit10.PortraitThumb,
+        import_rpg_ui_toolkit11.PortraitThumb,
         {
           src: artSrc,
           alt: "Character art",
@@ -5316,7 +5336,7 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
           aspect: 9 / 16
         }
       )
-    ), /* @__PURE__ */ React12.createElement("div", { className: "rpg-description-appearance-body" }, /* @__PURE__ */ React12.createElement(SidePropsGrid, { rows: (_b = appearance == null ? void 0 : appearance.side_props) != null ? _b : [] }), (appearance == null ? void 0 : appearance.body) && /* @__PURE__ */ React12.createElement("section", { "aria-label": "Body description" }, /* @__PURE__ */ React12.createElement("header", { className: "rpg-tag-heading" }, /* @__PURE__ */ React12.createElement("span", null, "Body")), /* @__PURE__ */ React12.createElement(import_rpg_ui_toolkit10.Markdown, { source: appearance.body, sourcePath })), (appearance == null ? void 0 : appearance.clothes) && /* @__PURE__ */ React12.createElement("section", { "aria-label": "Clothes description" }, /* @__PURE__ */ React12.createElement("header", { className: "rpg-tag-heading" }, /* @__PURE__ */ React12.createElement("span", null, "Attire")), /* @__PURE__ */ React12.createElement(import_rpg_ui_toolkit10.Markdown, { source: appearance.clothes, sourcePath })), /* @__PURE__ */ React12.createElement("footer", { className: "rpg-description-appearance-actions" }, /* @__PURE__ */ React12.createElement(
+    ), /* @__PURE__ */ React12.createElement("div", { className: "rpg-description-appearance-body" }, /* @__PURE__ */ React12.createElement(SidePropsGrid, { rows: (_b = appearance == null ? void 0 : appearance.side_props) != null ? _b : [] }), (appearance == null ? void 0 : appearance.body) && /* @__PURE__ */ React12.createElement("section", { "aria-label": "Body description" }, /* @__PURE__ */ React12.createElement("header", { className: "rpg-tag-heading" }, /* @__PURE__ */ React12.createElement("span", null, "Body")), /* @__PURE__ */ React12.createElement(import_rpg_ui_toolkit11.Markdown, { source: appearance.body, sourcePath })), (appearance == null ? void 0 : appearance.clothes) && /* @__PURE__ */ React12.createElement("section", { "aria-label": "Clothes description" }, /* @__PURE__ */ React12.createElement("header", { className: "rpg-tag-heading" }, /* @__PURE__ */ React12.createElement("span", null, "Attire")), /* @__PURE__ */ React12.createElement(import_rpg_ui_toolkit11.Markdown, { source: appearance.clothes, sourcePath })), /* @__PURE__ */ React12.createElement("footer", { className: "rpg-description-appearance-actions" }, /* @__PURE__ */ React12.createElement(
       "button",
       {
         type: "button",
@@ -5333,9 +5353,9 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
     return /* @__PURE__ */ React12.createElement("dl", { className: "rpg-description-highlights", "aria-label": "Story highlights" }, highlights.map((h, i) => {
       var _a, _b;
       if (h.footnote) {
-        return /* @__PURE__ */ React12.createElement("div", { key: i, className: "rpg-description-highlight rpg-description-highlight-footnote" }, /* @__PURE__ */ React12.createElement("dd", null, /* @__PURE__ */ React12.createElement(import_rpg_ui_toolkit10.Markdown, { source: h.footnote, sourcePath })));
+        return /* @__PURE__ */ React12.createElement("div", { key: i, className: "rpg-description-highlight rpg-description-highlight-footnote" }, /* @__PURE__ */ React12.createElement("dd", null, /* @__PURE__ */ React12.createElement(import_rpg_ui_toolkit11.Markdown, { source: h.footnote, sourcePath })));
       }
-      return /* @__PURE__ */ React12.createElement("div", { key: i, className: "rpg-description-highlight" }, /* @__PURE__ */ React12.createElement("dt", null, (_a = h.key) != null ? _a : ""), /* @__PURE__ */ React12.createElement("dd", null, /* @__PURE__ */ React12.createElement(import_rpg_ui_toolkit10.Markdown, { source: (_b = h.value) != null ? _b : "", sourcePath })));
+      return /* @__PURE__ */ React12.createElement("div", { key: i, className: "rpg-description-highlight" }, /* @__PURE__ */ React12.createElement("dt", null, (_a = h.key) != null ? _a : ""), /* @__PURE__ */ React12.createElement("dd", null, /* @__PURE__ */ React12.createElement(import_rpg_ui_toolkit11.Markdown, { source: (_b = h.value) != null ? _b : "", sourcePath })));
     }));
   }
   function BackstoryTab({ backstory, sourcePath }) {
@@ -5343,7 +5363,7 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
     const isEmpty = !backstory || !backstory.text && !backstory.homeland && ((_a = backstory.highlights) != null ? _a : []).length === 0;
     if (isEmpty) return /* @__PURE__ */ React12.createElement(EmptyPanel, { hint: "No backstory written yet." });
     const homelandRaw = flattenToString(backstory == null ? void 0 : backstory.homeland);
-    return /* @__PURE__ */ React12.createElement("div", { className: "rpg-description-backstory" }, (homelandRaw || (backstory == null ? void 0 : backstory.text)) && /* @__PURE__ */ React12.createElement("article", { className: "rpg-description-story", "aria-label": "Character backstory" }, homelandRaw && /* @__PURE__ */ React12.createElement("header", { className: "rpg-tag-heading rpg-description-story-ribbon" }, /* @__PURE__ */ React12.createElement("span", null, /* @__PURE__ */ React12.createElement("small", null, "Homeland"), /* @__PURE__ */ React12.createElement(import_rpg_ui_toolkit10.Markdown, { source: homelandRaw, sourcePath }))), (backstory == null ? void 0 : backstory.text) && /* @__PURE__ */ React12.createElement("div", { className: "rpg-description-story-scroll" }, /* @__PURE__ */ React12.createElement(import_rpg_ui_toolkit10.Markdown, { source: backstory.text, sourcePath }))), /* @__PURE__ */ React12.createElement(HighlightsList, { highlights: (_b = backstory == null ? void 0 : backstory.highlights) != null ? _b : [], sourcePath }));
+    return /* @__PURE__ */ React12.createElement("div", { className: "rpg-description-backstory" }, (homelandRaw || (backstory == null ? void 0 : backstory.text)) && /* @__PURE__ */ React12.createElement("article", { className: "rpg-description-story", "aria-label": "Character backstory" }, homelandRaw && /* @__PURE__ */ React12.createElement("header", { className: "rpg-tag-heading rpg-description-story-ribbon" }, /* @__PURE__ */ React12.createElement("span", null, /* @__PURE__ */ React12.createElement("small", null, "Homeland"), /* @__PURE__ */ React12.createElement(import_rpg_ui_toolkit11.Markdown, { source: homelandRaw, sourcePath }))), (backstory == null ? void 0 : backstory.text) && /* @__PURE__ */ React12.createElement("div", { className: "rpg-description-story-scroll" }, /* @__PURE__ */ React12.createElement(import_rpg_ui_toolkit11.Markdown, { source: backstory.text, sourcePath }))), /* @__PURE__ */ React12.createElement(HighlightsList, { highlights: (_b = backstory == null ? void 0 : backstory.highlights) != null ? _b : [], sourcePath }));
   }
   function looksLikeWikilink(raw) {
     if (raw == null) return false;
@@ -5385,7 +5405,7 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
         return /* @__PURE__ */ React12.createElement(TextGlyph, { text: trimmed });
       }
     }
-    return /* @__PURE__ */ React12.createElement(import_rpg_ui_toolkit10.PortraitThumb, { src, alt: label });
+    return /* @__PURE__ */ React12.createElement(import_rpg_ui_toolkit11.PortraitThumb, { src, alt: label });
   }
   function RibbonRow({
     entry,
@@ -5396,7 +5416,7 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
     const portraitSrc = entry.portrait;
     const hasPortrait = portraitSrc != null && portraitSrc !== "";
     const label = visibleLabel(entry.name);
-    return /* @__PURE__ */ React12.createElement("li", { className: `rpg-description-ribbon rpg-description-ribbon-${variant}` }, /* @__PURE__ */ React12.createElement("aside", { className: "rpg-description-ribbon-side", "data-has-portrait": hasPortrait || void 0 }, hasPortrait && /* @__PURE__ */ React12.createElement("figure", { className: "rpg-description-ribbon-portrait" }, /* @__PURE__ */ React12.createElement(RibbonPortrait, { src: portraitSrc, label })), /* @__PURE__ */ React12.createElement("header", { className: "rpg-tag-heading rpg-description-ribbon-name" }, /* @__PURE__ */ React12.createElement("span", null, /* @__PURE__ */ React12.createElement(import_rpg_ui_toolkit10.Markdown, { source: entry.name, sourcePath }))), entry.role && /* @__PURE__ */ React12.createElement("small", { className: "rpg-description-ribbon-role" }, entry.role)), entry.text && /* @__PURE__ */ React12.createElement("div", { className: "rpg-description-ribbon-body" }, /* @__PURE__ */ React12.createElement(import_rpg_ui_toolkit10.Markdown, { source: entry.text, sourcePath })), footer);
+    return /* @__PURE__ */ React12.createElement("li", { className: `rpg-description-ribbon rpg-description-ribbon-${variant}` }, /* @__PURE__ */ React12.createElement("aside", { className: "rpg-description-ribbon-side", "data-has-portrait": hasPortrait || void 0 }, hasPortrait && /* @__PURE__ */ React12.createElement("figure", { className: "rpg-description-ribbon-portrait" }, /* @__PURE__ */ React12.createElement(RibbonPortrait, { src: portraitSrc, label })), /* @__PURE__ */ React12.createElement("header", { className: "rpg-tag-heading rpg-description-ribbon-name" }, /* @__PURE__ */ React12.createElement("span", null, /* @__PURE__ */ React12.createElement(import_rpg_ui_toolkit11.Markdown, { source: entry.name, sourcePath }))), entry.role && /* @__PURE__ */ React12.createElement("small", { className: "rpg-description-ribbon-role" }, entry.role)), entry.text && /* @__PURE__ */ React12.createElement("div", { className: "rpg-description-ribbon-body" }, /* @__PURE__ */ React12.createElement(import_rpg_ui_toolkit11.Markdown, { source: entry.text, sourcePath })), footer);
   }
   function AlliesEnemiesTab({
     allies,
@@ -5419,7 +5439,7 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
         entry: o,
         variant: "compact",
         sourcePath,
-        footer: o.position ? /* @__PURE__ */ React12.createElement("footer", { className: "rpg-description-org-position" }, /* @__PURE__ */ React12.createElement("span", { className: "rpg-description-meta-label" }, "Position"), /* @__PURE__ */ React12.createElement("span", { className: "rpg-description-meta-value" }, /* @__PURE__ */ React12.createElement(import_rpg_ui_toolkit10.Markdown, { source: o.position, sourcePath }))) : null
+        footer: o.position ? /* @__PURE__ */ React12.createElement("footer", { className: "rpg-description-org-position" }, /* @__PURE__ */ React12.createElement("span", { className: "rpg-description-meta-label" }, "Position"), /* @__PURE__ */ React12.createElement("span", { className: "rpg-description-meta-value" }, /* @__PURE__ */ React12.createElement(import_rpg_ui_toolkit11.Markdown, { source: o.position, sourcePath }))) : null
       }
     )));
   }
@@ -5429,7 +5449,7 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
     }
     return /* @__PURE__ */ React12.createElement("div", { className: "rpg-description-motivation", "data-count": cards.length, "aria-label": "Character motivations" }, cards.map((card, i) => {
       const style = card.color ? { ["--rpg-card-accent"]: card.color } : void 0;
-      return /* @__PURE__ */ React12.createElement("figure", { key: i, className: "rpg-description-motivation-card", style, "data-index": i }, /* @__PURE__ */ React12.createElement("blockquote", null, /* @__PURE__ */ React12.createElement(import_rpg_ui_toolkit10.Markdown, { source: card.text, sourcePath })));
+      return /* @__PURE__ */ React12.createElement("figure", { key: i, className: "rpg-description-motivation-card", style, "data-index": i }, /* @__PURE__ */ React12.createElement("blockquote", null, /* @__PURE__ */ React12.createElement(import_rpg_ui_toolkit11.Markdown, { source: card.text, sourcePath })));
     }));
   }
   function EmptyPanel({ hint }) {
@@ -5618,7 +5638,7 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
     };
     return find(Array.isArray(items) ? items : [], []);
   }
-  var character = (0, import_rpg_ui_toolkit11.CreateEntity)(async ({ wiki }) => {
+  var character = (0, import_rpg_ui_toolkit12.CreateEntity)(async ({ wiki }) => {
     var _a, _b;
     const [
       classDocs,
@@ -5767,9 +5787,9 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
       const out = [];
       const contents = typeof d.$contents === "string" ? d.$contents : "";
       if (!contents) return out;
-      const blocks = (0, import_rpg_ui_toolkit11.extractSpellBlocks)(contents);
+      const blocks = (0, import_rpg_ui_toolkit12.extractSpellBlocks)(contents);
       for (const block of blocks) {
-        for (const entry of (0, import_rpg_ui_toolkit11.spellIndexEntriesOf)(block)) {
+        for (const entry of (0, import_rpg_ui_toolkit12.spellIndexEntriesOf)(block)) {
           const magics = [];
           const sources = Array.isArray(entry.source) ? entry.source : entry.source != null ? [entry.source] : [];
           for (const raw of sources) {
@@ -5787,7 +5807,7 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
             circle = entry.circle.trim();
             out.push(circle);
           }
-          const kind = (0, import_rpg_ui_toolkit11.classifySpellCircle)(circle);
+          const kind = (0, import_rpg_ui_toolkit12.classifySpellCircle)(circle);
           if (kind) {
             out.push(kind);
             for (const magic2 of magics) {
@@ -5823,13 +5843,13 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
     for (const d of [...skillDocs != null ? skillDocs : [], ...languageDocs != null ? languageDocs : [], ...talentDocs != null ? talentDocs : [], ...refDocs]) {
       pushIndexDoc(d);
     }
-    const { tagIndex, folderIndex } = (0, import_rpg_ui_toolkit11.buildCompendiumIndex)(indexDocs);
+    const { tagIndex, folderIndex } = (0, import_rpg_ui_toolkit12.buildCompendiumIndex)(indexDocs);
     const spellLibrary = {};
     for (const d of refDocs) {
       const name = d == null ? void 0 : d.$name;
       const contents = typeof (d == null ? void 0 : d.$contents) === "string" ? d.$contents : "";
       if (!name || !contents) continue;
-      const blocks = (0, import_rpg_ui_toolkit11.extractSpellBlocks)(contents);
+      const blocks = (0, import_rpg_ui_toolkit12.extractSpellBlocks)(contents);
       if (blocks.length > 0 && !spellLibrary[name]) {
         spellLibrary[name] = blocks[0];
       }
@@ -5860,19 +5880,19 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
       const isAdventurersFolder = $path.includes("adventurers/") || $path.includes("adventuring/collected/") || $path.includes("worldbuilding/enchantments/");
       if (!isItemsFolder && !isMagicItemsFolder && !isContainersFolder && !isAdventurersFolder) continue;
       if (isItemsFolder && !itemLibrary[name]) {
-        const parsed = (0, import_rpg_ui_toolkit11.extractItemElementBlocks)(contents);
+        const parsed = (0, import_rpg_ui_toolkit12.extractItemElementBlocks)(contents);
         if (parsed.length > 0) itemLibrary[name] = parsed[0];
       }
       if (!magicLibrary[name]) {
-        const parsed = (0, import_rpg_ui_toolkit11.extractItemMagicBlocks)(contents);
+        const parsed = (0, import_rpg_ui_toolkit12.extractItemMagicBlocks)(contents);
         if (parsed.length > 0) magicLibrary[name] = parsed[0];
       }
       if (!personalLibrary[name]) {
-        const parsed = (0, import_rpg_ui_toolkit11.extractItemPersonalBlocks)(contents);
+        const parsed = (0, import_rpg_ui_toolkit12.extractItemPersonalBlocks)(contents);
         if (parsed.length > 0) personalLibrary[name] = parsed[0];
       }
       if (!containerLibrary[name]) {
-        const parsed = (0, import_rpg_ui_toolkit11.extractItemContainerBlocks)(contents);
+        const parsed = (0, import_rpg_ui_toolkit12.extractItemContainerBlocks)(contents);
         if (parsed.length > 0) {
           containerLibrary[name] = parsed[0];
           if ($path) containerPathLibrary[name] = $path;
@@ -5880,12 +5900,12 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
       }
     }
     const compendium = {
-      classes: (0, import_rpg_ui_toolkit11.parseSourceDocs)(classDocs != null ? classDocs : [], "class"),
-      subclasses: (0, import_rpg_ui_toolkit11.parseSourceDocs)(subclassDocs != null ? subclassDocs : [], "subclass"),
-      lineages: (0, import_rpg_ui_toolkit11.parseSourceDocs)(lineageDocs != null ? lineageDocs : [], "lineage"),
-      heritages: (0, import_rpg_ui_toolkit11.parseSourceDocs)(heritageDocs != null ? heritageDocs : [], "heritage"),
-      backgrounds: (0, import_rpg_ui_toolkit11.parseSourceDocs)(backgroundDocs != null ? backgroundDocs : [], "background"),
-      talents: (0, import_rpg_ui_toolkit11.parseSourceDocs)(talentDocs != null ? talentDocs : [], "talent"),
+      classes: (0, import_rpg_ui_toolkit12.parseSourceDocs)(classDocs != null ? classDocs : [], "class"),
+      subclasses: (0, import_rpg_ui_toolkit12.parseSourceDocs)(subclassDocs != null ? subclassDocs : [], "subclass"),
+      lineages: (0, import_rpg_ui_toolkit12.parseSourceDocs)(lineageDocs != null ? lineageDocs : [], "lineage"),
+      heritages: (0, import_rpg_ui_toolkit12.parseSourceDocs)(heritageDocs != null ? heritageDocs : [], "heritage"),
+      backgrounds: (0, import_rpg_ui_toolkit12.parseSourceDocs)(backgroundDocs != null ? backgroundDocs : [], "background"),
+      talents: (0, import_rpg_ui_toolkit12.parseSourceDocs)(talentDocs != null ? talentDocs : [], "talent"),
       tagIndex,
       folderIndex
     };
@@ -5951,7 +5971,7 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
         if (stem4) {
           const personal2 = personalLibrary[stem4];
           if (personal2) {
-            const resolution = (0, import_rpg_ui_toolkit11.resolvePersonalItem)(
+            const resolution = (0, import_rpg_ui_toolkit12.resolvePersonalItem)(
               personal2,
               {
                 elements: itemLibrary,
@@ -5972,7 +5992,7 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
           }
           const container2 = containerLibrary[stem4];
           if (container2) {
-            const resolution = (0, import_rpg_ui_toolkit11.resolveContainer)(
+            const resolution = (0, import_rpg_ui_toolkit12.resolveContainer)(
               container2,
               {
                 elements: itemLibrary,
@@ -6017,7 +6037,7 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
       const key = JSON.stringify(decl) + "|" + JSON.stringify(equipped.bySource);
       const hit = featuresCache.get(key);
       if (hit) return hit;
-      const baseView = (0, import_rpg_ui_toolkit11.resolveFeatures)(decl, compendium);
+      const baseView = (0, import_rpg_ui_toolkit12.resolveFeatures)(decl, compendium);
       const mergedTraits = {};
       for (const [k, v] of Object.entries(baseView.traits)) mergedTraits[k] = [...v];
       for (const [k, v] of Object.entries(equipped.merged)) {
@@ -6280,11 +6300,11 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
   var character_default = character;
 
   // vault:tales-of-the-valiant/config/entities/item.tsx
-  var import_rpg_ui_toolkit16 = __require("rpg-ui-toolkit");
+  var import_rpg_ui_toolkit17 = __require("rpg-ui-toolkit");
 
   // vault:tales-of-the-valiant/config/blocks/item/element.tsx
   var React13 = __toESM(__require("react"));
-  var import_rpg_ui_toolkit12 = __require("rpg-ui-toolkit");
+  var import_rpg_ui_toolkit13 = __require("rpg-ui-toolkit");
   var element = ({ self, lookup }) => {
     var _a;
     let data = { ...self };
@@ -6294,7 +6314,7 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
     const raw = self;
     const magic2 = Array.isArray(raw.magic) ? raw.magic : [];
     if (magic2.length > 0) {
-      const resolved = (0, import_rpg_ui_toolkit12.resolvePersonalItem)(
+      const resolved = (0, import_rpg_ui_toolkit13.resolvePersonalItem)(
         {
           base: "[[__self__]]",
           magic: magic2,
@@ -6308,38 +6328,38 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
         data = { ...resolved.effectiveElement, ...texts.length ? { desc: texts.join("\n\n") } : {} };
       }
     }
-    return /* @__PURE__ */ React13.createElement(import_rpg_ui_toolkit12.ItemElementCard, { data, renderMarkdown: (src) => /* @__PURE__ */ React13.createElement(import_rpg_ui_toolkit12.Markdown, { source: src }) });
+    return /* @__PURE__ */ React13.createElement(import_rpg_ui_toolkit13.ItemElementCard, { data, renderMarkdown: (src) => /* @__PURE__ */ React13.createElement(import_rpg_ui_toolkit13.Markdown, { source: src }) });
   };
   var element_default = element;
 
   // vault:tales-of-the-valiant/config/blocks/item/magic.tsx
   var React14 = __toESM(__require("react"));
-  var import_rpg_ui_toolkit13 = __require("rpg-ui-toolkit");
+  var import_rpg_ui_toolkit14 = __require("rpg-ui-toolkit");
   var magic = ({ self }) => {
-    return /* @__PURE__ */ React14.createElement(import_rpg_ui_toolkit13.ItemMagicCard, { data: self, renderMarkdown: (src) => /* @__PURE__ */ React14.createElement(import_rpg_ui_toolkit13.Markdown, { source: src }) });
+    return /* @__PURE__ */ React14.createElement(import_rpg_ui_toolkit14.ItemMagicCard, { data: self, renderMarkdown: (src) => /* @__PURE__ */ React14.createElement(import_rpg_ui_toolkit14.Markdown, { source: src }) });
   };
   var magic_default = magic;
 
   // vault:tales-of-the-valiant/config/blocks/item/personal.tsx
   var React15 = __toESM(__require("react"));
-  var import_rpg_ui_toolkit14 = __require("rpg-ui-toolkit");
+  var import_rpg_ui_toolkit15 = __require("rpg-ui-toolkit");
   var personal = ({ self, lookup }) => {
     var _a, _b;
     const elements = (_a = lookup == null ? void 0 : lookup.$items) != null ? _a : {};
     const magicLib = (_b = lookup == null ? void 0 : lookup.$magic) != null ? _b : {};
-    const resolution = (0, import_rpg_ui_toolkit14.resolvePersonalItem)(self, { elements, magic: magicLib });
-    return /* @__PURE__ */ React15.createElement(import_rpg_ui_toolkit14.ItemPersonalCard, { data: self, resolution, renderMarkdown: (src) => /* @__PURE__ */ React15.createElement(import_rpg_ui_toolkit14.Markdown, { source: src }) });
+    const resolution = (0, import_rpg_ui_toolkit15.resolvePersonalItem)(self, { elements, magic: magicLib });
+    return /* @__PURE__ */ React15.createElement(import_rpg_ui_toolkit15.ItemPersonalCard, { data: self, resolution, renderMarkdown: (src) => /* @__PURE__ */ React15.createElement(import_rpg_ui_toolkit15.Markdown, { source: src }) });
   };
   var personal_default = personal;
 
   // vault:tales-of-the-valiant/config/blocks/item/container.tsx
   var React16 = __toESM(__require("react"));
-  var import_rpg_ui_toolkit15 = __require("rpg-ui-toolkit");
+  var import_rpg_ui_toolkit16 = __require("rpg-ui-toolkit");
   var container = ({ self, lookup }) => {
     var _a, _b;
     const elements = (_a = lookup == null ? void 0 : lookup.$items) != null ? _a : {};
     const magicLib = (_b = lookup == null ? void 0 : lookup.$magic) != null ? _b : {};
-    const resolution = (0, import_rpg_ui_toolkit15.resolveContainer)(self, { elements, magic: magicLib });
+    const resolution = (0, import_rpg_ui_toolkit16.resolveContainer)(self, { elements, magic: magicLib });
     const lookupFn = (target) => {
       if (!target) return void 0;
       const stem4 = target.split("/").pop();
@@ -6367,12 +6387,12 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
     };
     const canToggle = !!(selfApi.setSections || selfApi.setItems);
     return /* @__PURE__ */ React16.createElement(
-      import_rpg_ui_toolkit15.ItemContainerCard,
+      import_rpg_ui_toolkit16.ItemContainerCard,
       {
         data: self,
         resolution,
         lookup: lookupFn,
-        renderMarkdown: (src) => /* @__PURE__ */ React16.createElement(import_rpg_ui_toolkit15.Markdown, { source: src }),
+        renderMarkdown: (src) => /* @__PURE__ */ React16.createElement(import_rpg_ui_toolkit16.Markdown, { source: src }),
         onToggleForSale: canToggle ? handleToggleForSale : void 0
       }
     );
@@ -6405,7 +6425,7 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
   }
 
   // vault:tales-of-the-valiant/config/entities/item.tsx
-  var item = (0, import_rpg_ui_toolkit16.CreateEntity)(async ({ wiki }) => {
+  var item = (0, import_rpg_ui_toolkit17.CreateEntity)(async ({ wiki }) => {
     var _a, _b, _c, _d, _e, _f;
     const compendium = (_a = await wiki.folder("worldbuilding/items")) != null ? _a : [];
     const magicCompendium = (_b = await wiki.folder("worldbuilding/magic-items")) != null ? _b : [];
@@ -6422,19 +6442,19 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
         const name = d == null ? void 0 : d.$name;
         const contents = typeof (d == null ? void 0 : d.$contents) === "string" ? d.$contents : "";
         if (!name || !contents) continue;
-        const elementBodies = (0, import_rpg_ui_toolkit16.extractItemElementBlocks)(contents);
+        const elementBodies = (0, import_rpg_ui_toolkit17.extractItemElementBlocks)(contents);
         if (elementBodies.length > 0 && !items[name]) {
           items[name] = elementBodies[0];
         }
-        const magicBodies = (0, import_rpg_ui_toolkit16.extractItemMagicBlocks)(contents);
+        const magicBodies = (0, import_rpg_ui_toolkit17.extractItemMagicBlocks)(contents);
         if (magicBodies.length > 0 && !magic2[name]) {
           magic2[name] = magicBodies[0];
         }
-        const personalBodies = (0, import_rpg_ui_toolkit16.extractItemPersonalBlocks)(contents);
+        const personalBodies = (0, import_rpg_ui_toolkit17.extractItemPersonalBlocks)(contents);
         if (personalBodies.length > 0 && !personal2[name]) {
           personal2[name] = personalBodies[0];
         }
-        const containerBodies = (0, import_rpg_ui_toolkit16.extractItemContainerBlocks)(contents);
+        const containerBodies = (0, import_rpg_ui_toolkit17.extractItemContainerBlocks)(contents);
         if (containerBodies.length > 0 && !containers[name]) {
           containers[name] = containerBodies[0];
         }
@@ -6465,7 +6485,7 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
 
   // vault:tales-of-the-valiant/config/blocks/feature/details.tsx
   var React17 = __toESM(__require("react"));
-  var import_rpg_ui_toolkit17 = __require("rpg-ui-toolkit");
+  var import_rpg_ui_toolkit18 = __require("rpg-ui-toolkit");
   function resolvePath(obj, path) {
     let cur = obj;
     for (const key of path.split(".")) {
@@ -6662,22 +6682,22 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
     const cls = ["rpg-feature-card"];
     if (isHomebrew) cls.push("rpg-feature-homebrew");
     return /* @__PURE__ */ React17.createElement("article", { className: cls.join(" "), "aria-label": `Feature ${self.name}` }, isHomebrew && /* @__PURE__ */ React17.createElement(HomebrewBadge, { source: (_a = self.source) != null ? _a : "" }), isParagraphMode ? /* @__PURE__ */ React17.createElement(React17.Fragment, null, displayText && /* @__PURE__ */ React17.createElement(
-      import_rpg_ui_toolkit17.Markdown,
+      import_rpg_ui_toolkit18.Markdown,
       {
         source: self.name ? `***${self.name}.*** ${displayText}` : displayText,
         context,
         className: "rpg-feature-text"
       }
-    )) : /* @__PURE__ */ React17.createElement(React17.Fragment, null, /* @__PURE__ */ React17.createElement("hgroup", null, !hideTitle && HeadingTag && /* @__PURE__ */ React17.createElement(HeadingTag, null, self.name), /* @__PURE__ */ React17.createElement("p", null, self.subtitle ? /* @__PURE__ */ React17.createElement("small", { "aria-details": "Feature Subtitle" }, self.subtitle) : /* @__PURE__ */ React17.createElement(React17.Fragment, null, self.level != null && /* @__PURE__ */ React17.createElement("small", { "aria-details": "Feature Level" }, "Lv. ", self.level), self.uses != null && /* @__PURE__ */ React17.createElement("small", { "aria-details": "Feature Uses" }, self.uses, " use", self.uses === 1 ? "" : "s")), isResource && self.max != null && /* @__PURE__ */ React17.createElement("small", { "aria-details": "Resource Max" }, "Max: ", formatMax(self.max)), isResource && self.recovery && /* @__PURE__ */ React17.createElement("small", { "aria-details": "Resource Recovery" }, "Recovery: ", self.recovery))), displayText && /* @__PURE__ */ React17.createElement(import_rpg_ui_toolkit17.Markdown, { source: displayText, context, className: "rpg-feature-text" })), resolvedLink && /* @__PURE__ */ React17.createElement(import_rpg_ui_toolkit17.Markdown, { source: resolvedLink, className: "rpg-feature-link" }));
+    )) : /* @__PURE__ */ React17.createElement(React17.Fragment, null, /* @__PURE__ */ React17.createElement("hgroup", null, !hideTitle && HeadingTag && /* @__PURE__ */ React17.createElement(HeadingTag, null, self.name), /* @__PURE__ */ React17.createElement("p", null, self.subtitle ? /* @__PURE__ */ React17.createElement("small", { "aria-details": "Feature Subtitle" }, self.subtitle) : /* @__PURE__ */ React17.createElement(React17.Fragment, null, self.level != null && /* @__PURE__ */ React17.createElement("small", { "aria-details": "Feature Level" }, "Lv. ", self.level), self.uses != null && /* @__PURE__ */ React17.createElement("small", { "aria-details": "Feature Uses" }, self.uses, " use", self.uses === 1 ? "" : "s")), isResource && self.max != null && /* @__PURE__ */ React17.createElement("small", { "aria-details": "Resource Max" }, "Max: ", formatMax(self.max)), isResource && self.recovery && /* @__PURE__ */ React17.createElement("small", { "aria-details": "Resource Recovery" }, "Recovery: ", self.recovery))), displayText && /* @__PURE__ */ React17.createElement(import_rpg_ui_toolkit18.Markdown, { source: displayText, context, className: "rpg-feature-text" })), resolvedLink && /* @__PURE__ */ React17.createElement(import_rpg_ui_toolkit18.Markdown, { source: resolvedLink, className: "rpg-feature-link" }));
   };
   var details_default = details;
 
   // vault:tales-of-the-valiant/config/blocks/feature/choice.tsx
   var React18 = __toESM(__require("react"));
-  var import_rpg_ui_toolkit18 = __require("rpg-ui-toolkit");
+  var import_rpg_ui_toolkit19 = __require("rpg-ui-toolkit");
   var choice = ({ self }) => {
     if (!self.text) return null;
-    return /* @__PURE__ */ React18.createElement(import_rpg_ui_toolkit18.Markdown, { source: self.text });
+    return /* @__PURE__ */ React18.createElement(import_rpg_ui_toolkit19.Markdown, { source: self.text });
   };
   var choice_default = choice;
 
@@ -6703,15 +6723,15 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
 
   // vault:tales-of-the-valiant/config/blocks/feature/danger.tsx
   var React21 = __toESM(__require("react"));
-  var import_rpg_ui_toolkit19 = __require("rpg-ui-toolkit");
+  var import_rpg_ui_toolkit20 = __require("rpg-ui-toolkit");
   function Mechanic({ label, value, sourcePath }) {
     if (typeof value !== "string" || !value.trim()) return null;
-    return /* @__PURE__ */ React21.createElement("div", { className: "rpg-danger-card__mechanic" }, /* @__PURE__ */ React21.createElement("dt", null, label), /* @__PURE__ */ React21.createElement("dd", null, /* @__PURE__ */ React21.createElement(import_rpg_ui_toolkit19.Markdown, { source: value.trim(), sourcePath })));
+    return /* @__PURE__ */ React21.createElement("div", { className: "rpg-danger-card__mechanic" }, /* @__PURE__ */ React21.createElement("dt", null, label), /* @__PURE__ */ React21.createElement("dd", null, /* @__PURE__ */ React21.createElement(import_rpg_ui_toolkit20.Markdown, { source: value.trim(), sourcePath })));
   }
   function DangerCard({ name, type, trigger, effects, resolution, text, heading, sourcePath }) {
     const HeadingTag = `h${Math.max(1, Math.min(6, heading != null ? heading : 3))}`;
     const hasMechanics = [trigger, effects, resolution].some((v) => typeof v === "string" && v.trim());
-    return /* @__PURE__ */ React21.createElement("article", { className: "rpg-danger-card", "aria-label": `Danger ${name != null ? name : ""}`.trim() }, /* @__PURE__ */ React21.createElement("hgroup", null, /* @__PURE__ */ React21.createElement(HeadingTag, null, name), type && /* @__PURE__ */ React21.createElement("p", null, /* @__PURE__ */ React21.createElement("small", { "aria-details": "Danger Type" }, type))), text && /* @__PURE__ */ React21.createElement(import_rpg_ui_toolkit19.Markdown, { source: text, sourcePath, className: "rpg-danger-card__desc" }), hasMechanics && /* @__PURE__ */ React21.createElement("dl", { className: "rpg-danger-card__mechanics" }, /* @__PURE__ */ React21.createElement(Mechanic, { label: "Trigger", value: trigger, sourcePath }), /* @__PURE__ */ React21.createElement(Mechanic, { label: "Effects", value: effects, sourcePath }), /* @__PURE__ */ React21.createElement(Mechanic, { label: "Resolution", value: resolution, sourcePath })));
+    return /* @__PURE__ */ React21.createElement("article", { className: "rpg-danger-card", "aria-label": `Danger ${name != null ? name : ""}`.trim() }, /* @__PURE__ */ React21.createElement("hgroup", null, /* @__PURE__ */ React21.createElement(HeadingTag, null, name), type && /* @__PURE__ */ React21.createElement("p", null, /* @__PURE__ */ React21.createElement("small", { "aria-details": "Danger Type" }, type))), text && /* @__PURE__ */ React21.createElement(import_rpg_ui_toolkit20.Markdown, { source: text, sourcePath, className: "rpg-danger-card__desc" }), hasMechanics && /* @__PURE__ */ React21.createElement("dl", { className: "rpg-danger-card__mechanics" }, /* @__PURE__ */ React21.createElement(Mechanic, { label: "Trigger", value: trigger, sourcePath }), /* @__PURE__ */ React21.createElement(Mechanic, { label: "Effects", value: effects, sourcePath }), /* @__PURE__ */ React21.createElement(Mechanic, { label: "Resolution", value: resolution, sourcePath })));
   }
   var danger = ({ self }) => /* @__PURE__ */ React21.createElement(
     DangerCard,
@@ -6728,11 +6748,11 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
   var danger_default = danger;
 
   // vault:tales-of-the-valiant/config/entities/stat.tsx
-  var import_rpg_ui_toolkit25 = __require("rpg-ui-toolkit");
+  var import_rpg_ui_toolkit27 = __require("rpg-ui-toolkit");
 
   // vault:tales-of-the-valiant/config/blocks/stat/vehicle.tsx
   var React22 = __toESM(__require("react"));
-  var import_rpg_ui_toolkit20 = __require("rpg-ui-toolkit");
+  var import_rpg_ui_toolkit21 = __require("rpg-ui-toolkit");
   var vehicle = ({ self }) => {
     var _a, _b;
     const [resolved, setResolved] = React22.useState([]);
@@ -6753,7 +6773,7 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
         stats: self.stats,
         abilities: self.abilities
       };
-      (0, import_rpg_ui_toolkit20.resolveStatFeatures)(self.features, sourcePath, selfProps).then((results) => {
+      (0, import_rpg_ui_toolkit21.resolveStatFeatures)(self.features, sourcePath, selfProps).then((results) => {
         if (!cancelled) setResolved(results);
       });
       return () => {
@@ -6761,7 +6781,7 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
       };
     }, [self.features, self.name]);
     return /* @__PURE__ */ React22.createElement(
-      import_rpg_ui_toolkit20.StatblockVehicle,
+      import_rpg_ui_toolkit21.StatblockVehicle,
       {
         name: self.name,
         size: self.size,
@@ -6780,12 +6800,12 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
 
   // vault:tales-of-the-valiant/config/blocks/stat/monster.tsx
   var React23 = __toESM(__require("react"));
-  var import_rpg_ui_toolkit21 = __require("rpg-ui-toolkit");
+  var import_rpg_ui_toolkit22 = __require("rpg-ui-toolkit");
   var monster = (props) => {
     var _a, _b, _c;
     const { self } = props;
     const propSourcePath = props.sourcePath;
-    const data = React23.useMemo(() => (0, import_rpg_ui_toolkit21.mapMonster)(self), [self]);
+    const data = React23.useMemo(() => (0, import_rpg_ui_toolkit22.mapMonster)(self), [self]);
     const [resolved, setResolved] = React23.useState([]);
     const app = globalThis.app;
     const activeFile = (_b = (_a = app == null ? void 0 : app.workspace) == null ? void 0 : _a.getActiveFile) == null ? void 0 : _b.call(_a);
@@ -6805,7 +6825,7 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
         abilities: data.abilities,
         stats: data.stats
       };
-      (0, import_rpg_ui_toolkit21.resolveStatFeatures)(data.features, filePath, selfProps).then((results) => {
+      (0, import_rpg_ui_toolkit22.resolveStatFeatures)(data.features, filePath, selfProps).then((results) => {
         if (!cancelled) setResolved(results);
       });
       return () => {
@@ -6813,7 +6833,7 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
       };
     }, [data, name, filePath]);
     return /* @__PURE__ */ React23.createElement(
-      import_rpg_ui_toolkit21.StatblockMonster,
+      import_rpg_ui_toolkit22.StatblockMonster,
       {
         name,
         type: data.type,
@@ -6846,18 +6866,18 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
 
   // vault:tales-of-the-valiant/config/blocks/stat/category.tsx
   var React24 = __toESM(__require("react"));
-  var import_rpg_ui_toolkit22 = __require("rpg-ui-toolkit");
+  var import_rpg_ui_toolkit23 = __require("rpg-ui-toolkit");
   var category = (props) => {
     var _a, _b, _c;
     const { self } = props;
     const sourcePath = props.sourcePath;
-    const data = React24.useMemo(() => (0, import_rpg_ui_toolkit22.mapCategory)(self), [self]);
+    const data = React24.useMemo(() => (0, import_rpg_ui_toolkit23.mapCategory)(self), [self]);
     const app = globalThis.app;
     const activeFile = (_b = (_a = app == null ? void 0 : app.workspace) == null ? void 0 : _a.getActiveFile) == null ? void 0 : _b.call(_a);
     const fileBasename = sourcePath ? (_c = sourcePath.split("/").pop()) == null ? void 0 : _c.replace(/\.[^./]+$/, "") : void 0;
     const name = data.name || fileBasename || (activeFile == null ? void 0 : activeFile.basename) || "";
     return /* @__PURE__ */ React24.createElement(
-      import_rpg_ui_toolkit22.StatblockCategory,
+      import_rpg_ui_toolkit23.StatblockCategory,
       {
         name,
         level: data.level,
@@ -6873,25 +6893,36 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
 
   // vault:tales-of-the-valiant/config/blocks/stat/template.tsx
   var React25 = __toESM(__require("react"));
-  var import_rpg_ui_toolkit23 = __require("rpg-ui-toolkit");
+  var import_rpg_ui_toolkit24 = __require("rpg-ui-toolkit");
   var template = (props) => {
     const { self } = props;
     const sourcePath = props.sourcePath;
-    const block = React25.useMemo(() => (0, import_rpg_ui_toolkit23.parseTemplateBlock)(self), [self]);
-    return /* @__PURE__ */ React25.createElement(import_rpg_ui_toolkit23.StatblockTemplate, { block, sourcePath });
+    const block = React25.useMemo(() => (0, import_rpg_ui_toolkit24.parseTemplateBlock)(self), [self]);
+    return /* @__PURE__ */ React25.createElement(import_rpg_ui_toolkit24.StatblockTemplate, { block, sourcePath });
   };
   var template_default = template;
 
   // vault:tales-of-the-valiant/config/blocks/stat/summon.tsx
   var React26 = __toESM(__require("react"));
-  var import_rpg_ui_toolkit24 = __require("rpg-ui-toolkit");
+  var import_rpg_ui_toolkit25 = __require("rpg-ui-toolkit");
   var summon = (props) => {
     const { self } = props;
     const sourcePath = props.sourcePath;
-    const block = React26.useMemo(() => (0, import_rpg_ui_toolkit24.parseSummonBlock)(self), [self]);
-    return /* @__PURE__ */ React26.createElement(import_rpg_ui_toolkit24.StatblockSummon, { block, sourcePath });
+    const block = React26.useMemo(() => (0, import_rpg_ui_toolkit25.parseSummonBlock)(self), [self]);
+    return /* @__PURE__ */ React26.createElement(import_rpg_ui_toolkit25.StatblockSummon, { block, sourcePath });
   };
   var summon_default = summon;
+
+  // vault:tales-of-the-valiant/config/blocks/stat/companion.tsx
+  var React27 = __toESM(__require("react"));
+  var import_rpg_ui_toolkit26 = __require("rpg-ui-toolkit");
+  var companion = (props) => {
+    const { self } = props;
+    const sourcePath = props.sourcePath;
+    const block = React27.useMemo(() => (0, import_rpg_ui_toolkit26.parseCompanionBlock)(self), [self]);
+    return /* @__PURE__ */ React27.createElement(import_rpg_ui_toolkit26.StatblockCompanion, { block, sourcePath });
+  };
+  var companion_default = companion;
 
   // vault:tales-of-the-valiant/config/entities/stat.tsx
   var ABILITY_KEYS = {
@@ -6944,7 +6975,7 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
     "29": 135e3,
     "30": 155e3
   };
-  var stat = (0, import_rpg_ui_toolkit25.CreateEntity)(async ({ wiki }) => ({
+  var stat = (0, import_rpg_ui_toolkit27.CreateEntity)(async ({ wiki }) => ({
     lookup: {
       // The basic actions any creature can take (Dash, Dodge, Opportunity
       // Attack, …) — the same notes a character's sheet uses.
@@ -6956,7 +6987,8 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
       category: category_default,
       group: category_default,
       template: template_default,
-      summon: summon_default
+      summon: summon_default,
+      companion: companion_default
     },
     expressions: {
       /**
@@ -6973,15 +7005,22 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
        */
       /** The statblock's `ac:` — its leading number (`14 (leather armor)` → 14). */
       ArmorClass: (_args, { blocks }) => {
-        var _a, _b;
-        const stats2 = (_a = blocks.monster) == null ? void 0 : _a.stats;
-        const n = parseInt(String((_b = stats2 == null ? void 0 : stats2.ac) != null ? _b : ""), 10);
+        var _a, _b, _c;
+        const b = blocks;
+        if (b.companion) {
+          const ev = (0, import_rpg_ui_toolkit27.evaluateCompanion)((0, import_rpg_ui_toolkit27.parseCompanionBlock)(b.companion));
+          const n2 = parseInt(String((_a = ev.stats.ac) != null ? _a : ""), 10);
+          return Number.isFinite(n2) ? n2 : void 0;
+        }
+        const stats2 = (_b = b.monster) == null ? void 0 : _b.stats;
+        const n = parseInt(String((_c = stats2 == null ? void 0 : stats2.ac) != null ? _c : ""), 10);
         return Number.isFinite(n) ? n : void 0;
       },
       /** What defeating it is worth: its own `xp:`, else its `cr:` on the XP table (`1/2` → 100). */
       ExperiencePoints: (_args, { blocks }) => {
         var _a, _b, _c, _d;
         const data = blocks.monster;
+        if (!data) return void 0;
         const own = Number(
           String((_c = (_b = data == null ? void 0 : data.xp) != null ? _b : (_a = data == null ? void 0 : data.stats) == null ? void 0 : _a.xp) != null ? _c : "").replace(/[,\s]/g, "")
         );
@@ -6991,16 +7030,29 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
       },
       /** The statblock's `hp:` — its leading number, full (`26 (4d8 + 8)` → 26 of 26). */
       HitPoints: (_args, { blocks }) => {
-        var _a, _b;
-        const stats2 = (_a = blocks.monster) == null ? void 0 : _a.stats;
-        const n = parseInt(String((_b = stats2 == null ? void 0 : stats2.hp) != null ? _b : ""), 10);
+        var _a, _b, _c;
+        const b = blocks;
+        if (b.companion) {
+          const ev = (0, import_rpg_ui_toolkit27.evaluateCompanion)((0, import_rpg_ui_toolkit27.parseCompanionBlock)(b.companion));
+          const n2 = parseInt(String((_a = ev.stats.hp) != null ? _a : ""), 10);
+          return Number.isFinite(n2) ? { current: n2, max: n2 } : void 0;
+        }
+        const stats2 = (_b = b.monster) == null ? void 0 : _b.stats;
+        const n = parseInt(String((_c = stats2 == null ? void 0 : stats2.hp) != null ? _c : ""), 10);
         return Number.isFinite(n) ? { current: n, max: n } : void 0;
       },
       Modifier: ([name], { blocks }) => {
         var _a, _b, _c;
-        const data = blocks.monster;
-        if (!data) return void 0;
+        const b = blocks;
         const key = String(name != null ? name : "").replace(/^\[\[/, "").replace(/\]\]$/, "").split("|")[0].trim().toLowerCase().replace(/\s+sav(?:e|ing\s+throw)s?$/, "");
+        if (b.companion) {
+          const ev = (0, import_rpg_ui_toolkit27.evaluateCompanion)((0, import_rpg_ui_toolkit27.parseCompanionBlock)(b.companion));
+          if (key === "initiative") return ev.initiative;
+          const ability2 = ABILITY_KEYS[key];
+          return ability2 ? ev.abilities[ability2] : void 0;
+        }
+        const data = b.monster;
+        if (!data) return void 0;
         const read = (v) => {
           const n = typeof v === "number" ? v : typeof v === "string" ? parseFloat(v.replace(/^\+/, "")) : NaN;
           return Number.isFinite(n) ? n : void 0;
@@ -7017,8 +7069,8 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
   var stat_default = stat;
 
   // vault:tales-of-the-valiant/config/rule-views.tsx
-  var import_rpg_ui_toolkit26 = __require("rpg-ui-toolkit");
-  var React27 = __toESM(__require("react"));
+  var import_rpg_ui_toolkit28 = __require("rpg-ui-toolkit");
+  var React28 = __toESM(__require("react"));
   function headingText(ctx) {
     const fm = ctx.frontmatter;
     if (typeof fm.name === "string" && fm.name) return fm.name;
@@ -7039,14 +7091,14 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
     let m;
     while ((m = re.exec(text)) !== null) {
       if (m.index > cursor) {
-        parts.push(React27.createElement(React27.Fragment, { key: `t${cursor}` }, text.slice(cursor, m.index)));
+        parts.push(React28.createElement(React28.Fragment, { key: `t${cursor}` }, text.slice(cursor, m.index)));
       }
       const inner = m[1];
       const pipe = inner.indexOf("|");
       const target = (pipe >= 0 ? inner.slice(0, pipe) : inner).trim();
       const label = (pipe >= 0 ? inner.slice(pipe + 1) : inner).split("/").pop().trim();
       parts.push(
-        React27.createElement(
+        React28.createElement(
           "a",
           {
             key: `l${m.index}`,
@@ -7060,9 +7112,9 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
       cursor = m.index + m[0].length;
     }
     if (cursor < text.length) {
-      parts.push(React27.createElement(React27.Fragment, { key: `t${cursor}` }, text.slice(cursor)));
+      parts.push(React28.createElement(React28.Fragment, { key: `t${cursor}` }, text.slice(cursor)));
     }
-    return React27.createElement(React27.Fragment, null, ...parts);
+    return React28.createElement(React28.Fragment, null, ...parts);
   }
   function headingView(level2) {
     const Tag = `h${level2}`;
@@ -7070,11 +7122,11 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
       mode: "join",
       render: (ctx) => {
         const title = headingText(ctx);
-        return React27.createElement(
+        return React28.createElement(
           "section",
           { className: `rpg-view rpg-view--h${level2}` },
-          title ? React27.createElement(Tag, null, title) : null,
-          React27.createElement(import_rpg_ui_toolkit26.Markdown, { source: ctx.content, sourcePath: ctx.file })
+          title ? React28.createElement(Tag, null, title) : null,
+          React28.createElement(import_rpg_ui_toolkit28.Markdown, { source: ctx.content, sourcePath: ctx.file })
         );
       }
     };
@@ -7135,10 +7187,10 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
     view,
     sourcePath
   }) {
-    const [resolved, setResolved] = React27.useState([]);
-    const features2 = React27.useMemo(() => normalizeFeatures(parsed.features), [parsed.features]);
+    const [resolved, setResolved] = React28.useState([]);
+    const features2 = React28.useMemo(() => normalizeFeatures(parsed.features), [parsed.features]);
     const name = typeof parsed.name === "string" ? parsed.name : "";
-    React27.useEffect(() => {
+    React28.useEffect(() => {
       if (features2.length === 0) {
         setResolved([]);
         return;
@@ -7152,14 +7204,14 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
         stats: parsed.stats,
         abilities: parsed.abilities
       };
-      (0, import_rpg_ui_toolkit26.resolveStatFeatures)(features2, sourcePath, selfProps).then((r) => {
+      (0, import_rpg_ui_toolkit28.resolveStatFeatures)(features2, sourcePath, selfProps).then((r) => {
         if (!cancelled) setResolved(r);
       });
       return () => {
         cancelled = true;
       };
     }, [features2, name, sourcePath]);
-    return React27.createElement(import_rpg_ui_toolkit26.StatblockVehicle, {
+    return React28.createElement(import_rpg_ui_toolkit28.StatblockVehicle, {
       name,
       size: typeof parsed.size === "string" ? parsed.size : "",
       type: typeof parsed.type === "string" ? parsed.type : "",
@@ -7177,9 +7229,9 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
     sourcePath,
     name
   }) {
-    const data = React27.useMemo(() => (0, import_rpg_ui_toolkit26.mapMonster)(self), [self]);
-    const [resolved, setResolved] = React27.useState([]);
-    React27.useEffect(() => {
+    const data = React28.useMemo(() => (0, import_rpg_ui_toolkit28.mapMonster)(self), [self]);
+    const [resolved, setResolved] = React28.useState([]);
+    React28.useEffect(() => {
       if (!data.features || data.features.length === 0) {
         setResolved([]);
         return;
@@ -7192,7 +7244,7 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
         abilities: data.abilities,
         stats: data.stats
       };
-      (0, import_rpg_ui_toolkit26.resolveStatFeatures)(data.features, sourcePath, selfProps).then((results) => {
+      (0, import_rpg_ui_toolkit28.resolveStatFeatures)(data.features, sourcePath, selfProps).then((results) => {
         if (!cancelled) setResolved(results);
       });
       return () => {
@@ -7202,7 +7254,7 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
     const hideLore = Boolean(
       Array.isArray(self._callArgs) && self._callArgs.some((a) => String(a).trim().toLowerCase() === "no-lore")
     );
-    return React27.createElement(import_rpg_ui_toolkit26.StatblockMonster, {
+    return React28.createElement(import_rpg_ui_toolkit28.StatblockMonster, {
       name: data.name || name,
       type: data.type,
       cr: data.cr,
@@ -7235,8 +7287,8 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
     sourcePath,
     name
   }) {
-    const data = React27.useMemo(() => (0, import_rpg_ui_toolkit26.mapGroup)(self), [self]);
-    return React27.createElement(import_rpg_ui_toolkit26.StatblockGroup, {
+    const data = React28.useMemo(() => (0, import_rpg_ui_toolkit28.mapGroup)(self), [self]);
+    return React28.createElement(import_rpg_ui_toolkit28.StatblockGroup, {
       name: data.name || name,
       level: data.level,
       subtitle: data.subtitle,
@@ -7304,10 +7356,10 @@ ${content.slice(firstNl)}` : `***${name}.*** ${content}`;
         } else {
           source = typeof ((_d = ctx.params) == null ? void 0 : _d.content) === "string" ? ctx.params.content : ctx.content;
         }
-        return React27.createElement(
+        return React28.createElement(
           "div",
           { className: "rpg-view rpg-view--p" },
-          React27.createElement(import_rpg_ui_toolkit26.Markdown, { source, sourcePath: ctx.file })
+          React28.createElement(import_rpg_ui_toolkit28.Markdown, { source, sourcePath: ctx.file })
         );
       }
     },
@@ -7333,10 +7385,10 @@ ${content.slice(firstNl)}` : `**${name}.** ${content}`;
         } else {
           source = typeof ((_d = ctx.params) == null ? void 0 : _d.content) === "string" ? ctx.params.content : ctx.content;
         }
-        return React27.createElement(
+        return React28.createElement(
           "span",
           { className: "rpg-view rpg-view--inline" },
-          React27.createElement(import_rpg_ui_toolkit26.Markdown, { source, sourcePath: ctx.file })
+          React28.createElement(import_rpg_ui_toolkit28.Markdown, { source, sourcePath: ctx.file })
         );
       }
     },
@@ -7364,10 +7416,10 @@ ${ctx.content.slice(firstNl)}` : `**${name}.** ${ctx.content}`;
           source = ctx.content;
         }
         const style = level2 > 1 ? { marginInlineStart: `${3.5 + (level2 - 2) * 1.5}em` } : void 0;
-        return React27.createElement(
+        return React28.createElement(
           "li",
           { className: "rpg-view rpg-view--item", style },
-          React27.createElement(import_rpg_ui_toolkit26.Markdown, { source, sourcePath: ctx.file })
+          React28.createElement(import_rpg_ui_toolkit28.Markdown, { source, sourcePath: ctx.file })
         );
       }
     },
@@ -7379,7 +7431,7 @@ ${ctx.content.slice(firstNl)}` : `**${name}.** ${ctx.content}`;
     bare: {
       mode: "join",
       raw: true,
-      render: (ctx) => React27.createElement(import_rpg_ui_toolkit26.Markdown, { source: ctx.content, sourcePath: ctx.file })
+      render: (ctx) => React28.createElement(import_rpg_ui_toolkit28.Markdown, { source: ctx.content, sourcePath: ctx.file })
     },
     /**
      * Float side block — banner-style margin aside glued to the page edge.
@@ -7394,7 +7446,7 @@ ${ctx.content.slice(firstNl)}` : `**${name}.** ${ctx.content}`;
       render: (ctx, args) => {
         const direction = (args == null ? void 0 : args[0]) === "left" ? "left" : "right";
         const preset = typeof (args == null ? void 0 : args[1]) === "string" ? args[1] : "rules";
-        return React27.createElement(import_rpg_ui_toolkit26.RuleSide, {
+        return React28.createElement(import_rpg_ui_toolkit28.RuleSide, {
           variant: "float",
           type: preset,
           direction,
@@ -7419,7 +7471,7 @@ ${ctx.content.slice(firstNl)}` : `**${name}.** ${ctx.content}`;
         const preset = (_c = (_b = typeof ((_a = ctx.params) == null ? void 0 : _a.type) === "string" ? ctx.params.type : void 0) != null ? _b : typeof (args == null ? void 0 : args[0]) === "string" ? args[0] : void 0) != null ? _c : "rules";
         const name = (_e = typeof ((_d = ctx.params) == null ? void 0 : _d.name) === "string" ? ctx.params.name : void 0) != null ? _e : headingText(ctx);
         const content = typeof ((_f = ctx.params) == null ? void 0 : _f.content) === "string" ? ctx.params.content : ctx.content;
-        return React27.createElement(import_rpg_ui_toolkit26.RuleSide, {
+        return React28.createElement(import_rpg_ui_toolkit28.RuleSide, {
           variant: "callout",
           type: preset,
           title: name,
@@ -7459,7 +7511,7 @@ ${ctx.content.slice(firstNl)}` : `**${name}.** ${ctx.content}`;
         const fm = ctx.frontmatter;
         const subtitle = (_f = typeof ((_e = ctx.params) == null ? void 0 : _e.subtitle) === "string" ? ctx.params.subtitle : void 0) != null ? _f : typeof (fm == null ? void 0 : fm.subtitle) === "string" ? fm.subtitle : void 0;
         const content = typeof ((_g = ctx.params) == null ? void 0 : _g.content) === "string" ? ctx.params.content : ctx.content;
-        return React27.createElement(import_rpg_ui_toolkit26.RuleSide, {
+        return React28.createElement(import_rpg_ui_toolkit28.RuleSide, {
           variant: "spread",
           type: preset,
           title: name,
@@ -7482,7 +7534,7 @@ ${ctx.content.slice(firstNl)}` : `**${name}.** ${ctx.content}`;
       render: (ctx, args) => {
         const direction = (args == null ? void 0 : args[0]) === "left" ? "left" : "right";
         const preset = typeof (args == null ? void 0 : args[1]) === "string" ? args[1] : void 0;
-        return React27.createElement(import_rpg_ui_toolkit26.RuleSide, {
+        return React28.createElement(import_rpg_ui_toolkit28.RuleSide, {
           variant: "commentary",
           type: preset,
           direction,
@@ -7508,7 +7560,7 @@ ${ctx.content.slice(firstNl)}` : `**${name}.** ${ctx.content}`;
           if (f === "name") return (_a = headingText(ctx)) != null ? _a : "";
           if (f === "link") {
             const label = (_b = headingText(ctx)) != null ? _b : ctx.name;
-            return React27.createElement(
+            return React28.createElement(
               "a",
               {
                 className: "internal-link",
@@ -7525,10 +7577,10 @@ ${ctx.content.slice(firstNl)}` : `**${name}.** ${ctx.content}`;
           }
           return text;
         });
-        return React27.createElement(
+        return React28.createElement(
           "tr",
           { className: "rpg-view rpg-view--row" },
-          cells.map((cell, i) => React27.createElement("td", { key: i }, cell))
+          cells.map((cell, i) => React28.createElement("td", { key: i }, cell))
         );
       }
     },
@@ -7546,7 +7598,7 @@ ${ctx.content.slice(firstNl)}` : `**${name}.** ${ctx.content}`;
       mode: "join",
       wrapper: "tab-group",
       render: (ctx) => {
-        return React27.createElement(import_rpg_ui_toolkit26.Markdown, { source: ctx.content, sourcePath: ctx.file });
+        return React28.createElement(import_rpg_ui_toolkit28.Markdown, { source: ctx.content, sourcePath: ctx.file });
       }
     },
     /**
@@ -7566,18 +7618,18 @@ ${ctx.content.slice(firstNl)}` : `**${name}.** ${ctx.content}`;
         const { height, position } = parseBannerArgs(args);
         const fm = ctx.frontmatter;
         const rawImage = (_b = (_a = fm.image) != null ? _a : fm.banner) != null ? _b : null;
-        const src = rawImage ? (0, import_rpg_ui_toolkit26.resolveVaultImage)(rawImage, ctx.file) : (0, import_rpg_ui_toolkit26.resolveVaultImage)(ctx.file, ctx.file);
+        const src = rawImage ? (0, import_rpg_ui_toolkit28.resolveVaultImage)(rawImage, ctx.file) : (0, import_rpg_ui_toolkit28.resolveVaultImage)(ctx.file, ctx.file);
         if (!src) {
-          return React27.createElement(
+          return React28.createElement(
             "div",
             { className: "rpg-view rpg-view--banner rpg-view--banner--error" },
             `[banner: could not resolve image for [[${ctx.name}]]]`
           );
         }
-        return React27.createElement(
+        return React28.createElement(
           "figure",
           { className: `rpg-view rpg-view--banner rpg-view--banner--${height}` },
-          React27.createElement("img", {
+          React28.createElement("img", {
             src,
             alt: ctx.name,
             style: { objectPosition: position }
@@ -7621,10 +7673,38 @@ ${ctx.content.slice(firstNl)}` : `**${name}.** ${ctx.content}`;
             ...(args == null ? void 0 : args.length) ? { _callArgs: args } : {},
             ...ctx.params && Object.keys(ctx.params).length ? { _callParams: ctx.params } : {}
           };
-          return React27.createElement(StatMonsterCall, {
+          return React28.createElement(StatMonsterCall, {
             self,
             sourcePath: ctx.file,
             name: ctx.name
+          });
+        }
+        if ((m == null ? void 0 : m[2]) === "companion") {
+          let fenceFm = {};
+          const raw2 = m[3];
+          const sepIdx2 = raw2.indexOf("\n---\n");
+          const head = sepIdx2 >= 0 ? raw2.slice(0, sepIdx2) : raw2;
+          const compBody = sepIdx2 >= 0 ? raw2.slice(sepIdx2 + 5).trim() || void 0 : void 0;
+          if (head.trim()) {
+            try {
+              const { parseYaml } = __require("obsidian");
+              const parsedHead = parseYaml(head);
+              if (parsedHead && typeof parsedHead === "object" && !Array.isArray(parsedHead)) {
+                fenceFm = parsedHead;
+              }
+            } catch (e) {
+            }
+          }
+          const block = (0, import_rpg_ui_toolkit28.parseCompanionBlock)({
+            ...ctx.frontmatter,
+            ...fenceFm,
+            ...compBody && !fenceFm.text && !fenceFm.lore ? { text: compBody } : {},
+            ...(args == null ? void 0 : args.length) ? { _callArgs: args } : {},
+            ...ctx.params && Object.keys(ctx.params).length ? { _callParams: ctx.params } : {}
+          });
+          return React28.createElement(import_rpg_ui_toolkit28.StatblockCompanion, {
+            block,
+            sourcePath: ctx.file
           });
         }
         if ((m == null ? void 0 : m[2]) === "group" || (m == null ? void 0 : m[2]) === "category") {
@@ -7644,7 +7724,7 @@ ${ctx.content.slice(firstNl)}` : `**${name}.** ${ctx.content}`;
             }
           }
           const self = { ...ctx.frontmatter, ...fenceFm };
-          return React27.createElement(StatGroupCall, {
+          return React28.createElement(StatGroupCall, {
             self,
             body: groupBody,
             sourcePath: ctx.file,
@@ -7673,12 +7753,79 @@ ${ctx.content.slice(firstNl)}` : `**${name}.** ${ctx.content}`;
         }
         const viewOverride = typeof (args == null ? void 0 : args[0]) === "string" ? args[0] : void 0;
         const view = viewOverride != null ? viewOverride : typeof parsed.view === "string" ? parsed.view : void 0;
-        return React27.createElement(StatblockCall, {
+        return React28.createElement(StatblockCall, {
           parsed,
           body: bodyText,
           view,
           sourcePath: ctx.file
         });
+      }
+    },
+    /**
+     * Companion import: renders a `stat.companion` note directly, or wraps a core
+     * `stat.monster` creature (e.g. Cat, Bat, Hawk, Eagle, Octopus, Opossum) as a
+     * full interactive Companion sheet with Stibbles Companion Bond parameters.
+     */
+    companion: {
+      mode: "join",
+      render: (ctx, args) => {
+        var _a;
+        const fenceRe = /(`{3,})\s*rpg\s+stat\.(\w+)\s*\n([\s\S]*?)\n\1/;
+        const m = fenceRe.exec(ctx.content);
+        if (!m) return null;
+        let fenceFm = {};
+        const raw = m[3];
+        const sepIdx = raw.indexOf("\n---\n");
+        const head = sepIdx >= 0 ? raw.slice(0, sepIdx) : raw;
+        const postBody = sepIdx >= 0 ? raw.slice(sepIdx + 5).trim() || void 0 : void 0;
+        if (head.trim()) {
+          try {
+            const { parseYaml } = __require("obsidian");
+            const parsedHead = parseYaml(head);
+            if (parsedHead && typeof parsedHead === "object" && !Array.isArray(parsedHead)) {
+              fenceFm = parsedHead;
+            }
+          } catch (e) {
+          }
+        }
+        const p = (_a = ctx.params) != null ? _a : {};
+        const companionOverride = {
+          ...fenceFm.companion && typeof fenceFm.companion === "object" ? fenceFm.companion : {},
+          ...p.rarity !== void 0 ? { rarity: p.rarity } : {},
+          ...p.environment !== void 0 ? { environment: p.environment } : {},
+          ...p.diet !== void 0 ? { diet: p.diet } : {},
+          ...p.taming !== void 0 ? { taming: p.taming } : {},
+          ...p.starting_bond !== void 0 ? { starting_bond: p.starting_bond } : {},
+          ...p.suggested !== void 0 ? { suggested: p.suggested } : {}
+        };
+        if (m[2] === "monster") {
+          const mapped = (0, import_rpg_ui_toolkit28.mapMonster)({ ...ctx.frontmatter, ...fenceFm });
+          const block2 = (0, import_rpg_ui_toolkit28.parseCompanionBlock)({
+            name: mapped.name || ctx.name,
+            image: mapped.image,
+            type: mapped.type,
+            habitat: mapped.habitat,
+            source: mapped.source,
+            stats: mapped.stats,
+            abilities: mapped.abilities,
+            ...p.hit_dice !== void 0 ? { hit_dice: p.hit_dice } : {},
+            ...Object.keys(companionOverride).length ? { companion: companionOverride } : {},
+            features: mapped.features,
+            ...postBody ? { text: postBody } : mapped.text ? { text: mapped.text } : {},
+            ...(args == null ? void 0 : args.length) ? { _callArgs: args } : {},
+            ...ctx.params ? { _callParams: ctx.params } : {}
+          });
+          return React28.createElement(import_rpg_ui_toolkit28.StatblockCompanion, { block: block2, sourcePath: ctx.file });
+        }
+        const block = (0, import_rpg_ui_toolkit28.parseCompanionBlock)({
+          ...ctx.frontmatter,
+          ...fenceFm,
+          ...Object.keys(companionOverride).length ? { companion: companionOverride } : {},
+          ...postBody && !fenceFm.text && !fenceFm.lore ? { text: postBody } : {},
+          ...(args == null ? void 0 : args.length) ? { _callArgs: args } : {},
+          ...ctx.params ? { _callParams: ctx.params } : {}
+        });
+        return React28.createElement(import_rpg_ui_toolkit28.StatblockCompanion, { block, sourcePath: ctx.file });
       }
     },
     /**
@@ -7696,12 +7843,12 @@ ${ctx.content.slice(firstNl)}` : `**${name}.** ${ctx.content}`;
       raw: true,
       render: (ctx, args) => {
         var _a, _b;
-        const blocks = (0, import_rpg_ui_toolkit26.extractSpellBlocks)(ctx.content);
+        const blocks = (0, import_rpg_ui_toolkit28.extractSpellBlocks)(ctx.content);
         if (blocks.length === 0) return null;
         const data = blocks[0];
         const title = typeof data.name === "string" && data.name ? data.name : ctx.name;
         const initialVariant = (_b = typeof ((_a = ctx.params) == null ? void 0 : _a.variant) === "string" ? ctx.params.variant : void 0) != null ? _b : typeof (args == null ? void 0 : args[0]) === "string" ? args[0] : void 0;
-        return React27.createElement(import_rpg_ui_toolkit26.SpellCard, {
+        return React28.createElement(import_rpg_ui_toolkit28.SpellCard, {
           body: data,
           sourcePath: ctx.file,
           title,
@@ -7717,13 +7864,13 @@ ${ctx.content.slice(firstNl)}` : `**${name}.** ${ctx.content}`;
     magic: {
       mode: "join",
       render: (ctx) => {
-        const blocks = (0, import_rpg_ui_toolkit26.extractItemMagicBlocks)(ctx.content);
+        const blocks = (0, import_rpg_ui_toolkit28.extractItemMagicBlocks)(ctx.content);
         if (blocks.length === 0) return null;
         const data = blocks[0];
         if (!data.name) data.name = ctx.name;
-        return React27.createElement(import_rpg_ui_toolkit26.ItemMagicCard, {
+        return React28.createElement(import_rpg_ui_toolkit28.ItemMagicCard, {
           data,
-          renderMarkdown: (src) => React27.createElement(import_rpg_ui_toolkit26.Markdown, { source: src, sourcePath: ctx.file })
+          renderMarkdown: (src) => React28.createElement(import_rpg_ui_toolkit28.Markdown, { source: src, sourcePath: ctx.file })
         });
       }
     },
@@ -7744,7 +7891,7 @@ ${ctx.content.slice(firstNl)}` : `**${name}.** ${ctx.content}`;
         const block = extractDangerBlock(ctx.content);
         if (!block) return null;
         const str = (v) => typeof v === "string" ? v : void 0;
-        return React27.createElement(DangerCard, {
+        return React28.createElement(DangerCard, {
           name: (_a = str(block.name)) != null ? _a : ctx.name,
           type: str(block.type),
           trigger: str(block.trigger),
@@ -7759,7 +7906,7 @@ ${ctx.content.slice(firstNl)}` : `**${name}.** ${ctx.content}`;
   };
 
   // vault:tales-of-the-valiant/config/index.ts
-  var system = (0, import_rpg_ui_toolkit27.CreateSystem)(async ({ wiki }) => ({
+  var system = (0, import_rpg_ui_toolkit29.CreateSystem)(async ({ wiki }) => ({
     name: "Tales of the Valiant",
     attributes: attributes_default,
     skills: await wiki.folder("glossary/skills"),
@@ -7768,24 +7915,24 @@ ${ctx.content.slice(firstNl)}` : `**${name}.** ${ctx.content}`;
     entities: {
       character: character_default,
       item: item_default,
-      class: (0, import_rpg_ui_toolkit27.CreateEntity)(({ wiki: wiki2 }) => ({
+      class: (0, import_rpg_ui_toolkit29.CreateEntity)(({ wiki: wiki2 }) => ({
         frontmatter: [{ name: "hit_die", type: "string", default: "d8" }],
         blocks: {
           features: () => null
         }
       })),
-      subclass: (0, import_rpg_ui_toolkit27.CreateEntity)(({ wiki: wiki2 }) => ({
+      subclass: (0, import_rpg_ui_toolkit29.CreateEntity)(({ wiki: wiki2 }) => ({
         frontmatter: [{ name: "parent_class", type: "string", default: "" }]
       })),
-      lineage: (0, import_rpg_ui_toolkit27.CreateEntity)(({ wiki: wiki2 }) => ({
+      lineage: (0, import_rpg_ui_toolkit29.CreateEntity)(({ wiki: wiki2 }) => ({
         frontmatter: [
           { name: "size", type: "string", default: "medium" },
           { name: "speed", type: "number", default: 30 }
         ]
       })),
-      heritage: (0, import_rpg_ui_toolkit27.CreateEntity)(({ wiki: wiki2 }) => ({ frontmatter: [] })),
-      background: (0, import_rpg_ui_toolkit27.CreateEntity)(({ wiki: wiki2 }) => ({ frontmatter: [] })),
-      monster: (0, import_rpg_ui_toolkit27.CreateEntity)(async ({ wiki: wiki2 }) => {
+      heritage: (0, import_rpg_ui_toolkit29.CreateEntity)(({ wiki: wiki2 }) => ({ frontmatter: [] })),
+      background: (0, import_rpg_ui_toolkit29.CreateEntity)(({ wiki: wiki2 }) => ({ frontmatter: [] })),
+      monster: (0, import_rpg_ui_toolkit29.CreateEntity)(async ({ wiki: wiki2 }) => {
         var _a, _b;
         const external = await wiki2.file("worldbuilding/bestiary/extra").catch(() => null);
         return {
@@ -7800,7 +7947,7 @@ ${ctx.content.slice(firstNl)}` : `**${name}.** ${ctx.content}`;
           ]
         };
       }),
-      spell: (0, import_rpg_ui_toolkit27.CreateEntity)(({ wiki: wiki2 }) => ({
+      spell: (0, import_rpg_ui_toolkit29.CreateEntity)(({ wiki: wiki2 }) => ({
         frontmatter: [
           { name: "level", type: "number", default: 0 },
           { name: "school", type: "string", default: "" }
@@ -7810,7 +7957,7 @@ ${ctx.content.slice(firstNl)}` : `**${name}.** ${ctx.content}`;
           effects: () => null
         }
       })),
-      feature: (0, import_rpg_ui_toolkit27.CreateEntity)(({ wiki: wiki2 }) => ({
+      feature: (0, import_rpg_ui_toolkit29.CreateEntity)(({ wiki: wiki2 }) => ({
         blocks: {
           details: details_default,
           choice: choice_default,

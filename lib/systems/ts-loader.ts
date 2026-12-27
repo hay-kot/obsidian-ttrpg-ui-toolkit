@@ -341,9 +341,15 @@ export async function evaluateSystemBundle(
 
           const statblockSummonComponent = require("../components/statblock-summon");
 
+          const statblockCompanionComponent = require("../components/statblock-companion");
+
           const templateBlockDomain = require("../domains/statblocks/template-block");
 
           const summonDomain = require("../domains/statblocks/summon");
+
+          const companionDomain = require("../domains/statblocks/companion");
+
+          const creatureNotesService = require("../services/creature-notes");
 
           const monsterFields = require("../domains/statblocks/monster-fields");
 
@@ -417,8 +423,12 @@ export async function evaluateSystemBundle(
             mapMonster: monsterFields.mapMonster,
             StatblockTemplate: statblockTemplateComponent.StatblockTemplate,
             StatblockSummon: statblockSummonComponent.StatblockSummon,
+            StatblockCompanion: statblockCompanionComponent.StatblockCompanion,
             parseTemplateBlock: templateBlockDomain.parseTemplateBlock,
             parseSummonBlock: summonDomain.parseSummonBlock,
+            parseCompanionBlock: companionDomain.parseCompanionBlock,
+            evaluateCompanion: companionDomain.evaluateCompanion,
+            companionsOfCharacter: creatureNotesService.companionsOfCharacter,
             mapCategory: monsterFields.mapCategory,
             mapGroup: monsterFields.mapGroup,
             resolveStatFeatures: statblockResolver.resolveStatFeatures,

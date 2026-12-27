@@ -170,6 +170,48 @@ export function imageTargets(text: string, basename: string, add?: string): Imag
         /* ignore malformed YAML head */
       }
     }
+    if (f.meta === "stat.companion") {
+      try {
+        const parsed = parseYaml(lines.slice(from, to).join("\n"));
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          const obj = parsed as Record<string, unknown>;
+          const baseName = typeof obj.name === "string" && obj.name.trim() ? obj.name.trim() : basename;
+          if (obj.variants && typeof obj.variants === "object" && !Array.isArray(obj.variants)) {
+            const entries = Object.entries(obj.variants as Record<string, unknown>);
+            const defaultVar =
+              typeof obj.default_variant === "string" && obj.default_variant.trim()
+                ? obj.default_variant.trim()
+                : (entries[0]?.[0]?.trim() ?? "");
+            for (const [vKey, rawVar] of entries) {
+              if (!rawVar || typeof rawVar !== "object" || Array.isArray(rawVar)) continue;
+              if (vKey.trim() === defaultVar) continue;
+              const v = rawVar as Record<string, unknown>;
+              const vName =
+                typeof v.name === "string" && v.name.trim()
+                  ? v.name.trim()
+                  : `${typeof v.label === "string" && v.label.trim() ? v.label.trim() : vKey} ${baseName}`;
+              const vImg =
+                typeof v.image === "string" && v.image.trim() && !/^none$/i.test(v.image.trim())
+                  ? v.image.trim()
+                  : undefined;
+              names.add(vName);
+              out.push({
+                kind: "fence",
+                fence,
+                meta: f.meta,
+                key: "image",
+                owner: vName,
+                sectionPath: ["variants", vKey],
+                ...(vImg ? { value: vImg } : {}),
+                label: `stat.companion "${vName}" (${vKey}) · ${vImg ? "image" : "add image"}`,
+              });
+            }
+          }
+        }
+      } catch {
+        /* ignore malformed YAML head */
+      }
+    }
     // A character's sheet can hold a portrait, even before it has one.
     if (
       /^character\.(health|sheet)$/.test(f.meta) &&

@@ -15,6 +15,23 @@ describe("parseContest — the single combat a [COMBAT: …] names", () => {
     expect(parseContest("jousting")?.kind).toBe("joust");
     expect(parseContest("trial")?.kind).toBe("trial");
     expect(parseContest("trial by combat")?.kind).toBe("trial");
+    expect(parseContest("companion duel")?.kind).toBe("companion-duel");
+    expect(parseContest("relay duel")?.kind).toBe("relay-duel");
+  });
+
+  it("reads companion duel and relay duel terms (roster, gp wager, arena traps)", () => {
+    expect(parseContest("companion duel, 25 gp, 4 traps")).toEqual({
+      kind: "companion-duel",
+      text: "companion duel, 25 gp, 4 traps",
+      wagerGp: 25,
+      traps: 4,
+    });
+    expect(parseContest("relay duel, 2v2, no traps")).toEqual({
+      kind: "relay-duel",
+      text: "relay duel, 2v2, no traps",
+      rosterSize: 2,
+      traps: 0,
+    });
   });
 
   it("keeps the words as written", () => {

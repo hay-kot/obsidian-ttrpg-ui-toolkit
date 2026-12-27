@@ -9,14 +9,33 @@ import type { StatblockActionGuidance } from "lib/domains/encounter-sim/action-g
 import { mapMonster } from "lib/domains/statblocks/monster-fields";
 import { parseInlineMonsterModifiers } from "lib/domains/statblocks/variable-cr";
 import type { Ctx } from "../app";
+import { loadCompanion } from "../companions";
 import { loadMonster } from "../sim/monsters";
+
+export interface EvaluatedCompanionSummary {
+  name: string;
+  species: string;
+  type: string;
+  stage: "egg" | "taming" | "bonded";
+  badge: string;
+  bond: number;
+  maxBond: number;
+  personality?: string;
+  initiative: number;
+  stats: Record<string, string>;
+  scores: Record<string, number>;
+  abilities: Record<string, number>;
+  boons: string[];
+}
 
 export interface LookupResult {
   note: string;
   frontmatter?: Record<string, unknown>;
   blocks: Array<{ meta: string; data: unknown; text?: string }>;
-  /** Resolved features when the note carries a `stat.monster` block with `@[[…]]` refs. */
+  /** Resolved features when the note carries a `stat.monster` or `stat.companion` block with `@[[…]]` refs. */
   resolvedFeatures?: Array<{ name: string; type?: string; text: string }>;
+  /** Evaluated Bond Strength / Personality / Boon progression for `stat.companion` notes. */
+  evaluatedCompanion?: EvaluatedCompanionSummary;
   /** CR + role/subrole/archetype baseline & turn-by-turn GM roleplay guidance for monster notes. */
   roleplayBaseline?: StatblockActionGuidance;
   prose: string;
@@ -57,9 +76,44 @@ export async function lookupNote(ctx: Ctx, ref: string, full = false): Promise<L
     .trim();
 
   let resolvedFeatures: LookupResult["resolvedFeatures"];
+  let evaluatedCompanion: LookupResult["evaluatedCompanion"];
   let roleplayBaseline: LookupResult["roleplayBaseline"];
   const monsterBlock = blocks.find((b) => b.meta === "stat.monster");
-  if (monsterBlock && monsterBlock.data && typeof monsterBlock.data === "object" && !Array.isArray(monsterBlock.data)) {
+  const companionBlock = blocks.find((b) => b.meta === "stat.companion");
+  if (companionBlock) {
+    try {
+      const loadedComp = await loadCompanion(ctx, cleanRef);
+      if (loadedComp) {
+        if (loadedComp.features.length > 0) resolvedFeatures = loadedComp.features;
+        const ev = loadedComp.evaluated;
+        evaluatedCompanion = {
+          name: loadedComp.name,
+          species: loadedComp.species,
+          type: ev.type,
+          stage: ev.stage,
+          badge: ev.headerBadge,
+          bond: ev.bond,
+          maxBond: ev.maxBond,
+          ...(ev.personality ? { personality: ev.personality.name } : {}),
+          initiative: ev.initiative,
+          stats: ev.stats,
+          scores: { ...ev.scores },
+          abilities: { ...ev.abilities },
+          boons: ev.activeBoons.map((b) => b.raw),
+        };
+        if (ev.lore && (!prose || /^#\s+[^\n]+$/.test(prose))) {
+          prose = ev.lore;
+        }
+      }
+    } catch {
+      // Partial companion blocks fall back cleanly to raw block data.
+    }
+  } else if (
+    monsterBlock &&
+    monsterBlock.data &&
+    typeof monsterBlock.data === "object" &&
+    !Array.isArray(monsterBlock.data)
+  ) {
     const mappedVariant = mapMonster({
       ...(monsterBlock.data as Record<string, unknown>),
       ...(!cleanRef.includes("/") ? { _targetHint: cleanRef } : {}),
@@ -84,6 +138,7 @@ export async function lookupNote(ctx: Ctx, ref: string, full = false): Promise<L
     frontmatter: ctx.metadataCache.frontmatterOf(file),
     blocks,
     ...(resolvedFeatures ? { resolvedFeatures } : {}),
+    ...(evaluatedCompanion ? { evaluatedCompanion } : {}),
     ...(roleplayBaseline ? { roleplayBaseline } : {}),
     prose,
   };
@@ -97,6 +152,16 @@ export function renderLookup(r: LookupResult): string {
     out.push(`## rpg ${b.meta}`, "```json", JSON.stringify(b.data, null, 1), "```");
     if (b.text) out.push(b.text);
     out.push("");
+  }
+  if (r.evaluatedCompanion) {
+    const ec = r.evaluatedCompanion;
+    out.push(
+      "## Evaluated Companion",
+      `- **${ec.name}** (${ec.type.replace(/\[\[|\]\]/g, "")}) — ${ec.badge} (max Bond ${ec.maxBond})${ec.personality ? ` · Personality: ${ec.personality}` : ""}`,
+      `- **Stats**: AC ${ec.stats.ac ?? "?"} · HP ${ec.stats.hp ?? "?"} · Speed ${ec.stats.speed ?? "?"} · Init ${ec.initiative >= 0 ? `+${ec.initiative}` : ec.initiative} · PP ${ec.stats.pas_perception ?? "?"}`,
+      ...(ec.boons.length ? [`- **Active Bond Boons**: ${ec.boons.join(", ")}`] : []),
+      ""
+    );
   }
   if (r.resolvedFeatures?.length) {
     out.push("## Resolved Features");

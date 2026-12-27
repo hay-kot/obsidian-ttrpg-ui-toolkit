@@ -68,7 +68,9 @@ import { Markdown } from "lib/components/markdown";
 import { GMFeatureCard } from "lib/components/session-log/gm-feature-card";
 import { StatblockVehicle } from "lib/components/statblock-vehicle";
 import { StatblockMonster } from "lib/components/statblock-monster";
+import { StatblockCompanion } from "lib/components/statblock-companion";
 import { StatblockCategory } from "lib/components/statblock-group";
+import { parseCompanionBlock } from "lib/domains/statblocks/companion";
 import { mapMonster, mapCategory, normalizeFeatures } from "lib/domains/statblocks/monster-fields";
 import {
   injectMonsterFenceCallOverrides,
@@ -478,14 +480,14 @@ function resolveCall(
         return;
       }
 
-      // ── Special case: `stat` view extracts rpg stat.* fences ─────────
+      // ── Special case: `stat` / `companion` view extracts rpg stat.* fences ─
       // `@[[file]].stat()` renders the stat block from the target file.
-      // `@[[file]].stat(desc-before)` overrides description placement.
-      if (call.fn === "stat") {
+      // `@[[file]].companion()` renders a creature or companion note as a Companion sheet.
+      if (call.fn === "stat" || call.fn === "companion") {
         const statSystem = deps.registry.getSystemForFile(ctx.sourcePath);
-        const statView = statSystem?.ruleViews?.["stat"];
+        const statView = statSystem?.ruleViews?.[call.fn];
         if (!statView) {
-          renderError(span, `View "stat" not registered`);
+          renderError(span, `View "${call.fn}" not registered`);
           return;
         }
         const chainHeading = call.chain.find((s) => /^h\d$/.test(s.fn));
@@ -1969,6 +1971,7 @@ function resolveFolderCall(
               const statMatch = /```+\s*rpg\s+stat\.(\w+)/.exec(cleaned);
               const isStatFence = !!statMatch;
               const isMonsterStat = statMatch?.[1] === "monster";
+              const isCompanionStat = statMatch?.[1] === "companion";
               const isGroupStat = statMatch?.[1] === "category" || statMatch?.[1] === "group";
               const hLevel =
                 chainHeadingLevel ??
@@ -1978,6 +1981,9 @@ function resolveFolderCall(
                   const headingEl = hLevel
                     ? React.createElement(`h${hLevel}` as keyof React.JSX.IntrinsicElements, null, fileName)
                     : null;
+                  const resolvedCallParams = Object.keys(call.params).length
+                    ? interpolateParams(call.params, mergedFm)
+                    : undefined;
                   const statNode = isGroupStat
                     ? React.createElement(StatblockCategoryCallInline, {
                         self: mergedFm,
@@ -1985,21 +1991,29 @@ function resolveFolderCall(
                         sourcePath: f.path,
                         name: fileName,
                       })
-                    : isMonsterStat
-                      ? React.createElement(StatblockMonsterCallInline, {
-                          self: mergedFm,
+                    : isCompanionStat
+                      ? React.createElement(StatblockCompanion, {
+                          block: parseCompanionBlock({
+                            ...mergedFm,
+                            ...(bodyText && !mergedFm.lore && !mergedFm.text ? { text: bodyText } : {}),
+                            ...(call.args.length ? { _callArgs: call.args } : {}),
+                            ...(resolvedCallParams ? { _callParams: resolvedCallParams } : {}),
+                          }),
                           sourcePath: f.path,
-                          name: fileName,
-                          callArgs: call.args,
-                          callParams: Object.keys(call.params).length
-                            ? interpolateParams(call.params, mergedFm)
-                            : undefined,
                         })
-                      : React.createElement(StatblockCallInline, {
-                          parsed: mergedFm,
-                          body: bodyText,
-                          sourcePath: f.path,
-                        });
+                      : isMonsterStat
+                        ? React.createElement(StatblockMonsterCallInline, {
+                            self: mergedFm,
+                            sourcePath: f.path,
+                            name: fileName,
+                            callArgs: call.args,
+                            callParams: resolvedCallParams,
+                          })
+                        : React.createElement(StatblockCallInline, {
+                            parsed: mergedFm,
+                            body: bodyText,
+                            sourcePath: f.path,
+                          });
                   const node = React.createElement(React.Fragment, null, headingEl, statNode);
                   nodes.push(React.createElement(React.Fragment, { key: entryKey }, node));
                 } catch (err) {
