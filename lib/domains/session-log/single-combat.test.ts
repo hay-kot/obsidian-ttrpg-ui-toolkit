@@ -393,3 +393,66 @@ describe("what the drawer shows", () => {
     ).toBe("T2\n[Init: Talon d20+[[Initiative]]=15; Sir Brannoc d20=7]");
   });
 });
+
+describe("Stibbles companion duels & relay duels", () => {
+  it("keeps Combined Initiative standing across rounds, shows real HP bars (no tally), and ends on 0 HP KO", () => {
+    const lines = [
+      "=> [PC:Bubbles|HP 11] [F:Rival Toad|HP 9]",
+      "[Init: Bubbles d20+4=18; Rival Toad d20+2=11]",
+      "[COMBAT: companion duel, 10 gp, 4 traps]",
+      "T1",
+      "@(Bubbles) Bite → Rival Toad",
+      "d: Attack | d20+4=17 vs AC 12 -> Hit",
+      "d: Damage | 1d4+2=5",
+      "T2",
+    ];
+    const f1 = foldContests(segments(lines))[0];
+    expect(f1.order).toEqual(["Bubbles", "Rival Toad"]);
+    expect(f1.needsInitiative).toBe(false);
+    expect(contestTally(f1, "Bubbles")).toBeUndefined();
+    expect(contestNextTurn(f1, () => 0)).toBe("T3\n(note: Arena trap triggers — roll 1d14 on Arena Traps)");
+    expect(f1.outcome).toBeUndefined();
+
+    // Knocking Rival Toad's remaining 4 HP to 0 ends the 1v1 companion duel immediately
+    const f2 = foldContests(
+      segments([
+        ...lines,
+        "@(Bubbles) Bite → Rival Toad",
+        "d: Attack | d20+4=16 vs AC 12 -> Hit",
+        "d: Damage | 1d4+2=5",
+      ])
+    )[0];
+    expect(f2.outcome).toEqual({
+      winner: "Bubbles",
+      loser: "Rival Toad",
+      reason: "ko",
+      score: [0, 0],
+    });
+    expect(contestResultLine(f2, (n) => n === "Bubbles")).toBe(
+      "=> Bubbles knocks out Rival Toad and wins the companion duel (10 gp wager)! Winning pair gains +1 Bond Strength (+1d4 to Bubbles's ability checks for 1 min). Rival Toad falls unconscious for 1 hour. [F:Rival Toad|HP 0|+unconscious]"
+    );
+  });
+
+  it("tracks 2v2 relay duels sequentially, signaling relayNeeded on first KO and ending on second KO", () => {
+    const base = [
+      "[Init: Bubbles d20+4=18; Toad A d20+2=11]",
+      "[COMBAT: relay duel, 2v2]",
+      "T1",
+      "=> Bubbles drops Toad A! [F:Toad A|HP 0]",
+    ];
+    const mid = foldContests(segments(base), { isPc: (n) => n === "Bubbles" || n === "Pebble" })[0];
+    expect(mid.outcome).toBeUndefined();
+    expect(mid.relayNeeded).toBe("foe");
+
+    const done = foldContests(
+      segments([...base, "[Init: + Toad B d20+3=14]", "T2", "=> Bubbles drops Toad B too! [F:Toad B|HP 0]"]),
+      { isPc: (n) => n === "Bubbles" || n === "Pebble" }
+    )[0];
+    expect(done.outcome).toEqual({
+      winner: "Bubbles",
+      loser: "Toad B",
+      reason: "ko",
+      score: [0, 0],
+    });
+  });
+});

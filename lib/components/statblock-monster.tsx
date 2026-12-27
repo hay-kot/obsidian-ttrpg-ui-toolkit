@@ -87,8 +87,10 @@ export interface StatblockMonsterProps {
   marks?: StatMarks;
   /** No role chip (a summon, whose role its caller decides). */
   hideRole?: boolean;
-  /** A kind shown in the title bar ("Summon"). */
+  /** A kind shown in the title bar ("Summon", "Companion"). */
   kind?: string;
+  /** Optional header status readout shown in place of CR (e.g. "Bond 8"). */
+  badge?: string;
   /** Controls shown under the type line (a summon's circle, form, summoner). */
   controls?: React.ReactNode;
 }
@@ -97,6 +99,9 @@ const STAT_LABELS: Record<string, string> = {
   ac: "Armor Class",
   hp: "Hit Points",
   speed: "Speed",
+  initiative: "Initiative",
+  saves: "Saves",
+  skills: "Skills",
   immune: "Immune",
   pas_perception: "Perception",
   pas_stealth: "Stealth",
@@ -161,6 +166,7 @@ export function StatblockMonster({
   hostSource,
   marks,
   kind,
+  badge,
   controls,
   hideRole,
 }: StatblockMonsterProps) {
@@ -789,6 +795,15 @@ export function StatblockMonster({
                   CR {resolvedView.cr}
                 </span>
               )
+            ) : badge ? (
+              <span
+                className="rpg-statblock-cr"
+                ref={(el) => {
+                  crRef.current = el;
+                }}
+              >
+                {badge}
+              </span>
             ) : null}
           </span>
         </header>

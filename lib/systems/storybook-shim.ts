@@ -58,3 +58,6 @@ export { ItemMagicCard } from "../components/item/ItemMagicCard";
 export { ItemPersonalCard } from "../components/item/ItemPersonalCard";
 export { ItemContainerCard } from "../components/item/ItemContainerCard";
 export { resolveVaultImage } from "../domains/rules/image-resolver-api";
+export { evaluateCompanion, parseCompanionBlock } from "../domains/statblocks/companion";
+export { StatblockCompanion } from "../components/statblock-companion";
+export { companionsOfCharacter } from "../services/creature-notes";

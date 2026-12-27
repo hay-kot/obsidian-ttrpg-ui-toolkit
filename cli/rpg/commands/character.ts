@@ -7,6 +7,7 @@
 
 import { buildEntityContext, entityTypeOf } from "lib/services/entity-context";
 import type { Ctx } from "../app";
+import { companionsForCharacter } from "../companions";
 import { codeBlocksOf } from "../fences";
 
 const ATTRS = ["STR", "DEX", "CON", "INT", "WIS", "CHA"];
@@ -18,6 +19,21 @@ const LONG: Record<string, string> = {
   WIS: "Wisdom",
   CHA: "Charisma",
 };
+
+export interface CharacterCompanionSummary {
+  name: string;
+  note: string;
+  species: string;
+  type: string;
+  stage: "egg" | "taming" | "bonded";
+  bond: number;
+  maxBond: number;
+  ac: string;
+  hp: string;
+  speed?: string;
+  personality?: string;
+  boons?: string[];
+}
 
 export interface CharacterSheet {
   name: string;
@@ -38,6 +54,8 @@ export interface CharacterSheet {
   casters: Array<{ source: string; ability: string; level: number; slots: number[] }>;
   /** The sheet's spell lists (its `character.spells` block): each caster's cantrips, prepared spells and rituals. */
   spells: SpellList[];
+  /** Adopted companions under `<system>/adventuring/companions/` bonded to this character. */
+  companions?: CharacterCompanionSummary[];
   actions: unknown[];
   conditions?: unknown;
   inventory?: unknown;
@@ -168,6 +186,21 @@ export async function characterSheet(ctx: Ctx, ref: string): Promise<CharacterSh
     level: c.level,
     slots: call<number[]>("SpellSlots", c.source) ?? [],
   }));
+  const loadedCompanions = await companionsForCharacter(ctx, file.path);
+  const companions: CharacterCompanionSummary[] = loadedCompanions.map((c) => ({
+    name: c.name,
+    note: c.note,
+    species: c.species,
+    type: c.evaluated.type,
+    stage: c.evaluated.stage,
+    bond: c.evaluated.bond,
+    maxBond: c.evaluated.maxBond,
+    ac: c.evaluated.stats.ac,
+    hp: c.evaluated.stats.hp,
+    ...(c.evaluated.stats.speed ? { speed: c.evaluated.stats.speed } : {}),
+    ...(c.evaluated.personality ? { personality: c.evaluated.personality.name } : {}),
+    ...(c.evaluated.activeBoons.length ? { boons: c.evaluated.activeBoons.map((b) => b.raw) } : {}),
+  }));
 
   return {
     name: String(header.name ?? file.basename),
@@ -201,6 +234,7 @@ export async function characterSheet(ctx: Ctx, ref: string): Promise<CharacterSh
     })),
     casters,
     spells: spellListsOf(blocks.spells),
+    ...(companions.length ? { companions } : {}),
     actions: call<unknown[]>("SessionActions") ?? [],
     conditions: health.conditions ?? undefined,
     inventory: blocks.inventory,
@@ -261,6 +295,23 @@ export function renderCharacter(s: CharacterSheet): string {
       for (const [c, list] of Object.entries(l.prepared)) lines.push(`  - Circle ${c} (prepared): ${list.join(", ")}`);
       for (const [c, list] of Object.entries(l.rituals))
         lines.push(`  - Circle ${c} (rituals, from the ritual book): ${list.join(", ")}`);
+    }
+    lines.push("");
+  }
+  if (s.companions?.length) {
+    lines.push("## Bonded Companions");
+    for (const c of s.companions) {
+      const stageTag = c.stage === "bonded" ? `Bond ${c.bond}/${c.maxBond}` : `Stage: ${c.stage}`;
+      const bits = [
+        `**${c.name}** (${c.species !== c.name ? `${c.species}, ` : ""}${c.type.replace(/\[\[|\]\]/g, "")})`,
+        stageTag,
+        c.personality ? `Personality: ${c.personality}` : "",
+        `AC ${c.ac}`,
+        `HP ${c.hp}`,
+        c.speed ? `Speed ${c.speed}` : "",
+        c.boons?.length ? `Boons: ${c.boons.join(", ")}` : "",
+      ].filter(Boolean);
+      lines.push(`- ${bits.join(" · ")} *(${c.note})*`);
     }
     lines.push("");
   }

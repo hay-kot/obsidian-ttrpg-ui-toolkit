@@ -66,9 +66,12 @@ import {
   type SquareMap,
 } from "lib/domains/battlemap/square-map";
 import { riderNames, sessionActionCards, type SessionAction } from "lib/domains/session-log/session-actions";
+import { adjustCompanionFeatureText, evaluateCompanion, parseCompanionBlock } from "lib/domains/statblocks/companion";
 import { statActions } from "lib/domains/statblocks/session-actions";
 import { mapMonster } from "lib/domains/statblocks/monster-fields";
+import { resolveStatFeatures } from "lib/domains/statblocks/resolve-features";
 import { resolveMonsterAtCall } from "lib/domains/statblocks/resolve-monster-call";
+import { loadCompanionBase } from "lib/services/creature-notes";
 import { parseInlineMonsterModifiers } from "lib/domains/statblocks/variable-cr";
 import { splitFenceBody } from "lib/utils/fence-split";
 import { parse as parseYaml } from "yaml";
@@ -636,6 +639,42 @@ class SessionLogMarkdown extends ReactMarkdown {
             page: this.pageOf(entity),
             label: actor,
           });
+        } else {
+          const rawComp = entity.codeBlocks.get("stat.companion")?.[0];
+          if (rawComp) {
+            const parsedComp = (parseYaml(splitFenceBody(rawComp).yaml) ?? {}) as Record<string, unknown>;
+            let compBlock = parseCompanionBlock(parsedComp);
+            let featPath = file.path;
+            if (compBlock.base) {
+              const baseRes = await loadCompanionBase(compBlock.base, file.path);
+              if (baseRes) {
+                compBlock = {
+                  ...baseRes.block,
+                  ...compBlock,
+                  stats: Object.keys(compBlock.stats).length ? compBlock.stats : baseRes.block.stats,
+                  scores: Object.keys(compBlock.stats).length ? compBlock.scores : baseRes.block.scores,
+                  abilities: Object.keys(compBlock.stats).length ? compBlock.abilities : baseRes.block.abilities,
+                  features: compBlock.features.length ? compBlock.features : baseRes.block.features,
+                };
+                featPath = baseRes.path;
+              }
+            }
+            const ev = evaluateCompanion(compBlock);
+            const speciesFeats = await resolveStatFeatures(compBlock.features, featPath, {
+              name: ev.name.toLowerCase(),
+              type: ev.type,
+              abilities: ev.abilities,
+              stats: ev.stats,
+            });
+            const compFeats = [
+              ...speciesFeats.map((f) => adjustCompanionFeatureText(f, ev.baseAbilities, ev)),
+              ...ev.addedFeatures,
+            ];
+            statCards = sessionActionCards(statActions(compFeats), actor, `foe:${actor}`, {
+              page: this.pageOf(entity),
+              label: actor,
+            });
+          }
         }
         const own = new Set(statCards.map((c) => c.name.toLowerCase()));
         const systemCards = this.sessionActionCardsFor(entity, actor, "foe").filter(
@@ -690,7 +729,31 @@ class SessionLogMarkdown extends ReactMarkdown {
     try {
       const entity = await this.entityResolver.resolveEntity({ file: file.path });
       const raw = entity.codeBlocks.get("stat.monster")?.[0];
-      if (!raw) return { found: false };
+      if (!raw) {
+        const rawComp = entity.codeBlocks.get("stat.companion")?.[0];
+        if (!rawComp) return { found: false };
+        const parsedComp = (parseYaml(splitFenceBody(rawComp).yaml) ?? {}) as Record<string, unknown>;
+        let compBlock = parseCompanionBlock(parsedComp);
+        if (compBlock.base) {
+          const baseRes = await loadCompanionBase(compBlock.base, file.path);
+          if (baseRes) {
+            compBlock = {
+              ...baseRes.block,
+              ...compBlock,
+              stats: Object.keys(compBlock.stats).length ? compBlock.stats : baseRes.block.stats,
+              scores: Object.keys(compBlock.stats).length ? compBlock.scores : baseRes.block.scores,
+              abilities: Object.keys(compBlock.stats).length ? compBlock.abilities : baseRes.block.abilities,
+            };
+          }
+        }
+        const ev = evaluateCompanion(compBlock);
+        const hp = parseInt(String(ev.stats.hp ?? ""), 10);
+        return {
+          found: true,
+          ...(Number.isFinite(hp) ? { hp } : {}),
+          initiative: ev.initiative,
+        };
+      }
       const monster = (parseYaml(splitFenceBody(raw).yaml) ?? {}) as Record<string, unknown>;
       const resolved = await resolveMonsterAtCall(monster, file.path, {
         targetHint: mod.linkAlias ?? linkTarget,
@@ -1493,7 +1556,7 @@ class SessionLogMarkdown extends ReactMarkdown {
   private foeHudOf(name: string): HudInfo | undefined {
     const e = this.entityOf(name);
     if (!e) return undefined;
-    const raw = e.codeBlocks.get("stat.monster")?.[0];
+    const raw = e.codeBlocks.get("stat.monster")?.[0] ?? e.codeBlocks.get("stat.companion")?.[0];
     let image: unknown;
     if (raw) {
       try {
@@ -1710,6 +1773,15 @@ class SessionLogMarkdown extends ReactMarkdown {
    *  special NPC) — its statblock says `death_saves: true`. */
   private keepsDying = (name: string): boolean => {
     const e = this.entityOf(name);
+    const rawComp = e?.codeBlocks.get("stat.companion")?.[0];
+    if (rawComp) {
+      try {
+        const data = (parseYaml(splitFenceBody(rawComp).yaml) as Record<string, unknown>) ?? {};
+        return data.death_saves !== false;
+      } catch {
+        return true;
+      }
+    }
     const raw = e?.codeBlocks.get("stat.monster")?.[0];
     if (!raw) return false;
     try {
@@ -1725,12 +1797,16 @@ class SessionLogMarkdown extends ReactMarkdown {
   private speedOf = (name: string): number | undefined => {
     const e = this.entityOf(name);
     if (!e) return undefined;
-    for (const block of ["character.health", "character.sheet", "stat.monster"]) {
+    for (const block of ["character.health", "character.sheet", "stat.companion", "stat.monster"]) {
       const raw = e.codeBlocks.get(block)?.[0];
       if (!raw) continue;
       let data: Record<string, unknown> = {};
       try {
-        data = (parseYaml(block === "stat.monster" ? splitFenceBody(raw).yaml : raw) as Record<string, unknown>) ?? {};
+        data =
+          (parseYaml(block === "stat.monster" || block === "stat.companion" ? splitFenceBody(raw).yaml : raw) as Record<
+            string,
+            unknown
+          >) ?? {};
       } catch {
         continue;
       }
@@ -3380,10 +3456,12 @@ function SessionLogRoot({
       seen.add(k);
       return true;
     });
-    // A single combat (`[COMBAT: duel]`): its tally, the defender's answer, how it ended.
+    // A single combat (`[COMBAT: duel]` or `[COMBAT: companion duel]`): its tally, answer, or KO outcome.
     const contest = currentContest(segments, {
       acOf: (n) => defenseOf(n).ac,
       conOf: (n) => saveModifier(n, "CON"),
+      hpOf: (n) => health.now(n)?.current,
+      isPc: (n) => !!partyName(n),
     });
     // A contest fought off the map still awards its XP, lethal or not: its contestants are who fought.
     const fought = fighters.length > 0 ? fighters : (contest?.contestants.map((c) => c.name) ?? []);

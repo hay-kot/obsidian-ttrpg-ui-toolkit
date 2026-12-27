@@ -13,6 +13,7 @@ import { parse as parseYaml } from "yaml";
 import type { Ctx } from "../app";
 import { characterSheet } from "../commands/character";
 import { logState } from "../commands/log";
+import { companionsForCharacter } from "../companions";
 import { fencesOf } from "../fences";
 
 export interface PcReaction {
@@ -97,6 +98,19 @@ export async function partyReactions(ctx: Ctx, ref: string): Promise<PartyReacti
           trigger,
           ...(circleOf(y.circle) !== undefined ? { circle: circleOf(y.circle) } : {}),
         });
+    }
+    const companions = await companionsForCharacter(ctx, pc.note);
+    for (const comp of companions) {
+      if (comp.evaluated.stage !== "bonded") continue;
+      for (const f of comp.features) {
+        if (f.type === "reaction") {
+          out.push({
+            name: `${comp.name}: ${f.name}`,
+            kind: "feature",
+            trigger: f.text.replace(/\s+/g, " ").trim(),
+          });
+        }
+      }
     }
     pcs.push({ name: pc.name, note: pc.note, reactions: out });
   }

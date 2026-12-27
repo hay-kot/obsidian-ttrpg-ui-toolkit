@@ -75,6 +75,8 @@ const CONTESTS = [
   "wrestling",
   "joust",
   "trial",
+  "companion duel",
+  "relay duel, 2v2",
 ];
 
 /** The map choice that opens the picture search. */

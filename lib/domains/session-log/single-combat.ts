@@ -52,6 +52,16 @@ export interface ContestRules {
   judgeTable: boolean;
   /** Declared lethal (or a ranged duel): the loser keeps the HP the hits left. */
   lethal: boolean;
+  /** True for Stibbles' Codex companion duels (`companion-duel`, `relay-duel`), fought to 0 HP unconsciousness. */
+  companionDuel?: boolean;
+  /** Keep Combined Initiative standing across rounds instead of rerolling every round. */
+  standingInitiative?: boolean;
+  /** Companions per side (`1` for standard companion duel, `2` or `3` for relay duel). */
+  rosterSize?: number;
+  /** Standard gold wager paid by the losing handler (`10` gp by default). */
+  wagerGp?: number;
+  /** Arena traps active in the ring (`2`, `4`, `6`, `8`, or `0`). */
+  traps?: number;
 }
 
 const NOUNS: Record<ContestKind, string> = {
@@ -61,9 +71,11 @@ const NOUNS: Record<ContestKind, string> = {
   wrestling: "match",
   joust: "joust",
   trial: "trial",
+  "companion-duel": "companion duel",
+  "relay-duel": "relay duel",
 };
 
-/** A contest's rules: Book of Blades' defaults, then the marker's terms. */
+/** A contest's rules: Book of Blades' & Stibbles' defaults, then the marker's terms. */
 export function contestRules(c: CombatContest): ContestRules {
   const base: ContestRules = {
     kind: c.kind,
@@ -90,9 +102,22 @@ export function contestRules(c: CombatContest): ContestRules {
             : c.kind === "trial"
               ? // The judge ends it.
                 { rounds: null, tieBreak: "none", judgeTable: true }
-              : {};
+              : c.kind === "companion-duel" || c.kind === "relay-duel"
+                ? {
+                    rounds: null,
+                    tieBreak: "none",
+                    answers: false,
+                    scored: false,
+                    companionDuel: true,
+                    standingInitiative: true,
+                    rosterSize: c.kind === "relay-duel" ? (c.rosterSize ?? 2) : (c.rosterSize ?? 1),
+                    wagerGp: c.wagerGp ?? 10,
+                    ...(c.traps !== undefined ? { traps: c.traps } : {}),
+                  }
+                : {};
   const rules = { ...base, ...byKind };
-  if (c.hits != null && c.kind !== "ranged-duel" && c.kind !== "wrestling") rules.hitsToWin = c.hits;
+  if (c.hits != null && c.kind !== "ranged-duel" && c.kind !== "wrestling" && !rules.companionDuel)
+    rules.hitsToWin = c.hits;
   if (c.rounds !== undefined && c.kind !== "ranged-duel") rules.rounds = c.rounds;
   if (rules.rounds == null && rules.tieBreak === "con" && rules.hitsToWin == null) rules.tieBreak = "none";
   return rules;
@@ -119,6 +144,12 @@ export interface Contestant {
   stamina: number;
   /** The best roll that hit (a ranged duel's shot). */
   bestShot?: number;
+  /** Tracked HP in a companion duel (from `[PC:…|HP …]` / `[F:…|HP …]` tags). */
+  hp?: number;
+  /** Knocked to 0 HP / unconscious in a companion duel. */
+  knockedOut?: boolean;
+  /** Side in a companion / relay duel (`party` vs `foe`). */
+  side?: "party" | "foe";
 }
 
 /** What one attack came to in the contest — for the Log beside it. */
@@ -148,10 +179,10 @@ export interface ContestOutcome {
   winner?: string;
   loser?: string;
   draw?: boolean;
-  /** Why it ended: a duel's hits, the most points, a pin, an unseating, the
-   *  best shot, exhaustion past the tie-break, no shot hit, the passes ridden
+  /** Why it ended: a duel's hits, the most points, a pin, an unseating, a companion knockout,
+   *  the best shot, exhaustion past the tie-break, no shot hit, the passes ridden
    *  out tied, or the judge's word (`[/COMBAT]`). */
-  reason: "hits" | "points" | "pin" | "unseated" | "shot" | "exhausted" | "no-hit" | "tied" | "judge";
+  reason: "hits" | "points" | "pin" | "unseated" | "ko" | "shot" | "exhausted" | "no-hit" | "tied" | "judge";
   /** The winner's points, then the loser's (or the two tied). */
   score: [number, number];
 }
@@ -170,6 +201,8 @@ export interface ContestFight {
   contestants: Contestant[];
   /** The defender's attack, offered now: a bad miss was just made. */
   answer?: { by: string; against: string };
+  /** In a relay duel: which side just lost a companion and must send in its next companion on reaction. */
+  relayNeeded?: "party" | "foe";
   notes: Map<number, ContestNote>;
   /** How it ended — set when a win condition triggers, even before `[/COMBAT]`. */
   outcome?: ContestOutcome;
@@ -180,6 +213,10 @@ export interface ContestOptions {
   acOf?: (name: string) => number | undefined;
   /** A creature's CON modifier, for the extra rounds of a tie. */
   conOf?: (name: string) => number | undefined;
+  /** A creature's starting/sheet HP when not written in a `[F:…|HP …]` tag. */
+  hpOf?: (name: string) => number | undefined;
+  /** Whether a contestant belongs to the party side (for relay duel side tracking). */
+  isPc?: (name: string) => boolean;
 }
 
 const formulaOf = (roll: RollEntry): string => (roll.raw ?? "").replace(/^d(?:\([^)]*\))?:\s*/, "");
@@ -246,12 +283,52 @@ function conditionsIn(tag: PersistentTag): Array<{ name: string; add: boolean; c
   });
 }
 
+/** Hit point or knockout state changes in a tag: `[F:Toad|HP 11]`, `[PC:Bubbles|HP-4]`, `[F:Toad|HP 0]`, `down`. */
+function hpTagChange(
+  tag: PersistentTag
+): { name: string; side: "party" | "foe"; set?: number; delta?: number; ko?: boolean } | null {
+  if (tag.kind !== "pc" && tag.kind !== "foe") return null;
+  const side: "party" | "foe" = tag.kind === "pc" ? "party" : "foe";
+  const list = tag.kind === "pc" ? tag.changes : tag.tags;
+  let set: number | undefined;
+  let delta: number | undefined;
+  let ko = false;
+  for (const raw of list) {
+    const c = raw.trim();
+    const setMatch = c.match(/^HP\s+(\d+)(?:\/\d+)?$/i) ?? c.match(/^HP\s*=\s*(\d+)(?:\/\d+)?$/i);
+    if (setMatch) {
+      set = parseInt(setMatch[1], 10);
+      if (set <= 0) ko = true;
+      continue;
+    }
+    const deltaMatch = c.match(/^HP\s*([+-])\s*(\d+)$/i);
+    if (deltaMatch) {
+      const n = parseInt(deltaMatch[2], 10);
+      delta = (delta ?? 0) + (deltaMatch[1] === "-" ? -n : n);
+      continue;
+    }
+    if (/^(?:\+?\s*(?:down|dead|unconscious)|ko)$/i.test(c)) {
+      ko = true;
+    }
+  }
+  if (set === undefined && delta === undefined && !ko) return null;
+  return {
+    name: tag.name,
+    side,
+    ...(set !== undefined ? { set } : {}),
+    ...(delta !== undefined ? { delta } : {}),
+    ...(ko ? { ko } : {}),
+  };
+}
+
 /** Each single combat in the log, in order — the last may still be going. */
 export function foldContests(segments: ProseSegment[], opts: ContestOptions = {}): ContestFight[] {
   const fights: ContestFight[] = [];
   let fight: ContestFight | null = null;
   // The order written before a fight starts (`[Init: …]` then `[COMBAT: duel]`).
   let before: string[] = [];
+  // Pre-fight HP & side tags (`[F:Rival Toad|HP 12]` right before `[COMBAT: companion duel]`).
+  const preHp = new Map<string, { hp?: number; side: "party" | "foe" }>();
   // The round has been closed (its points counted against the limit).
   let closed = 0;
 
@@ -262,10 +339,18 @@ export function foldContests(segments: ProseSegment[], opts: ContestOptions = {}
     );
     return i;
   };
-  const contestant = (f: ContestFight, name: string): Contestant => {
+  const contestant = (f: ContestFight, name: string, hintSide?: "party" | "foe"): Contestant => {
     const i = indexOf(f, name);
-    if (i >= 0) return f.contestants[i];
+    if (i >= 0) {
+      if (hintSide && !f.contestants[i].side) f.contestants[i].side = hintSide;
+      return f.contestants[i];
+    }
+    const key = combatantKey(name);
+    const pre = preHp.get(key);
     const con = opts.conOf?.(name);
+    const initialHp = pre?.hp ?? opts.hpOf?.(name);
+    const side: "party" | "foe" | undefined =
+      hintSide ?? pre?.side ?? (opts.isPc ? (opts.isPc(name) ? "party" : "foe") : undefined);
     const c: Contestant = {
       name,
       points: 0,
@@ -277,6 +362,8 @@ export function foldContests(segments: ProseSegment[], opts: ContestOptions = {}
       pinned: false,
       unseated: false,
       stamina: Math.max(1, con ?? 1),
+      ...(initialHp !== undefined ? { hp: initialHp } : {}),
+      ...(side ? { side } : {}),
     };
     f.contestants.push(c);
     return c;
@@ -286,7 +373,40 @@ export function foldContests(segments: ProseSegment[], opts: ContestOptions = {}
     f.outcome = { winner: winner.name, loser: loser.name, reason, score: [winner.points, loser.points] };
   };
 
-  /** A round is over: the set rounds, the tie-break, a ranged duel's shot. */
+  const checkCompanionKo = (f: ContestFight) => {
+    if (!f.rules.companionDuel || f.outcome) return;
+    const roster = f.rules.rosterSize ?? 1;
+    const downed = f.contestants.filter((c) => c.knockedOut);
+    if (downed.length === 0) return;
+    if (roster <= 1) {
+      const standing = f.contestants.find((c) => !c.knockedOut);
+      if (standing) win(f, standing, downed[downed.length - 1], "ko");
+      return;
+    }
+    // Relay duel (2v2 or 3v3): check whether either side has lost its full roster.
+    for (const side of ["party", "foe"] as const) {
+      const sideDown = downed.filter((c) => c.side === side);
+      if (sideDown.length >= roster) {
+        const standing =
+          f.contestants.find((c) => !c.knockedOut && c.side !== side) ?? f.contestants.find((c) => !c.knockedOut);
+        if (standing) {
+          f.relayNeeded = undefined;
+          win(f, standing, sideDown[sideDown.length - 1], "ko");
+          return;
+        }
+      } else if (sideDown.length > 0) {
+        const sideActive = f.contestants.some((c) => c.side === side && !c.knockedOut);
+        if (!sideActive) f.relayNeeded = side;
+      }
+    }
+    // Fallback when sides aren't tagged: if total knockouts >= roster and only 1 standing contestant remains
+    if (!f.outcome && downed.length >= roster) {
+      const standing = f.contestants.filter((c) => !c.knockedOut);
+      if (standing.length === 1 && downed.every((d) => !d.side)) {
+        win(f, standing[0], downed[downed.length - 1], "ko");
+      }
+    }
+  };
   const closeRound = (f: ContestFight, round: number) => {
     if (f.outcome || round <= closed || f.contestants.length < 2) return;
     closed = round;
@@ -369,6 +489,7 @@ export function foldContests(segments: ProseSegment[], opts: ContestOptions = {}
       }
       fight = null;
       before = [];
+      preHp.clear();
     } else if (seg.type === "round" && fight && !fight.outcome) {
       // The round before is over, if anyone fought in it.
       if (fight.round > 0) closeRound(fight, fight.round);
@@ -383,10 +504,12 @@ export function foldContests(segments: ProseSegment[], opts: ContestOptions = {}
         const pinned = fight.contestants.filter((c) => c.pinned);
         if (pinned.length === 1) win(fight, fight.contestants.find((c) => c !== pinned[0])!, pinned[0], "pin");
       }
-      // Everyone rolls again: the round has no order until its `[Init:]`
-      // (the first round keeps the one rolled as the fight began).
-      if (seg.round > 1 || fight.order.length === 0) {
+      // Everyone rolls again unless the contest uses standing Combined Initiative (companion duels):
+      // the first round keeps the order rolled as the fight began.
+      if (!fight.rules.standingInitiative && (seg.round > 1 || fight.order.length === 0)) {
         fight.order = [];
+        fight.needsInitiative = true;
+      } else if (fight.rules.standingInitiative && fight.order.length === 0) {
         fight.needsInitiative = true;
       }
     } else if (seg.type === "turn" && fight) {
@@ -401,24 +524,47 @@ export function foldContests(segments: ProseSegment[], opts: ContestOptions = {}
         if (tag.op === "remove") continue;
         fight.order = tag.op === "set" ? names : [...fight.order, ...names];
         fight.needsInitiative = fight.order.length === 0;
+        fight.relayNeeded = undefined;
         for (const n of names) contestant(fight, n);
       } else if (tag.op === "set") before = names;
     }
-    if (!fight) continue;
 
-    // Points the log gives by hand, and conditions (a pin, an unseating).
+    if (!fight) {
+      // Capture pre-combat HP tags (`[F:Rival Toad|HP 11]`) right before `[COMBAT: companion duel]`.
+      for (const tag of tags) {
+        const hc = hpTagChange(tag);
+        if (hc && hc.set !== undefined) {
+          preHp.set(combatantKey(hc.name), { hp: hc.set, side: hc.side });
+        }
+      }
+      continue;
+    }
+
+    // Points, HP/knockouts, and conditions (a pin, an unseating, unconscious) the log writes in tags.
+    const explicitHpTargets = new Set<string>();
     for (const tag of tags) {
       const pts = pointsChange(tag);
       if (pts) {
         const c = contestant(fight, pts.name);
         c.points = pts.set ?? c.points + (pts.delta ?? 0);
       }
+      const hc = hpTagChange(tag);
+      if (hc) {
+        const c = contestant(fight, hc.name, hc.side);
+        explicitHpTargets.add(combatantKey(hc.name));
+        if (hc.set !== undefined) c.hp = hc.set;
+        if (hc.delta !== undefined && c.hp !== undefined) c.hp = Math.max(0, c.hp + hc.delta);
+        if (hc.ko || (c.hp !== undefined && c.hp <= 0)) c.knockedOut = true;
+        else if (c.hp !== undefined && c.hp > 0) c.knockedOut = false;
+      }
       for (const ch of conditionsIn(tag)) {
         const c = contestant(fight, ch.name);
         if (ch.condition === "pinned") c.pinned = ch.add;
         if (ch.condition === "unseated") c.unseated = ch.add;
+        if (ch.condition === "unconscious" || ch.condition === "down") c.knockedOut = ch.add;
       }
     }
+    checkCompanionKo(fight);
 
     if (seg.type !== "action-group" || !seg.action.actor || fight.outcome) continue;
     const rolls = seg.rolls ?? [];
@@ -464,6 +610,13 @@ export function foldContests(segments: ProseSegment[], opts: ContestOptions = {}
       by.hits += 1;
       if (r.scored) points = r.kind === "joust" && (j.margin ?? 0) >= 5 ? 3 : 1;
       if (r.kind === "ranged-duel") by.bestShot = Math.max(by.bestShot ?? -Infinity, j.total!);
+      if (r.companionDuel && !explicitHpTargets.has(combatantKey(against.name)) && against.hp !== undefined) {
+        const dmg = rolls.filter((x) => /damage/i.test(x.label ?? "")).reduce((n, x) => n + (judgeTotal(x) ?? 0), 0);
+        if (dmg > 0) {
+          against.hp = Math.max(0, against.hp - dmg);
+          if (against.hp <= 0) against.knockedOut = true;
+        }
+      }
     }
     if (r.judgeTable) points += j.natural === 20 ? 1 : j.natural === 1 ? -1 : 0;
     by.points += points;
@@ -498,10 +651,19 @@ export function foldContests(segments: ProseSegment[], opts: ContestOptions = {}
       ...(unseatDc != null ? { unseatDc } : {}),
     });
 
+    // A companion duel ends when a side's companion roster is knocked out (0 HP).
+    if (r.companionDuel) {
+      checkCompanionKo(fight);
+    }
     // A duel ends the moment its hits are reached.
-    if (r.hitsToWin != null && by.hits >= r.hitsToWin) win(fight, by, against, "hits");
+    if (!fight.outcome && r.hitsToWin != null && by.hits >= r.hitsToWin) win(fight, by, against, "hits");
     // Everyone has made their attack: the round is over.
-    else if (fight.round > 0 && fight.contestants.length >= 2 && fight.contestants.every((c) => c.attacks >= 1))
+    else if (
+      !fight.outcome &&
+      fight.round > 0 &&
+      fight.contestants.length >= 2 &&
+      fight.contestants.every((c) => c.attacks >= 1)
+    )
       closeRound(fight, fight.round);
   }
   return fights;
@@ -561,6 +723,13 @@ export function contestResultLine(fight: ContestFight, isPc: (name: string) => b
   }
   const winner = spoken(o.winner!);
   const loser = spoken(o.loser!);
+  if (r.companionDuel) {
+    const wager = r.wagerGp && r.wagerGp > 0 ? ` (${r.wagerGp} gp wager)` : "";
+    const how = `${winner} knocks out ${loser} and wins the ${noun}${wager}! Winning pair gains +1 Bond Strength (+1d4 to ${winner}'s ability checks for 1 min).`;
+    if (r.lethal) return `=> ${how}`;
+    const tag = isPc(o.loser!) ? `[PC:${o.loser}|HP 0|+unconscious]` : `[F:${o.loser}|HP 0|+unconscious]`;
+    return `=> ${how} ${loser} falls unconscious for 1 hour. ${tag}`;
+  }
   const how =
     o.reason === "pin"
       ? `${winner} pins ${loser} and wins the ${noun}.`
@@ -587,6 +756,8 @@ export interface ContestTally {
 
 /** A contestant's tally, by the name the log writes (a link reads as its text). */
 export function contestTally(fight: ContestFight, name: string): ContestTally | undefined {
+  // Companion duels fight to 0 HP unconsciousness: return undefined so HudRoster renders real HP bars.
+  if (fight.rules.companionDuel) return undefined;
   const key = spoken(name).toLowerCase();
   const c = fight.contestants.find((x) => spoken(x.name).toLowerCase() === key);
   if (!c) return undefined;
@@ -601,19 +772,24 @@ export function contestTally(fight: ContestFight, name: string): ContestTally | 
 /**
  * Next Turn's lines in a contest: the round, then everyone's initiative rolled
  * again — `T2` and `[Init: Talon d20+[[Initiative]]=17; Sir Brannoc d20+[[Initiative]]=6]`.
- * A contestant without a known modifier rolls the bare die.
+ * Companion duels keep Combined Initiative standing across rounds.
  */
 export function contestNextTurn(
   fight: ContestFight,
   modifierOf: (name: string) => number | undefined,
   roll: () => number = () => 1 + Math.floor(Math.random() * 20)
 ): string {
+  const turn = `T${fight.round + 1}`;
+  if (fight.rules.standingInitiative) {
+    return fight.rules.traps && fight.rules.traps > 0
+      ? `${turn}\n(note: Arena trap triggers — roll 1d14 on Arena Traps)`
+      : turn;
+  }
   const entries = fight.contestants.map((c) => {
     const mod = modifierOf(c.name);
     const die = roll();
     return mod != null ? `${c.name} d20+[[Initiative]]=${die + mod}` : `${c.name} d20=${die}`;
   });
-  const turn = `T${fight.round + 1}`;
   return entries.length > 0 ? `${turn}\n[Init: ${entries.join("; ")}]` : turn;
 }
 

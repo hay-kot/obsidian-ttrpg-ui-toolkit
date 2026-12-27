@@ -56,6 +56,62 @@ function makeFixtureVault(): string {
     ].join("\n")
   );
   put(
+    "tales-of-the-valiant/worldbuilding/traits/features/Companion Traits.md",
+    [
+      "# Companion Traits",
+      "```rpg feature.details",
+      'id: "Keen Hearing"',
+      'name: "Keen Hearing"',
+      "---",
+      "The companion has advantage on WIS (Perception) checks that rely on hearing.",
+      "```",
+      "",
+    ].join("\n")
+  );
+  put(
+    "tales-of-the-valiant/worldbuilding/bestiary/creatures/companions/Axolotl º.md",
+    [
+      "# Axolotl",
+      "```rpg stat.companion",
+      'name: "Axolotl"',
+      'type: "Tiny Beast"',
+      'hit_dice: "2d4"',
+      "companion:",
+      '  rarity: "Rare"',
+      '  taming: "Easy"',
+      "  starting_bond: 8",
+      "stats:",
+      '  ac: "11"',
+      '  hp: "11 (2d4 + 6)"',
+      '  speed: "5 ft., swim 25 ft."',
+      "scores: { str: 5, dex: 13, con: 16, int: 2, wis: 13, cha: 8 }",
+      "abilities: { str: -3, dex: 1, con: 3, int: -4, wis: 1, cha: -1 }",
+      "features:",
+      '  - ref: "@[[Companion Traits]]#Keen Hearing"',
+      '  - name: "Bite"',
+      "    type: action",
+      '    text: "*Melee Weapon Attack:* +3 to hit, reach 5 ft., one target. *Hit:* 3 (1d4 + 1) piercing damage."',
+      "```",
+      "",
+    ].join("\n")
+  );
+  put(
+    "tales-of-the-valiant/adventuring/companions/Bubbles.md",
+    [
+      "# Bubbles",
+      "```rpg stat.companion",
+      'name: "Bubbles"',
+      'base: "[[Axolotl º]]"',
+      "adopted: true",
+      'personality: "Energetic"',
+      "bond: 12",
+      "boons:",
+      '  - "Toughened Hide"',
+      "```",
+      "",
+    ].join("\n")
+  );
+  put(
     "tales-of-the-valiant/atlas/Woods.md",
     [
       "# Woods",
@@ -230,6 +286,20 @@ describe("rpg CLI command tree & scoped help", () => {
     expect(spellMd.code, spellMd.err).toBe(0);
     expect(spellMd.out).toContain("# Spell Rolls (1 scanned)");
     expect(spellMd.out).toContain("Fire Bolt");
+
+    // Lookup evaluates both species and adopted stat.companion notes, resolving @[[...]]#Trait refs and Bond progression
+    const speciesLookup = await execCli(["lookup", "Axolotl º", "--json"], root);
+    expect(speciesLookup.code, speciesLookup.err).toBe(0);
+    const speciesJson = JSON.parse(speciesLookup.out);
+    expect(speciesJson.evaluatedCompanion.bond).toBe(8);
+    expect(speciesJson.resolvedFeatures.some((f: { name: string }) => f.name === "Keen Hearing")).toBe(true);
+
+    const adoptedLookup = await execCli(["lookup", "Bubbles"], root);
+    expect(adoptedLookup.code, adoptedLookup.err).toBe(0);
+    expect(adoptedLookup.out).toContain("## Evaluated Companion");
+    expect(adoptedLookup.out).toContain("**Bubbles** (Tiny Beast) — Bond 12");
+    expect(adoptedLookup.out).toContain("Active Bond Boons**: Toughened Hide");
+    expect(adoptedLookup.out).toContain("+4 to hit");
   });
 
   it("writes to process.stdout by default even while muting console.log", async () => {

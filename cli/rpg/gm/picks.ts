@@ -22,9 +22,17 @@
  * `--json` prints the spec instead of the page, to read or to start an overlay.
  */
 
+import {
+  ABILITY_KEYS,
+  eggSpecForType,
+  needsGrooming,
+  parseTamingInfo,
+  trainingDrillRule,
+} from "lib/domains/statblocks/companion";
 import type { Ctx } from "../app";
 import { characterSheet, type CharacterSheet } from "../commands/character";
 import { logState, type LogState } from "../commands/log";
+import { companionsForCharacter } from "../companions";
 import { fencesOf } from "../fences";
 import { partyInventory, type PartyInventory } from "./inventory";
 import {
@@ -610,6 +618,58 @@ export async function campSpec(ctx: Ctx, ref: string, o: { where?: "wild" | "set
       )
     );
     const rituals = ritualsOf(ctx, sheet);
+    const companions = await companionsForCharacter(ctx, p.note);
+    const handlerIntMod = sheet.abilities.find((a) => a.ability === "Intelligence")?.modifier ?? 0;
+    const companionCare: PickOption[] = [];
+    for (const c of companions) {
+      const ev = c.evaluated;
+      if (ev.stage === "egg") {
+        const eggSpec = eggSpecForType(c.block.type);
+        const egg = c.block.egg ?? { days: 0, targetDays: eggSpec.defaultDays };
+        companionCare.push({
+          label: `Incubate ${c.name} (${egg.days}/${egg.targetDays} d)`,
+          detail: `Keep warm (1+ hr gentle heat) and moist (8+ hr, 1 pint water/wk) toward ${eggSpec.formula} incubation days.`,
+          recommended: true,
+        });
+      } else if (ev.stage === "taming") {
+        const tInfo = parseTamingInfo(ev.profile.taming);
+        const tp = c.block.tamingProgress ?? { successes: 0, failures: 0 };
+        companionCare.push({
+          label: `Tame ${c.name} (${tp.successes}/${tInfo?.successes ?? 3} ✓, ${tp.failures}/3 ✗)`,
+          detail: `Spend 1 hour of peaceful interaction: DC ${tInfo?.dc ?? 12} WIS (Animal Handling) check.`,
+          recommended: tp.failures < 3,
+        });
+      } else {
+        companionCare.push({
+          label: `Play with ${c.name} (${c.block.upkeep.playRests}/3 toward +1 Bond)`,
+          detail: `Spend a short/camp rest playing with ${c.name} (Bond ${ev.bond}/${ev.maxBond}); every 3 play sessions increases Bond Strength by +1.`,
+        });
+        if (needsGrooming(ev.type) && !c.block.upkeep.groomed) {
+          companionCare.push({
+            label: `Groom ${c.name} (weekly, 1 hr + 1 gp supplies)`,
+            detail: `Grants +1 Bond Strength once per week; neglecting weekly grooming loses −1 Bond.`,
+          });
+        }
+        if (ev.bond >= 10) {
+          companionCare.push({
+            label: `${c.name}: Small Sentinel watch`,
+            detail: `Stand one full watch shift during the long rest, doubling ${c.name}’s WIS modifier on WIS (Perception) checks.`,
+          });
+        }
+        for (const k of ABILITY_KEYS) {
+          const drill = c.block.trainingDrills[k];
+          const rule = trainingDrillRule(k, ev.scores, ev.abilities, handlerIntMod);
+          if (drill || rule.unit === "days") {
+            const cur = drill ? `${drill.progress}/${rule.target}` : `0/${rule.target}`;
+            if (!drill && k !== "dex" && k !== "int") continue; // Keep concise unless an active drill is started
+            companionCare.push({
+              label: `Train ${c.name} (${k.toUpperCase()} ${cur} ${rule.unit === "weeks" ? "wk" : "✓"})`,
+              detail: rule.checkLabel,
+            });
+          }
+        }
+      }
+    }
     const light: PickOption[] = [
       {
         label: "Study a magic item for an hour",
@@ -652,6 +712,17 @@ export async function campSpec(ctx: Ctx, ref: string, o: { where?: "wild" | "set
         help: activities.length ? undefined : "No Campcraft activities were found in this vault.",
       },
       ...(rituals.length ? [{ id: "ritual", label: "Ritual spells", kind: "many" as const, options: rituals }] : []),
+      ...(companionCare.length
+        ? [
+            {
+              id: "companion-care",
+              label: "Companion care & training",
+              kind: "many" as const,
+              options: companionCare,
+              free: true,
+            },
+          ]
+        : []),
       {
         id: "item",
         label: "The item studied, the person talked with, the gear worked on",
@@ -735,8 +806,10 @@ export async function turnSpec(ctx: Ctx, ref: string): Promise<PicksSpec> {
   ];
   const pcs: PickPc[] = [];
   const beastFormSections: PickSection["items"] = [];
+  const companionSections: PickSection["items"] = [];
   for (const p of state.party) {
     const sheet = await characterSheet(ctx, p.note);
+    const bondedCompanions = (await companionsForCharacter(ctx, p.note)).filter((c) => c.evaluated.stage === "bonded");
     type A = {
       name?: string;
       bucket?: string;
@@ -824,6 +897,44 @@ export async function turnSpec(ctx: Ctx, ref: string): Promise<PicksSpec> {
       ...mine.map((r) => ({ label: r.name, detail: r.trigger })),
       { label: "Don't use it" },
     ];
+    const companionOptions: PickOption[] = [
+      { label: "Dodge (uncommanded)", detail: "Moves as directed; takes Dodge on its turn." },
+    ];
+    for (const c of bondedCompanions) {
+      const ev = c.evaluated;
+      companionSections.push({
+        name: c.name,
+        detail: [
+          `${c.species} (Bond ${ev.bond})`,
+          `AC ${ev.stats.ac}`,
+          `HP ${ev.stats.hp}`,
+          ev.stats.speed ? `Speed ${ev.stats.speed}` : "",
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        tag: p.name,
+      });
+      if (ev.bond === 1) {
+        companionOptions.push({
+          label: `${c.name}: Self-defense only (Fragile Friendship, Bond 1)`,
+          detail: "Ignores tactical commands until Bond Strength reaches 2+.",
+          blocked: "Bond 1 (Fragile Friendship)",
+        });
+        continue;
+      }
+      for (const f of c.features) {
+        if (f.type === "action" || f.type === "bonus") {
+          companionOptions.push({
+            label: `${c.name}${f.type === "bonus" ? " (bonus)" : ""}: ${f.name}`,
+            detail: f.text.replace(/\s+/g, " ").trim(),
+          });
+        }
+      }
+      companionOptions.push({
+        label: `${c.name}: Help / Dash / Disengage`,
+        detail: "Standard companion combat command.",
+      });
+    }
     pcs.push({
       id: idOf(p.name),
       name: p.name,
@@ -840,6 +951,18 @@ export async function turnSpec(ctx: Ctx, ref: string): Promise<PicksSpec> {
           free: true,
           default: "—",
         },
+        ...(bondedCompanions.length
+          ? [
+              {
+                id: "companion",
+                label: "Companion command",
+                kind: "one" as const,
+                options: companionOptions,
+                free: true,
+                default: "Dodge (uncommanded)",
+              },
+            ]
+          : []),
         {
           id: "reaction",
           label: "Reaction",
@@ -890,6 +1013,15 @@ export async function turnSpec(ctx: Ctx, ref: string): Promise<PicksSpec> {
               title: "Beast forms",
               note: "Wild Shape: an action and a use of Wild Shape. HP by the form's size (Transformation); your INT, WIS and CHA stay; no spells while transformed; revert as a bonus action.",
               items: beastFormSections,
+            },
+          ]
+        : []),
+      ...(companionSections.length
+        ? [
+            {
+              title: "Bonded companions",
+              note: "Shares your initiative and acts immediately after your turn; moves as directed and takes Dodge unless commanded.",
+              items: companionSections,
             },
           ]
         : []),

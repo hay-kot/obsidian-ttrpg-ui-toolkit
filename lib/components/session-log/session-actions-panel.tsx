@@ -542,7 +542,9 @@ export function SessionActionsPanel({
     }
     if (card.kind === "next-turn") {
       if (contest && contestTurn) {
-        const summary = `Start the next round of the ${contest.rules.noun}: everyone's initiative is rolled again (edit the rolls after, if they were rolled at the table).`;
+        const summary = contest.rules.standingInitiative
+          ? `Start the next round of the ${contest.rules.noun} (Combined Initiative stands across rounds${contest.rules.traps ? `; trigger 1 Arena Trap` : ""}).`
+          : `Start the next round of the ${contest.rules.noun}: everyone's initiative is rolled again (edit the rolls after, if they were rolled at the table).`;
         return { card: { ...card, logTemplate: contestTurn, summary } };
       }
       return { card: { ...card, logTemplate: `T${(combat?.clock.round ?? 0) + 1}` } };

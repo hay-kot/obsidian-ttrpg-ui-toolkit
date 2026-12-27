@@ -2072,6 +2072,83 @@ export declare function parseSummonBlock(raw: Record<string, unknown>): SummonBl
 /** The summon sheet: numbers filled for the summoner, the circle and the form, each formula on a tap. */
 export declare const StatblockSummon: FunctionComponent<{ block: SummonBlockData; sourcePath?: string }>;
 
+/** A companion as a `rpg stat.companion` block holds it (see the plugin's companion.ts). */
+export interface CompanionBlockData {
+  name: string;
+  image?: string;
+  type: string;
+  habitat?: string;
+  source?: string;
+  base?: string;
+  adopted?: boolean;
+  handler?: string;
+  companion: {
+    rarity?: string;
+    environment?: string;
+    diet?: string;
+    taming?: string;
+    startingBond: number;
+    suggestedPersonalities: string[];
+    familiar?: boolean;
+  };
+  personality?: string;
+  cleverSkill?: string;
+  bond?: number;
+  companionCount?: number;
+  lordOfTheHerd?: boolean;
+  masterTrainer?: boolean;
+  magicalBond?: boolean;
+  stage?: "egg" | "taming" | "bonded";
+  upkeep: { playRests: number; groomed: boolean };
+  tamingProgress?: { successes: number; failures: number };
+  egg?: { days: number; targetDays: number; warmToday?: boolean; moistToday?: boolean };
+  trainingDrills: Partial<Record<string, { progress: number; setbacks: number }>>;
+  boons: string[];
+  training: AbilityScores;
+  hitDice?: string;
+  stats: Record<string, string>;
+  scores: AbilityScores;
+  abilities: AbilityScores;
+  features: StatFeatureEntry[];
+  variants?: Array<Record<string, unknown>>;
+  activeVariant?: string;
+  text?: string;
+}
+
+/** A `stat.companion` block's YAML read into a companion. */
+export declare function parseCompanionBlock(raw: Record<string, unknown>): CompanionBlockData;
+
+/** Evaluate a companion's effective stats, abilities, initiative, and Bond features. */
+export declare function evaluateCompanion(
+  block: CompanionBlockData,
+  state?: Record<string, unknown>
+): {
+  name: string;
+  type: string;
+  bond: number;
+  abilities: AbilityScores;
+  stats: Record<string, string>;
+  initiative: number;
+  addedFeatures: ResolvedStatFeature[];
+};
+
+/** The companion sheet: Bond profile, Personality, Handler, Bond Strength (1–20), Boons, Training, and Adopt. */
+export declare const StatblockCompanion: FunctionComponent<{ block: CompanionBlockData; sourcePath?: string }>;
+
+export interface BondedCompanionEntry {
+  path: string;
+  name: string;
+  species: string;
+  type: string;
+  bond: number;
+  ac: string;
+  hp: string;
+  personality?: string;
+}
+
+/** Adopted companions in `<system>/adventuring/companions/` bonded to the character at `characterPath`. */
+export declare function companionsOfCharacter(characterPath: string): Promise<BondedCompanionEntry[]>;
+
 /** Map a creature note's frontmatter/fence into structured monster data. */
 export declare function mapMonster(self: Record<string, unknown>): StatMonsterData;
 
