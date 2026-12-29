@@ -13,6 +13,7 @@ import InitiativeDemo from "./demos/InitiativeDemo.vue";
 import SkillCardsDemo from "./demos/SkillCardsDemo.vue";
 import SpellComponentsDemo from "./demos/SpellComponentsDemo.vue";
 import StatCardsDemo from "./demos/StatCardsDemo.vue";
+import WeaponsDemo from "./demos/WeaponsDemo.vue";
 import CharacterGenerator from "./demos/generator/CharacterGenerator.vue";
 
 export default {
@@ -31,6 +32,7 @@ export default {
     app.component("SkillCardsDemo", SkillCardsDemo);
     app.component("SpellComponentsDemo", SpellComponentsDemo);
     app.component("StatCardsDemo", StatCardsDemo);
+    app.component("WeaponsDemo", WeaponsDemo);
     app.component("CharacterGenerator", CharacterGenerator);
   },
 };

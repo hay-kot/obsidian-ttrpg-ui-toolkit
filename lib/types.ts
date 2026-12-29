@@ -200,5 +200,84 @@ export type EventButtonsBlock = {
   items: EventButtonItem[];
 };
 
+// As authored in a `weapons` block
+export type RawWeapon = {
+  name?: string;
+  type?: string; // Base weapon, e.g. "longsword" or "any sword"
+  rarity?: string;
+  attunement?: boolean | string; // true, or a restriction such as "by a paladin"
+  ability?: string; // Ability name or 3-letter abbreviation; finesse weapons default to the higher of STR/DEX
+  proficient?: boolean; // Defaults to true
+  bonus?: number | string; // Magic bonus, added to attack and damage; a string when templated
+  damage?: string; // Damage dice, e.g. "1d8"
+  damage_type?: string;
+  versatile?: string; // Two-handed damage dice
+  extra_damage?: RawExtraDamage[];
+  range?: string;
+  properties?: string[];
+  description?: string;
+  abilities?: RawWeaponAbility[];
+};
+
+export type RawExtraDamage = {
+  damage?: string;
+  type?: string;
+  condition?: string; // Free text, e.g. "vs undead" or "on a 20"
+};
+
+export type RawWeaponAbility = {
+  name?: string;
+  description?: string;
+  uses?: number | string;
+  recharge?: string; // Shown as written, e.g. "dawn" or "regains 1d3 at dawn"
+  reset_on?: string | string[] | RawResetConfig[]; // Defaults from `recharge`: short-rest if it says "short rest", else long-rest
+  save?: { ability?: string; dc?: number };
+};
+
+export type WeaponsBlock = {
+  state_key?: string; // Required to track ability uses
+  items: RawWeapon[];
+};
+
+/** Renders markdown into an element. The plugin passes Obsidian's renderer; without one, text shows as-is. */
+export type MarkdownRenderFn = (markdown: string, el: HTMLElement) => void;
+
+// Used charges per ability, keyed by WeaponAbility.key
+export type WeaponsState = {
+  used: Record<string, number>;
+};
+
+export type ExtraDamage = {
+  damage: string;
+  type?: string;
+  condition?: string;
+};
+
+export type WeaponAbility = {
+  key: string; // Stable state key: "<weapon>::<ability>", lowercased
+  name: string;
+  description?: string;
+  uses?: number;
+  recharge?: string; // Display label, e.g. "Dawn"
+  usage?: string; // Static label when uses are not tracked, e.g. "1/Dawn" or "3 charges"
+  resetOn: RawResetConfig[];
+  save?: string; // e.g. "DC 15 CON"
+};
+
+export type WeaponItem = {
+  name: string;
+  subtitle?: string; // e.g. "Weapon (longsword), rare (requires attunement)"
+  ability: string; // 3-letter abbreviation, e.g. "STR"
+  attackBonus: number;
+  damage: string; // Dice plus flat modifier, e.g. "1d8+4"
+  damageType?: string;
+  versatileDamage?: string;
+  extraDamage: ExtraDamage[];
+  range?: string;
+  properties: string[];
+  description?: string;
+  abilities: WeaponAbility[];
+};
+
 // Re-export HealthState from healthpoints domain
 export type { HealthState } from "./domains/healthpoints";

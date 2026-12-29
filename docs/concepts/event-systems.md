@@ -62,6 +62,7 @@ Any component with a `reset_on` field supports listening for events.
 
 - [Consumables](../components/consumables.md) - Supports partial and complete resets
 - [Health Points](../character-sheet/healthpoints.md) - Complete resets, with partial recovery for hit dice
+- [Weapons](../character-sheet/weapons.md) - Resets tracked ability uses, with partial and complete resets
 
 ### Reset Types
 

@@ -13,6 +13,7 @@ I built this because I was tired of juggling PDFs and web tools for my character
 - **Consumables** for spell slots, class features, potions, and anything else with limited uses
 - **Rest buttons** that reset consumables and health in the same note with one click
 - **Badges and stat cards** for AC, level, initiative, spell DC, or any value you want on display
+- **Weapons** with attack bonus and damage calculated from ability scores, plus magic item abilities with tracked uses
 - **Spell component panels** showing casting time, range, components, duration, save DC, and attack bonus
 - **Initiative tracker** with turn order, round counter, per-combatant HP, and per-round resources
 - **Frontmatter integration** that reads level and proficiency bonus from the note's properties
