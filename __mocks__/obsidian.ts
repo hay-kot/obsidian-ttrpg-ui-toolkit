@@ -29,3 +29,9 @@ export function normalizePath(path: string): string {
     .replace(/\/+/g, "/")
     .replace(/^\/|\/$/g, "");
 }
+
+export const MarkdownRenderer = {
+  render: vi.fn(async (_app: unknown, markdown: string, el: HTMLElement) => {
+    el.textContent = markdown;
+  }),
+};

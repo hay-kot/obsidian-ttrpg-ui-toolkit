@@ -13,10 +13,11 @@ level: 5
 
 ## Configuration
 
-| Property            | Type   | Default | Description                                                                   |
-| ------------------- | ------ | ------- | ----------------------------------------------------------------------------- |
-| `proficiency_bonus` | Number | 2       | Sets your character's proficiency bonus used in skill and spell calculations  |
-| `level`             | Number | —       | Character level, auto-calculates proficiency bonus if not explicitly set      |
+| Property            | Type   | Default | Description                                                                                                                                                                                    |
+| ------------------- | ------ | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `proficiency_bonus` | Number | 2       | Sets your character's proficiency bonus used in skill, spell, and weapon calculations                                                                                                          |
+| `level`             | Number | —       | Character level, auto-calculates proficiency bonus if not explicitly set                                                                                                                       |
+| `character_file`    | String | —       | Link to another note with the ability scores and proficiency, e.g. `"[[My Character]]"`. Used by [spell components](/character-sheet/spell-components) and [weapons](/character-sheet/weapons) |
 
 ### Auto-calculation
 
