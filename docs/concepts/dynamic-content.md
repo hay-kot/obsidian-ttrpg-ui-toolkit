@@ -120,6 +120,8 @@ The template system includes several built-in functions for calculations:
 | `floor` | Round down to nearest integer | `{{ floor 3.7 }}` → 3 |
 | `ceil` | Round up to nearest integer | `{{ ceil 3.2 }}` → 4 |
 | `round` | Round to nearest integer | `{{ round 3.6 }}` → 4 |
+| `min` | Smallest of the given numbers | `{{ min 10 5 2 }}` → 2 |
+| `max` | Largest of the given numbers | `{{ max 10 5 2 }}` → 10 |
 
 `mod` wraps negative numbers into the positive range, so `{{ mod -1 5 }}` is 4 rather than -1. That keeps it usable for cycling values, where the input can dip below zero.
 :::
