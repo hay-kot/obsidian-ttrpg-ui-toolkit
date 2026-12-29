@@ -1,5 +1,16 @@
 import { MarkdownRenderChild } from "obsidian";
-import { createApp, Component, App as VueApp, defineComponent, h, Ref } from "vue";
+import {
+  createApp,
+  Component,
+  App as VueApp,
+  defineComponent,
+  h,
+  onErrorCaptured,
+  Ref,
+  ref,
+  shallowRef,
+  watch,
+} from "vue";
 
 type Fn = () => void;
 
@@ -22,6 +33,36 @@ export function isRenderPhaseError(info: string): boolean {
   return RENDER_PHASE_INFO.has(info);
 }
 
+/**
+ * Wraps a component so a setup or render error shows a message in its place. The app stays
+ * mounted, so new props get a fresh attempt instead of leaving the error up until the note
+ * re-renders.
+ */
+function withErrorFallback(component: Component, propsRef: Ref<Record<string, unknown>>): Component {
+  return defineComponent({
+    setup() {
+      const errorMessage = ref<string | null>(null);
+
+      onErrorCaptured((err, _instance, info) => {
+        console.error("[ttrpg-ui-toolkit] Vue error:", err, info);
+        if (isRenderPhaseError(info)) {
+          errorMessage.value = err instanceof Error ? err.message : String(err);
+        }
+        return false;
+      });
+
+      watch(propsRef, () => {
+        errorMessage.value = null;
+      });
+
+      return () =>
+        errorMessage.value === null
+          ? h(component, propsRef.value)
+          : h("div", { class: "dnd-ui-error" }, `Render error: ${errorMessage.value}`);
+    },
+  });
+}
+
 export class VueMarkdown extends MarkdownRenderChild {
   private app: VueApp | null = null;
   private callOnUnload: Fn[] = [];
@@ -30,49 +71,20 @@ export class VueMarkdown extends MarkdownRenderChild {
     this.callOnUnload.push(fn);
   }
 
-  private configureErrorHandler(app: VueApp) {
-    app.config.errorHandler = (err, _instance, info) => {
-      console.error("[ttrpg-ui-toolkit] Vue error:", err, info);
-      if (isRenderPhaseError(info)) {
-        this.showErrorFallback(err);
-      }
-    };
-  }
-
-  private showErrorFallback(err: unknown) {
-    try {
-      this.app?.unmount();
-    } catch {
-      // Ignore unmount errors during error recovery
-    }
-    this.app = null;
-    this.containerEl.empty();
-    const errorDiv = this.containerEl.createDiv({ cls: "dnd-ui-error" });
-    errorDiv.textContent = `Render error: ${err instanceof Error ? err.message : String(err)}`;
-  }
-
   public mount(component: Component, props: Record<string, unknown>) {
-    if (this.app) {
-      this.app.unmount();
-      this.containerEl.empty();
-    }
-    this.app = createApp(component, props);
-    this.configureErrorHandler(this.app);
-    this.app.mount(this.containerEl);
+    this.mountApp(component, shallowRef(props));
   }
 
   public mountReactive(component: Component, propsRef: Ref<Record<string, unknown>>) {
+    this.mountApp(component, propsRef);
+  }
+
+  private mountApp(component: Component, propsRef: Ref<Record<string, unknown>>) {
     if (this.app) {
       this.app.unmount();
       this.containerEl.empty();
     }
-    const Wrapper = defineComponent({
-      setup() {
-        return () => h(component, propsRef.value);
-      },
-    });
-    this.app = createApp(Wrapper);
-    this.configureErrorHandler(this.app);
+    this.app = createApp(withErrorFallback(component, propsRef));
     this.app.mount(this.containerEl);
   }
 

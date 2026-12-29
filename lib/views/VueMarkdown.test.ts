@@ -27,13 +27,6 @@ describe("VueMarkdown", () => {
     (container as any).empty = function () {
       this.innerHTML = "";
     };
-    // Add Obsidian's createDiv() method to the container
-    (container as any).createDiv = function (opts: { cls?: string }) {
-      const el = document.createElement("div");
-      if (opts?.cls) el.className = opts.cls;
-      this.appendChild(el);
-      return el;
-    };
     vm = new VueMarkdown(container);
   });
 
@@ -99,7 +92,7 @@ describe("VueMarkdown", () => {
     expect(container.textContent).toContain("After");
   });
 
-  it("mount() shows an error fallback when a component throws during render", () => {
+  it("mount() shows an error fallback when a component throws during render", async () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const Broken = defineComponent({
       setup() {
@@ -110,6 +103,7 @@ describe("VueMarkdown", () => {
     });
 
     vm.mount(Broken, {});
+    await nextTick();
 
     const fallback = container.querySelector(".dnd-ui-error");
     expect(fallback).not.toBeNull();
@@ -117,7 +111,7 @@ describe("VueMarkdown", () => {
     errorSpy.mockRestore();
   });
 
-  it("mount() shows an error fallback when setup() throws", () => {
+  it("mount() shows an error fallback when setup() throws", async () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const Broken = defineComponent({
       setup() {
@@ -126,6 +120,7 @@ describe("VueMarkdown", () => {
     });
 
     vm.mount(Broken, {});
+    await nextTick();
 
     expect(container.querySelector(".dnd-ui-error")?.textContent).toContain("setup boom");
     errorSpy.mockRestore();
@@ -177,6 +172,55 @@ describe("VueMarkdown", () => {
     expect(container.querySelector(".watching")?.textContent).toBe("1");
     expect(container.querySelector(".dnd-ui-error")).toBeNull();
     expect(errorSpy).toHaveBeenCalled();
+    errorSpy.mockRestore();
+  });
+
+  it("mountReactive() replaces the error fallback when later props render", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const Picky = defineComponent({
+      props: { bad: Boolean },
+      setup(props) {
+        return () => {
+          if (props.bad) throw new Error("picky boom");
+          return h("div", { class: "picky" }, "ok");
+        };
+      },
+    });
+    const propsRef = ref<Record<string, unknown>>({ bad: false });
+    vm.mountReactive(Picky, propsRef);
+
+    propsRef.value = { bad: true };
+    await nextTick();
+    expect(container.textContent).toBe("Render error: picky boom");
+
+    propsRef.value = { bad: false };
+    await nextTick();
+    expect(container.querySelector(".dnd-ui-error")).toBeNull();
+    expect(container.querySelector(".picky")?.textContent).toBe("ok");
+    errorSpy.mockRestore();
+  });
+
+  it("mountReactive() recovers from a failed first render and still cleans up on unload", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const PickySetup = defineComponent({
+      props: { bad: Boolean },
+      setup(props) {
+        if (props.bad) throw new Error("setup boom");
+        return () => h("div", { class: "picky" }, "ok");
+      },
+    });
+    const propsRef = ref<Record<string, unknown>>({ bad: true });
+    vm.mountReactive(PickySetup, propsRef);
+    await nextTick();
+    expect(container.textContent).toBe("Render error: setup boom");
+
+    propsRef.value = { bad: false };
+    await nextTick();
+    expect(container.querySelector(".dnd-ui-error")).toBeNull();
+    expect(container.querySelector(".picky")?.textContent).toBe("ok");
+
+    vm.onunload();
+    expect(container.textContent).toBe("");
     errorSpy.mockRestore();
   });
 
