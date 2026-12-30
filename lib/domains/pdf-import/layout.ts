@@ -140,9 +140,27 @@ export function buildSegs(runs: TextRun[]): Seg[] {
         }
       }
       const scPair =
-        !!last && last.font === run.font && /-SC\d+$/i.test(run.font) && Math.abs(last.size - run.size) > 0.5;
+        !!last &&
+        last.font === run.font &&
+        /-SC\d+$/i.test(run.font) &&
+        last.size - run.size > 0.5 &&
+        !(
+          prev &&
+          /(?:^|\s)I$/.test(prev.text) &&
+          /^(?:find|can|cannot|could|have|had|will|would|shall|should|am|do|did|don|know|need|want|think|see|saw|hope|wish|must|may|might)\b/i.test(
+            text
+          )
+        );
       const spaceThreshold = scPair && last ? 0.28 * Math.max(last.size, run.size) : 0.18 * run.size;
-      const needsSpace = prev && !/\s$/.test(prev.text) && !/^\s/.test(text) && (space || gap > spaceThreshold);
+      const intraPunct =
+        !space &&
+        !!prev &&
+        gap < 0.45 * run.size &&
+        ((/[A-Za-zÀ-ÿ]$/.test(prev.text) && /^['’](?:s|t|d|ll|re|ve|m)?(?:\b|$)/i.test(text)) ||
+          (/[A-Za-zÀ-ÿ]['’]$/.test(prev.text) && /^(?:s|t|d|ll|re|ve|m)\b/i.test(text)) ||
+          (/[A-Za-zÀ-ÿ]-$/.test(prev.text) && /^[A-Za-zÀ-ÿ]/.test(text)));
+      const needsSpace =
+        prev && !/\s$/.test(prev.text) && !/^\s/.test(text) && !intraPunct && (space || gap > spaceThreshold);
       if (needsSpace) text = " " + text;
       if (prev && prev.bold === run.bold && prev.italic === run.italic) prev.text += text;
       else spans.push({ text, bold: run.bold, italic: run.italic });
@@ -638,7 +656,10 @@ function growTable(box: Box, segs: Seg[], taken: Set<Seg>, page: number, gutters
         const left = Math.min(...mine.map((sg) => sg.x));
         if (
           dir > 0 &&
-          held.some((sg) => Math.abs(sg.x - left) <= 4 && /^\d{1,4}(\s*[-–—]\s*\d{1,4})?$/.test(segText(sg)))
+          held.some(
+            (sg) =>
+              Math.abs(sg.x - left) <= 4 && /^[-+−–]?\d{1,4}(\s*[-–—]\s*[-+−–]?\d{1,4})?$/.test(segText(sg).trim())
+          )
         )
           held.forEach(add);
         break;
@@ -667,20 +688,23 @@ function growTable(box: Box, segs: Seg[], taken: Set<Seg>, page: number, gutters
         continue;
       }
       if (dir < 0) {
-        // Upwards, a numbered row must be the one before the table's first; a row of labels is
-        // the header, and nothing above a header is the table's.
+        // Upwards, a numbered row must be the one before the table's first (ascending or descending);
+        // a row of labels is the header, and nothing above a header is the table's.
+        const parseSigned = (raw: string) => Number(raw.replace(/[−–]/g, "-"));
         const range = (sg: Seg) =>
           segText(sg)
             .trim()
-            .match(/^(\d{1,4})(?:\s*[-–—]\s*(\d{1,4}))?$/);
+            .match(/^([-+−–]?\d{1,4})(?:\s*[-–—]\s*([-+−–]?\d{1,4}))?$/);
         const lowest = [...line].sort((a, b) => a.x - b.x)[0];
         const mineTop = [...mine].filter((sg) => range(sg)).sort((a, b) => a.base - b.base || a.x - b.x)[0];
         const hit = range(lowest);
         // (Above the header's row of labels only the rest of the header may lie, never a row.)
         if (headed && hit) break;
         if (hit && mineTop) {
-          const hi = Number(hit[2] ?? hit[1]);
-          if (hi + 1 !== Number((range(mineTop) as RegExpMatchArray)[1])) break;
+          const lo = parseSigned(hit[1]);
+          const hi = parseSigned(hit[2] ?? hit[1]);
+          const topLo = parseSigned((range(mineTop) as RegExpMatchArray)[1]);
+          if (hi + 1 !== topLo && lo - 1 !== topLo) break;
         }
         held.forEach(add);
         held = [];
@@ -703,7 +727,7 @@ function growTable(box: Box, segs: Seg[], taken: Set<Seg>, page: number, gutters
     // Rows above the first stripe that carry a number are rows, not the header: the header is
     // what is set bold above the first of them, if anything is.
     const above = box.lines.filter((l) => l.base - l.size / 3 <= top0 + 1);
-    const isRow = (l: Line) => /^\d{1,4}(\s*[-–—]\s*\d{0,4})?$/.test(segText(l.cells[0]).trim());
+    const isRow = (l: Line) => /^[-+−–]?\d{1,4}(\s*[-–—]\s*[-+−–]?\d{0,4})?$/.test(segText(l.cells[0]).trim());
     if (above.some(isRow)) {
       const bold = (l: Line) => l.cells.every((c) => c.spans.every((sp) => sp.bold));
       let n = 0;
@@ -791,10 +815,21 @@ export function layoutPage(page: RawPage, opts: LayoutOptions = {}): PageLayout 
             sg.base > bottom(upper) - 1.5 &&
             sg.base - sg.size / 3 < lower.y + 1.5
         );
-        // (A caption or a heading between them says they are two tables.)
+        // (A caption, heading, new die header between them, or numbering restarting at 1 says they are two tables.)
         const text = [...a.lines, ...b.lines].flatMap((l) => l.cells.map((c) => c.size)).sort((m, n) => m - n);
         const size = text[Math.floor(text.length / 2)] ?? 10;
-        if (between.some((sg) => Math.abs(sg.size - size) > 0.16 * size || /^(table|figure)\s+\d/i.test(segText(sg))))
+        const dieHeadBetween = between.some((sg) => /^\*{0,2}\d*d(?:\d{1,4}|%)\*{0,2}$/i.test(segText(sg).trim()));
+        const upperNums = upper.lines.filter(numbered);
+        const lowerFirstNum = lower.lines.find(numbered);
+        const restartsAtOne =
+          upperNums.length > 0 &&
+          !!lowerFirstNum &&
+          /^0*1(?:\s*[-–—]\s*\d+)?$/.test(segText(lowerFirstNum.cells[0]).trim());
+        if (
+          dieHeadBetween ||
+          restartsAtOne ||
+          between.some((sg) => Math.abs(sg.size - size) > 0.16 * size || /^(table|figure)\s+\d/i.test(segText(sg)))
+        )
           continue;
         for (const sg of between) taken.add(sg);
         boxes[i] = {

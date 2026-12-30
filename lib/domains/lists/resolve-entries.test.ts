@@ -504,4 +504,51 @@ describe("resolveListLines", () => {
     );
     expect(byCr12.map((l) => l.markdown)).toEqual(["[[Mage|Archmage]]"]);
   });
+
+  it("does not flag official spells with tradition array `source` as homebrew, while preserving `.filter(source like /Arcane/).block(0)` and `fm.source`", async () => {
+    const src = new FakeSource();
+    src.files.set(
+      "spells/1st/Alarm.md",
+      '```rpg spell\ncircle: 1st-Circle\nsource:\n  - "[[Arcane]]"\nschool: Abjuration\nsummary: "Alerts you."\n---\nBody.\n```\n'
+    );
+    src.fm.set("spells/1st/Alarm.md", { source: 'From **Tales of the Valiant** "Player\'s Guide".' });
+    src.files.set(
+      "spells/1st/Hexblade Bolt º.md",
+      '```rpg spell\ncircle: 1st-Circle\nsource:\n  - "[[Arcane]]"\nschool: Evocation\nsummary: "Strikes."\n---\nBody.\n```\n'
+    );
+    src.fm.set("spells/1st/Hexblade Bolt º.md", { source: 'From **D&D 5e** "Chronicle".' });
+    src.folders.set("/spells/1st/", [
+      { path: "spells/1st/Alarm.md", basename: "Alarm" },
+      { path: "spells/1st/Hexblade Bolt º.md", basename: "Hexblade Bolt º" },
+    ]);
+
+    const lines = await resolveListLines(
+      block([
+        {
+          call: "@[[/spells/1st/]].filter(source like /Arcane/).highlight().block(0)",
+          format: "[[${name}]]",
+        },
+      ]),
+      "host.md",
+      src,
+      ["Tales of the Valiant"]
+    );
+    expect(lines.map((l) => [l.markdown, !!l.highlight])).toEqual([
+      ["[[Alarm]]", false],
+      ["[[Hexblade Bolt º]]", true],
+    ]);
+
+    const bookScoped = await resolveListLines(
+      block([
+        {
+          call: '@[[/spells/1st/]].filter(fm.source contains "Chronicle").filter(tradition like /Arcane/).block(0)',
+          format: "${name}",
+        },
+      ]),
+      "host.md",
+      src,
+      ["Tales of the Valiant"]
+    );
+    expect(bookScoped.map((l) => l.markdown)).toEqual(["Hexblade Bolt º"]);
+  });
 });

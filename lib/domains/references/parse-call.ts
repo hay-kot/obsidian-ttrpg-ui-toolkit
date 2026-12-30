@@ -196,15 +196,13 @@ export function parseArgs(raw: string): ParsedArgs {
             i = end + 1;
           }
         } else {
-          let end = i;
-          while (end < n && raw[end] !== ",") end++;
+          const end = scanToUnquotedComma(raw, i);
           named[key] = coerceBareToken(raw.slice(i, end).trim());
           i = end;
         }
       } else {
-        // Bare positional token: read until comma
-        let end = i;
-        while (end < n && raw[end] !== ",") end++;
+        // Bare positional token: read until comma (ignoring commas inside quotes)
+        const end = scanToUnquotedComma(raw, i);
         const tok = raw.slice(i, end).trim();
         i = end;
         if (tok.length > 0) positional.push(coerceBareToken(tok));
@@ -216,6 +214,24 @@ export function parseArgs(raw: string): ParsedArgs {
     if (raw[i] === ",") i++;
   }
   return { positional, named };
+}
+
+function scanToUnquotedComma(raw: string, start: number): number {
+  let i = start;
+  const n = raw.length;
+  let quote: string | null = null;
+  while (i < n) {
+    const c = raw[i];
+    if (quote) {
+      if (c === quote) quote = null;
+    } else if (c === '"' || c === "'") {
+      quote = c;
+    } else if (c === ",") {
+      break;
+    }
+    i++;
+  }
+  return i;
 }
 
 function isWs(c: string): boolean {

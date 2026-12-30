@@ -492,25 +492,47 @@ export function unfoldSideBySide(rows: string[][]): string[][] {
         .toLowerCase()
     );
     if (!same.every((h) => h === same[0])) continue;
-    const out: string[][] = [head.slice(0, size)];
+    const groupRows: string[][][] = [];
     for (let g = 0; g < groups; g++) {
+      const extracted: string[][] = [];
       for (const row of rows.slice(1)) {
         const part = row.slice(g * size, g * size + size);
-        if (part.some((c) => c && c.trim())) out.push(part.map((c) => c ?? ""));
+        if (part.some((c) => c && c.trim())) extracted.push(part.map((c) => c ?? ""));
       }
+      groupRows.push(extracted);
     }
-    return out;
+    // Only unfold when numbered groups continue monotonically across columns (never resetting to 1).
+    let monotonic = true;
+    let prevLast = -Infinity;
+    for (const grp of groupRows) {
+      const ranges = grp.map((r) => rollRange(r[0])).filter((r): r is [number, number] => r !== null);
+      if (!ranges.length) continue;
+      if (ranges[0][0] <= prevLast) {
+        monotonic = false;
+        break;
+      }
+      prevLast = ranges[ranges.length - 1][1];
+    }
+    if (!monotonic) continue;
+    return [head.slice(0, size), ...groupRows.flat()];
   }
   return rows;
 }
 
 export function splitStacked(rows: string[][]): { caption?: string; rows: string[][] }[] {
+  const copy = rows.map((r) => [...r]);
   const parts: { caption?: string; rows: string[][] }[] = [{ rows: [] }];
-  for (let i = 0; i < rows.length; i++) {
-    const row = rows[i];
-    const next = rows[i + 1];
+  for (let i = 0; i < copy.length; i++) {
+    const row = copy[i];
+    const next = copy[i + 1];
     const lone = !!row[0] && row.slice(1).every((c) => !c) && !rollRange(row[0]) && row[0].length <= 60;
-    if (i >= 2 && lone && next && /^\*{0,2}\d*d\d+\*{0,2}$/i.test(next[0].trim()) && next.slice(1).some(Boolean)) {
+    const nextDieCols = !!next && /^\*{0,2}\d*d\d+\*{0,2}$/i.test(next[0].trim()) && next.slice(1).some(Boolean);
+    const nextJoined =
+      next && next.slice(1).every((c) => !c) ? next[0].trim().match(/^(\*{0,2}\d*d\d+\*{0,2})\s+(\S.*)$/i) : null;
+    if (i >= 2 && lone && (nextDieCols || nextJoined)) {
+      if (nextJoined && next.length >= 2) {
+        copy[i + 1] = [nextJoined[1], nextJoined[2], ...next.slice(2)];
+      }
       parts.push({ caption: titleCase(row[0].replace(/\*+/g, "")), rows: [] });
       continue;
     }
@@ -522,7 +544,7 @@ export function splitStacked(rows: string[][]): { caption?: string; rows: string
 export function rollRange(cell: string | undefined): [number, number] | null {
   const hit = (cell ?? "").trim().match(/^(\d{1,4})(?:\s*[-–—]\s*(\d{1,4}))?$/);
   if (!hit) return null;
-  const num = (t: string) => (/^0+$/.test(t) ? 10 ** t.length : Number(t));
+  const num = (t: string) => (/^0{2,}$/.test(t) ? 10 ** t.length : Number(t));
   const lo = num(hit[1]);
   return [lo, hit[2] ? num(hit[2]) : lo];
 }
@@ -534,18 +556,54 @@ export function openEnd(cell: string | undefined): number | null {
 }
 
 const NON_ROLL_HEADER =
-  /^(?:cr|challenge(?: rating)?|(?:character |class |spell )?level|dc|difficulty class|(?:attack roll or )?check(?: total| result)?|attack roll.*total|ac|armor class|ability score|score)$/i;
+  /^(?:(?:total |max(?:imum)? |min(?:imum)? |average |party |encounter )?cr|(?:total )?challenge(?: rating)?|(?:character |class |spell |caster |party |tier |slot )?level|circle|spell circle|dc|difficulty class|(?:attack roll or )?check(?: total| result)?|attack roll.*total|ac|armor class|(?:ability |status |loyalty |reputation |renown |concordance |bond )?score|status|loyalty|reputation|tier|rank|stage|step|phase|round|day|hour|week|month|year|age|size|price|cost|value|weight|range|speed|bonus|modifier|damage|hp|hit points)$/i;
+
+/** True when a table's header could plausibly head a die-roll table (`dN`, `Die Roll`, `Roll`, `#`, or headless). */
+export function isRollPlausibleHeader(rows: string[][]): boolean {
+  if (!rows.length) return false;
+  if (rollRange(rows[0]?.[0])) return true;
+  const rawHead = (rows[0]?.[0] ?? "").replace(/\*+/g, "").trim();
+  if (!rawHead) return true;
+  if (NON_ROLL_HEADER.test(rawHead)) return false;
+  if (
+    /^(?:\d*d(?:\d{1,4}|%)(?:\s+roll)?|(?:die|dice)(?:\s*(?:roll|result))?|roll(?:\s+result)?|result|#|no\.?|number)$/i.test(
+      rawHead
+    )
+  ) {
+    return true;
+  }
+  if (/\b(?:\d*d(?:\d{1,4}|%)|die\s+roll|dice\s+roll)\b/i.test(rawHead)) return true;
+  if (/\b\d*d(?:\d{1,4}|%)\b/i.test(rows[0].slice(1).join(" "))) return true;
+  return false;
+}
+
+function signedRange(cell: string | undefined): [number, number] | null {
+  const hit = (cell ?? "").trim().match(/^([-+−–]?\d{1,4})(?:\s*[-–—]\s*([-+−–]?\d{1,4}))?$/);
+  if (!hit) return null;
+  const parse = (s: string) => Number(s.replace(/[−–]/g, "-"));
+  const lo = parse(hit[1]);
+  const hi = hit[2] !== undefined ? parse(hit[2]) : lo;
+  return Number.isFinite(lo) && Number.isFinite(hi) ? [lo, hi] : null;
+}
 
 /**
- * True when a table is looked up, not rolled: its header names a non-die quantity (`CR`, `DC`,
- * `Check Total`, `Level`), or its numbers run to an open-ended last row (`1–5` … `21–25`, `26+`,
- * or `5 or lower` … `30 or higher`), as a table of an ability check's results is. No die fits it.
+ * True when a table is looked up, not rolled: its header names a non-die quantity (`CR`, `Total CR`,
+ * `DC`, `Check Total`, `Level`, `Status`), its rows include signed/zero-based or descending scores
+ * (`5`…`–5`, `0`…`9`), or its numbers run to an open-ended last row (`1–5` … `21–25`, `26+`).
  */
 export function isLookup(rows: string[][]): boolean {
-  const headed = !rollRange(rows[0]?.[0]);
-  if (headed && NON_ROLL_HEADER.test((rows[0]?.[0] ?? "").replace(/\*$/, "").trim())) return true;
+  const headed = !rollRange(rows[0]?.[0]) && !signedRange(rows[0]?.[0]);
+  if (headed && NON_ROLL_HEADER.test((rows[0]?.[0] ?? "").replace(/\*+/g, "").trim())) return true;
   const body = (headed ? rows.slice(1) : rows).filter((r) => r[0]?.trim());
   if (body.length < 2) return false;
+  const signed = body.map((r) => signedRange(r[0]));
+  if (signed.filter(Boolean).length >= 0.6 * body.length) {
+    const valid = signed.filter((r): r is [number, number] => r !== null);
+    const hasSignedOrZero = body.some((r) => /^[-+−–]\d|^0$/.test(r[0].trim()));
+    if (hasSignedOrZero) return true;
+    const descending = valid.length >= 3 && valid.every((r, idx) => idx === 0 || r[0] < valid[idx - 1][0]);
+    if (descending) return true;
+  }
   const lowStart = body[0][0].trim().match(/^(\d{1,4})\s+or\s+(?:lower|less)$/i);
   if (lowStart && openEnd(body[body.length - 1][0]) !== null) return true;
   let next = 1;
@@ -661,7 +719,10 @@ function pushTable(out: Block[], table: TableBlock): void {
       out.push(table);
       return;
     }
-    if (!named && (sameHead || again || carriesOn(prev, rows))) {
+    const prevLast = rollRange(prev.rows[prev.rows.length - 1]?.[0]);
+    const curFirst = rollRange(rows[sameHead ? 1 : 0]?.[0]);
+    const restartsNumbering = !!prevLast && !!curFirst && curFirst[0] <= prevLast[1];
+    if (!named && ((!restartsNumbering && sameHead) || again || carriesOn(prev, rows))) {
       prev.rows.push(...rows.slice(sameHead ? 1 : 0));
       return;
     }
@@ -753,7 +814,13 @@ export function toBlocks(elements: Element[], opts: BlockOptions): Block[] {
   const out: Block[] = [];
   const lines = elements.map((el) => (el.kind === "line" ? el.line : undefined));
   let para: ParaState | null = null;
-  let list: { block: Extract<Block, { type: "list" }>; bulletX: number; last: Line } | null = null;
+  let list: {
+    block: Extract<Block, { type: "list" }>;
+    bulletX: number;
+    last: Line;
+    lastNum?: number;
+    delim?: string;
+  } | null = null;
   let pendingImages: Block[] = [];
   let lastHeading: { line: Line; block: Extract<Block, { type: "heading" }> } | null = null;
   let lastParaLine: Line | null = null;
@@ -950,7 +1017,39 @@ export function toBlocks(elements: Element[], opts: BlockOptions): Block[] {
     }
 
     const text = lineText(line);
-    const bullet = text.match(BULLET);
+    let bullet = text.match(BULLET);
+    if (bullet && /\d/.test(bullet[1])) {
+      const ordMatch = bullet[1].match(/^(\d{1,2})([.)])$/);
+      const ordNum = ordMatch ? Number(ordMatch[1]) : 0;
+      const ordDelim = ordMatch?.[2] ?? ".";
+      const afterBullet = text.slice(bullet[0].length).trim();
+      const continuingOrdered = !!list && list.block.ordered && out[out.length - 1] === list.block;
+      if (para) {
+        const paraText = plain(para.spans);
+        const openParens = (paraText.match(/\(/g)?.length ?? 0) - (paraText.match(/\)/g)?.length ?? 0);
+        const openBrackets = (paraText.match(/\[/g)?.length ?? 0) - (paraText.match(/\]/g)?.length ?? 0);
+        const prevEnded = /[.!?:;"”’\]]\s*$/.test(paraText);
+        if (openParens > 0 || openBrackets > 0 || !prevEnded) bullet = null;
+      }
+      if (bullet && (/^[,.;:!?)}\]]/.test(afterBullet) || !afterBullet)) {
+        bullet = null;
+      }
+      if (bullet) {
+        if (continuingOrdered) {
+          const expected = (list!.lastNum ?? list!.block.items.length) + 1;
+          const prevListText = lineText(list!.last);
+          if (
+            ordNum !== expected ||
+            (list!.delim && ordDelim !== list!.delim) ||
+            (!ENDS.test(prevListText) && /^[a-zà-ÿ]/.test(afterBullet))
+          ) {
+            bullet = null;
+          }
+        } else if (ordNum !== 1) {
+          bullet = null;
+        }
+      }
+    }
     if (bullet) {
       flushPara();
       const spans = lineSpans(line);
@@ -964,6 +1063,7 @@ export function toBlocks(elements: Element[], opts: BlockOptions): Block[] {
       }
       if (spans[0]) spans[0].text = spans[0].text.replace(/^\s+/, "");
       const ordered = /\d/.test(bullet[1]);
+      const ordMatch = ordered ? bullet[1].match(/^(\d{1,2})([.)])$/) : null;
       if (!list || list.block.ordered !== ordered || out[out.length - 1] !== list.block) {
         const block: Extract<Block, { type: "list" }> = { type: "list", ordered, items: [], page: line.page };
         out.push(block);
@@ -972,14 +1072,25 @@ export function toBlocks(elements: Element[], opts: BlockOptions): Block[] {
       list.block.items.push(spans);
       list.bulletX = line.x;
       list.last = line;
+      if (ordMatch) {
+        list.lastNum = Number(ordMatch[1]);
+        list.delim = ordMatch[2];
+      }
       continue;
     }
     if (list) {
       const jumped =
         line.page !== list.last.page || line.base < list.last.base - 1 || Math.abs(line.colL - list.last.colL) > 12;
+      const prevFullLine = list.last.r >= list.last.colL + 0.65 * (list.last.colR - list.last.colL);
+      const flushWrap =
+        !jumped &&
+        Math.abs(line.x - list.bulletX) <= 2.5 &&
+        line.base - list.last.base <= 1.35 * line.size &&
+        !ENDS.test(lineText(list.last)) &&
+        prevFullLine;
       const hangs = jumped
         ? !ENDS.test(lineText(list.last)) && line.x - line.colL > 2.5
-        : line.x > list.bulletX + 2.5 && line.base - list.last.base < 1.7 * line.size;
+        : (line.x > list.bulletX + 2.5 && line.base - list.last.base < 1.7 * line.size) || flushWrap;
       if (hangs) {
         appendLine(list.block.items[list.block.items.length - 1], lineSpans(line));
         list.last = line;

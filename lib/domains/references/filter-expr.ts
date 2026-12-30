@@ -27,9 +27,63 @@ function unquote(val: string): string {
   return trimmed;
 }
 
+const FUSED_OPERATOR_FIELD = /(?:^|[A-Za-z0-9_])(?:prefix|suffix|contains|like)$/i;
+const LEADING_OPERATOR_WORD = /^(?:prefix|suffix|contains|like)(?:\b|[A-Z0-9_])/i;
+
+/**
+ * Explain why a `.filter(...)` expression is malformed, or return `null` when
+ * {@link parseFilterExpr} accepts it.
+ */
+export function filterExprError(raw: string): string | null {
+  const trimmed = typeof raw === "string" ? raw.trim() : String(raw ?? "").trim();
+  if (!trimmed) return "Empty .filter() expression";
+  if (/^([\w.]+)\s*===/.test(trimmed) || /^([\w.]+)\s*!==/.test(trimmed)) {
+    return `Invalid operator in .filter(${trimmed}): use "==" or "!="`;
+  }
+  if (/^([\w.]+)\s*=(?!=)\s*(.*)$/.test(trimmed)) {
+    return `Invalid operator in .filter(${trimmed}): use "==" instead of "="`;
+  }
+  if (/^([\w.]+)\s*(?:<=?|>=?)\s*(.+)$/.test(trimmed)) {
+    return `Unsupported comparison operator in .filter(${trimmed})`;
+  }
+  if (/^(?:==|!=)\s*/.test(trimmed) || /(?:==|!=)\s*$/.test(trimmed)) {
+    return `Incomplete comparison in .filter(${trimmed})`;
+  }
+  const likeKeyword = trimmed.match(/^([\w.]+)\s+like(?:\s+(.*))?$/i);
+  if (likeKeyword) {
+    const rhs = (likeKeyword[2] ?? "").trim();
+    const slash = rhs.match(/^\/(.+)\/$/);
+    if (!slash) {
+      return `Invalid .filter(${trimmed}): "like" requires a /pattern/ regular expression`;
+    }
+    try {
+      new RegExp(slash[1], "i");
+      return null;
+    } catch (err) {
+      return `Invalid regex in .filter(${trimmed}): ${(err as Error)?.message ?? err}`;
+    }
+  }
+  if (/^(?:prefix|suffix|contains|like)\b/i.test(trimmed) || /\s+(?:prefix|suffix|contains|like)$/i.test(trimmed)) {
+    return `Incomplete operator in .filter(${trimmed})`;
+  }
+  if (parseFilterExpr(trimmed) === null) {
+    return `Invalid .filter(${trimmed}): expected "field == value", "field != value", "field contains value", "value prefix field", "value suffix field", or "field like /pattern/"`;
+  }
+  return null;
+}
+
 export function parseFilterExpr(raw: string): FilterExpr | null {
   const trimmed = typeof raw === "string" ? raw.trim() : String(raw ?? "").trim();
   if (!trimmed) return null;
+
+  // Reject `===`, `!==`, single `=`, `<`/`>`, and dangling `==` / `!=`.
+  if (
+    /^([\w.]+)\s*(?:===|!==|=(?!=)|<=?|>=?)/.test(trimmed) ||
+    /^(?:==|!=)/.test(trimmed) ||
+    /(?:==|!=)\s*$/.test(trimmed)
+  ) {
+    return null;
+  }
 
   // field == value
   const eqMatch = trimmed.match(/^([\w.]+)\s*==\s*(.+)$/);
@@ -39,9 +93,17 @@ export function parseFilterExpr(raw: string): FilterExpr | null {
   const neqMatch = trimmed.match(/^([\w.]+)\s*!=\s*(.+)$/);
   if (neqMatch) return { type: "neq", field: neqMatch[1], value: unquote(neqMatch[2]) };
 
-  // field like /pattern/
-  const likeMatch = trimmed.match(/^([\w.]+)\s+like\s+\/(.+)\/$/);
-  if (likeMatch) return { type: "like", field: likeMatch[1], value: likeMatch[2] };
+  // field like /pattern/ (must compile as a valid regex; bare `field like foo` is rejected)
+  if (/^([\w.]+)\s+like(?:\s|$)/i.test(trimmed)) {
+    const likeMatch = trimmed.match(/^([\w.]+)\s+like\s+\/(.+)\/$/);
+    if (!likeMatch) return null;
+    try {
+      new RegExp(likeMatch[2], "i");
+    } catch {
+      return null;
+    }
+    return { type: "like", field: likeMatch[1], value: likeMatch[2] };
+  }
 
   // value prefix field
   const prefixMatch = trimmed.match(/^(.+?)\s+prefix\s+([\w.]+)$/);
@@ -55,9 +117,23 @@ export function parseFilterExpr(raw: string): FilterExpr | null {
   const containsMatch = trimmed.match(/^([\w.]+)\s+contains\s+(.+)$/);
   if (containsMatch) return { type: "contains", field: containsMatch[1], value: unquote(containsMatch[2]) };
 
-  // Fallback: treat as field == value with space separator
+  // Reject dangling or fused operator keywords (e.g. `Bprefix name`, `B prefixname`, `sourcecontains X`).
+  if (/^(?:prefix|suffix|contains|like)\b/i.test(trimmed) || /\s+(?:prefix|suffix|contains|like)$/i.test(trimmed)) {
+    return null;
+  }
+
+  // Fallback: treat simple `field value` as `field == value` unless either side looks like a fused operator typo.
   const spaceMatch = trimmed.match(/^([\w.]+)\s+(.+)$/);
-  if (spaceMatch) return { type: "eq", field: spaceMatch[1], value: unquote(spaceMatch[2]) };
+  if (spaceMatch) {
+    const [, field, rhs] = spaceMatch;
+    if (FUSED_OPERATOR_FIELD.test(field) || LEADING_OPERATOR_WORD.test(rhs.trim())) {
+      return null;
+    }
+    if (/[=!<>]/.test(field) || /^(?:[=!<>]|like\b)/i.test(rhs.trim())) {
+      return null;
+    }
+    return { type: "eq", field, value: unquote(rhs) };
+  }
 
   return null;
 }

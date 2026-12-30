@@ -26,6 +26,7 @@ COMMANDS
                                  (rules, tables, builders, settings): <folder>/compendium/<shelf>
         --game "Line" --publisher "Name" --marker ᴰ --source '...'
         --banners <folder> --pictures <folder> --portraits <folder> --views spell
+        --scope book|vault      placed entity index scope (default: book; vault for core books)
         --max-lines 300 --catalog-min 8
         --no-images --no-ocr --no-entities
         --dry-run               read and check everything, write nothing but the report
@@ -151,6 +152,8 @@ const source = flag("source");
 const bannerFolder = flag("banners");
 const pictureFolder = flag("pictures");
 const views = flag("views");
+const scope = flag("scope");
+if (scope && !["book", "vault"].includes(scope)) usage("--scope takes book or vault");
 const game = flag("game");
 const publisher = flag("publisher");
 const portraits = flag("portraits");
@@ -423,6 +426,7 @@ const options = {
   bannerFolder,
   pictureFolder,
   views: views ? views.split(",") : undefined,
+  scope,
   from: from ? Number(from) : undefined,
   to: to ? Number(to) : undefined,
 };

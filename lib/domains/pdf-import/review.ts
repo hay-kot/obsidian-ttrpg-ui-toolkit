@@ -5,7 +5,7 @@
  * where it is (the note, the table, the page of the book) and what to check.
  */
 
-import { isLookup, poolOf, rollRange } from "./blocks";
+import { isLookup, isRollPlausibleHeader, poolOf, rollRange } from "./blocks";
 import { parseReviewLine, type BlockReview } from "../review/block-review";
 import { captionParts } from "./structure";
 import type { Block, OutFile, Span } from "./types";
@@ -82,9 +82,9 @@ export function ranges(numbers: number[]): string {
 
 /** What is wrong with a table's numbers, or null when it can be rolled as it is (or is not rolled at all). */
 function numberTrouble(rows: string[][]): { missing: number[]; die: number; doubled: number[] } | null {
-  // (A table looked up by a check's result, `26+` last, has no die to fall short of; one rolled on
-  // several dice, `2` … `12`, lacks no row 1.)
-  if (isLookup(rows) || poolOf(rows)) return null;
+  // (A table looked up by a check's result or domain score, or headed by a non-roll label like CR, has
+  // no die to fall short of; one rolled on several dice, `2` … `12`, lacks no row 1.)
+  if (isLookup(rows) || poolOf(rows) || !isRollPlausibleHeader(rows)) return null;
   // (A piece of a table may open with a row, not a header.)
   const body = rollRange(rows[0]?.[0]) ? rows : rows.slice(1);
   const ranges = body.map((r) => rollRange(r[0]));
@@ -92,6 +92,7 @@ function numberTrouble(rows: string[][]): { missing: number[]; die: number; doub
   const head = rows[0].join(" ");
   const named = head.match(/\b1?d(\d{1,4}|%)\*?(?=\s|$|\))/i);
   const top = Math.max(...ranges.map((r) => r?.[1] ?? 0));
+  if (top < 1) return null;
   const namedDie = named ? (named[1] === "%" ? 100 : Number(named[1])) : 0;
   const die = DICE.includes(namedDie) && namedDie >= top ? namedDie : (DICE.find((d) => d >= top) ?? top);
   const seen = new Map<number, number>();
@@ -110,7 +111,7 @@ function numberTrouble(rows: string[][]): { missing: number[]; die: number; doub
  * it is not such a table): the one its header names, else the smallest its numbers fit.
  */
 export function dieOfNumbered(rows: string[][]): number {
-  if (isLookup(rows) || poolOf(rows)) return 0;
+  if (isLookup(rows) || poolOf(rows) || !isRollPlausibleHeader(rows)) return 0;
   const body = rollRange(rows[0]?.[0]) ? rows : rows.slice(1);
   const found = body.map((r) => rollRange(r[0]));
   if (body.length < 2 || found.filter(Boolean).length < 0.6 * body.length) return 0;
@@ -132,6 +133,7 @@ export function tableReviews(rows: string[][], page: number, caption?: string): 
   if (
     !isLookup(rows) &&
     !poolOf(rows) &&
+    isRollPlausibleHeader(rows) &&
     !captionParts(caption ?? "") &&
     numbered.length &&
     numbered.length <= 4 &&
@@ -154,19 +156,36 @@ export function tableReviews(rows: string[][], page: number, caption?: string): 
       message: `${parts.join("; ")} (${at})${trouble.missing.length ? ": a roll on those is rolled again" : ""}. What to do: the missing rows may be in the text or a table near it, or on the next page; if the book itself skips a number, widen the row before it. Once the numbers are whole, delete this line and the @reroll line.`,
     });
   }
-  // A column empty in nearly every row (a stray cell pushed sideways).
+  // Columns empty in nearly every row (stray cells pushed sideways): summarized once per table.
   const width = Math.max(...rows.map((r) => r.length));
-  if (rows.length >= 4)
+  if (rows.length >= 4) {
+    const ordNames = ["The second", "The third", "The fourth", "The fifth", "The sixth"];
+    const sparse: Array<{ c: number; filled: number }> = [];
     for (let c = 1; c < width; c++) {
       const filled = rows.slice(1).filter((r) => (r[c] ?? "").trim()).length;
-      if (filled > 0 && filled <= Math.max(1, 0.1 * (rows.length - 1)))
-        out.push({
-          severity: "check",
-          kind: "table-column",
-          off: [],
-          message: `${["The second", "The third", "The fourth", "The fifth", "The sixth"][c - 1] ?? `Column ${c + 1}`} column${rows[0][c] ? ` (“${rows[0][c]}”)` : ""} is filled in only ${filled} of ${rows.length - 1} rows (${at}). What to do: it is usually a cell that slipped sideways; move it back into its row.`,
-        });
+      if (filled > 0 && filled <= Math.max(1, 0.1 * (rows.length - 1))) {
+        sparse.push({ c, filled });
+      }
     }
+    if (sparse.length === 1) {
+      const { c, filled } = sparse[0];
+      const colLabel = ordNames[c - 1] ? `${ordNames[c - 1]} column` : `Column ${c + 1}`;
+      out.push({
+        severity: "check",
+        kind: "table-column",
+        off: [],
+        message: `${colLabel}${rows[0][c] ? ` (“${rows[0][c]}”)` : ""} is filled in only ${filled} of ${rows.length - 1} rows (${at}). What to do: it is usually a cell that slipped sideways; move it back into its row.`,
+      });
+    } else if (sparse.length > 1) {
+      const maxFilled = Math.max(...sparse.map((s) => s.filled));
+      out.push({
+        severity: "check",
+        kind: "table-column",
+        off: [],
+        message: `Columns ${ranges(sparse.map((s) => s.c + 1))} are nearly empty (at most ${maxFilled} of ${rows.length - 1} rows filled, ${at}). What to do: cells usually slipped sideways; move them back into their rows.`,
+      });
+    }
+  }
   return out;
 }
 

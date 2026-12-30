@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { evaluateFilter, parseFilterExpr } from "./filter-expr";
+import { mergeFileData, pickStringSource } from "./file-data";
+import { evaluateFilter, filterExprError, parseFilterExpr } from "./filter-expr";
 import { CALL_PATTERN, matchAllCalls, parseArgs, parseCall } from "./parse-call";
 
 describe("parseArgs", () => {
@@ -361,5 +362,70 @@ describe("filter-expr", () => {
     const expr = parseFilterExpr(".SUBCLASS.parent_class == Druid")!;
     expect(evaluateFilter(expr, { ".SUBCLASS": { parent_class: "Druid" } })).toBe(true);
     expect(evaluateFilter(expr, { ".SUBCLASS": { parent_class: "Cleric" } })).toBe(false);
+  });
+
+  it("rejects malformed or fused operators and bad regexes with descriptive errors", () => {
+    expect(parseFilterExpr("Bprefix name")).toBeNull();
+    expect(filterExprError("Bprefix name")).toContain("Invalid .filter(Bprefix name)");
+
+    expect(parseFilterExpr("Asuffix basename")).toBeNull();
+    expect(parseFilterExpr("sourcecontains Deep Magic")).toBeNull();
+    expect(parseFilterExpr("B prefixname")).toBeNull();
+    expect(parseFilterExpr("prefix name")).toBeNull();
+    expect(parseFilterExpr("A prefix")).toBeNull();
+
+    expect(parseFilterExpr("name like /[unclosed/")).toBeNull();
+    expect(filterExprError("name like /[unclosed/")).toContain("Invalid regex");
+
+    expect(parseFilterExpr("name like Arcane")).toBeNull();
+    expect(filterExprError("name like Arcane")).toContain('"like" requires a /pattern/');
+
+    expect(parseFilterExpr("rarity = Rare")).toBeNull();
+    expect(filterExprError("rarity = Rare")).toContain('use "==" instead of "="');
+
+    expect(parseFilterExpr("cr >= 2")).toBeNull();
+    expect(filterExprError("cr >= 2")).toContain("Unsupported comparison operator");
+
+    expect(filterExprError("B prefix basename")).toBeNull();
+    expect(parseFilterExpr("B prefix basename")).toEqual({ type: "prefix", field: "basename", value: "B" });
+  });
+});
+
+describe("mergeFileData", () => {
+  it("preserves string book source when fence source is a spell tradition array and exposes fm.* / block.* / tradition", () => {
+    const merged = mergeFileData(
+      { source: 'From **Tales of the Valiant** "Deep Magic" by **Kobold Press**.' },
+      { circle: "1st-Circle", source: ["[[Arcane]]", "[[Divine]]"], school: "Evocation" },
+      { basename: "Burning Hands" }
+    );
+    expect(merged.source).toBe('From **Tales of the Valiant** "Deep Magic" by **Kobold Press**.');
+    expect(merged.tradition).toEqual(["[[Arcane]]", "[[Divine]]"]);
+    expect(evaluateFilter(parseFilterExpr('source contains "Deep Magic"')!, merged)).toBe(true);
+    expect(evaluateFilter(parseFilterExpr('fm.source contains "Deep Magic"')!, merged)).toBe(true);
+    expect(evaluateFilter(parseFilterExpr("block.source like /Arcane/")!, merged)).toBe(true);
+    expect(evaluateFilter(parseFilterExpr("tradition like /Divine/")!, merged)).toBe(true);
+  });
+
+  it("allows string fence source to override frontmatter source and supports preferBlockSource for .block(0)", () => {
+    const monster = mergeFileData(
+      { source: "Monster Vault" },
+      { name: "Frost Mage", source: "Deep Magic Volume 2" },
+      { basename: "Mage" }
+    );
+    expect(monster.source).toBe("Deep Magic Volume 2");
+    expect(evaluateFilter(parseFilterExpr('fm.source == "Monster Vault"')!, monster)).toBe(true);
+    expect(evaluateFilter(parseFilterExpr('block.source == "Deep Magic Volume 2"')!, monster)).toBe(true);
+
+    const listSpell = mergeFileData(
+      { source: 'From **Tales of the Valiant** "Player\'s Guide"' },
+      { source: ["[[Arcane]]"], school: "Abjuration" },
+      { preferBlockSource: true }
+    );
+    expect(listSpell.source).toEqual(["[[Arcane]]"]);
+    expect(evaluateFilter(parseFilterExpr("source like /Arcane/")!, listSpell)).toBe(true);
+    expect(evaluateFilter(parseFilterExpr('fm.source contains "Player\'s Guide"')!, listSpell)).toBe(true);
+    expect(pickStringSource(listSpell.source, (listSpell.fm as Record<string, unknown>).source)).toBe(
+      'From **Tales of the Valiant** "Player\'s Guide"'
+    );
   });
 });

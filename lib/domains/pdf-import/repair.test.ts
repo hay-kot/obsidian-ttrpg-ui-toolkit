@@ -283,4 +283,34 @@ describe("repair", () => {
     expect(repairTables([t]).folded).toBe(0);
     expect(t.rows).toEqual(before);
   });
+
+  it("does not absorb non-adjacent prose paragraphs or widen gaps on non-roll CR lookup tables", () => {
+    const blocks: Block[] = [
+      table(
+        [
+          ["d8", "Omen"],
+          ["1-6", "A raven circles thrice."],
+        ],
+        "Table 1-1: Omens",
+        1
+      ),
+      para("Normal chapter prose explaining how omens work in the Northlands.", 1),
+      para("7 Jarls gather every winter at the hall.", 2),
+      para("You may roll up to 7 times during a campaign.", 2),
+    ];
+    const report = repairTables(blocks);
+    expect(report.joined).toBe(0);
+    expect((blocks[0] as TableBlock).rows).toHaveLength(2);
+    expect(blocks).toHaveLength(4);
+
+    const crTable = table([
+      ["Total CR", "Encounter"],
+      ["1", "2 Bandits"],
+      ["2", "1 Berserker"],
+      ["3", "1 Veteran"],
+      ["6", "1 Mage"],
+    ]);
+    expect(repairTables([crTable]).widened).toBe(0);
+    expect(crTable.rows.map((r) => r[0])).toEqual(["Total CR", "1", "2", "3", "6"]);
+  });
 });

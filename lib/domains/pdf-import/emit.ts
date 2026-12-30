@@ -498,23 +498,36 @@ function shareTrait(
 
 /**
  * Entities filed into the system's folders, listed the way the system's own pages list them:
- * a call a folder and a letter, which shows every note there, this book's and any other's.
+ * scoped to this book by default (`options.scope !== "vault"`), filtered by `basename`, and kept
+ * as a single compact call when a folder receives at most 14 items.
  */
 function listPlaced(placed: Array<{ path: string; title: string }>, ctx: EmitContext): string[] {
+  const vaultScope = ctx.options.scope === "vault";
   const folders = new Map<string, Set<string>>();
+  const counts = new Map<string, number>();
   const initial = (name: string) => (name.match(/[A-Za-z0-9]/)?.[0] ?? "").toUpperCase();
   for (const p of placed) {
     const dir = p.path.slice(0, p.path.lastIndexOf("/"));
     const letters = folders.get(dir) ?? new Set<string>();
     letters.add(initial(p.path.slice(dir.length + 1)));
     folders.set(dir, letters);
+    counts.set(dir, (counts.get(dir) ?? 0) + 1);
   }
-  // Notes the vault already keeps in those folders are listed with the book's.
-  for (const path of ctx.existing ?? []) {
-    const dir = path.slice(0, path.lastIndexOf("/"));
-    for (const [folder, letters] of folders)
-      if (folder.toLowerCase() === dir) letters.add(initial(path.slice(dir.length + 1)));
+  if (vaultScope) {
+    // Core-book opt-in: notes the vault already keeps in those folders are listed alongside the book's.
+    for (const path of ctx.existing ?? []) {
+      const dir = path.slice(0, path.lastIndexOf("/"));
+      for (const [folder, letters] of folders) {
+        if (folder.toLowerCase() === dir) {
+          letters.add(initial(path.slice(dir.length + 1)));
+          counts.set(folder, (counts.get(folder) ?? 0) + 1);
+        }
+      }
+    }
   }
+  const rawScopeToken = ctx.options.title && ctx.source.includes(ctx.options.title) ? ctx.options.title : ctx.source;
+  const scopeToken = rawScopeToken.replace(/"/g, "").trim();
+  const scopeFilter = !vaultScope && scopeToken ? `.filter(source contains "${scopeToken}")` : "";
   const order = (dir: string) => {
     const name = dir.slice(dir.lastIndexOf("/") + 1);
     return (parseInt(name, 10) || 0) * 2 + (/ritual/.test(name) ? 1 : 0);
@@ -524,8 +537,16 @@ function listPlaced(placed: Array<{ path: string; title: string }>, ctx: EmitCon
   dirs.forEach((dir, i) => {
     const view = /\/spells\//.test(dir) && ctx.options.views?.includes("spell") ? "spell" : "h4";
     const body: string[] = [];
-    for (const letter of [...(folders.get(dir) ?? [])].filter(Boolean).sort()) {
-      body.push(`## ${letter}`, `\`@[[${dir}/]].shallow().filter(${letter} prefix name).${view}()\``);
+    const totalInDir = counts.get(dir) ?? 0;
+    if (totalInDir <= 14) {
+      body.push(`\`@[[${dir}/]].shallow()${scopeFilter}.${view}()\``);
+    } else {
+      for (const letter of [...(folders.get(dir) ?? [])].filter(Boolean).sort()) {
+        body.push(
+          `## ${letter}`,
+          `\`@[[${dir}/]].shallow()${scopeFilter}.filter(${letter} prefix basename).${view}()\``
+        );
+      }
     }
     if (dirs.length === 1) out.push(...body);
     else {
@@ -733,7 +754,7 @@ function writeNote(spec: NoteSpec, ctx: EmitContext): void {
           const name = letters.length > 1 ? `${letters[0]}–${letters[letters.length - 1]}` : letters[0];
           const look = ctx.look(section.title, i);
           tabs.push("```rpg rule.tab", `name: ${name}`, `icon: ${look.icon}`, `color: ${look.color}`, "---");
-          for (const letter of letters) tabs.push(`## ${letter}`, `\`${call}.filter(${letter} prefix name).h4()\``);
+          for (const letter of letters) tabs.push(`## ${letter}`, `\`${call}.filter(${letter} prefix basename).h4()\``);
           tabs.push("```");
         });
         lines.push(...tabs);

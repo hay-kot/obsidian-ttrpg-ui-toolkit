@@ -93,6 +93,20 @@ describe("pagerFields", () => {
     const fences = [fence("rule", "content", { circle: "x" }, 0, 10)];
     expect(pagerFields(fences, {}, { circle: "3rd-Circle" })).toEqual({ circle: "3rd-Circle" });
   });
+
+  it("keeps book source over spell tradition arrays while exposing fm.* and block.* to facetValue", () => {
+    const fences = [fence("spell", "", { circle: "1st-Circle", source: ["[[Arcane]]"], school: "Evocation" }, 0, 80)];
+    const fields = pagerFields(fences, { source: "Deep Magic" });
+    expect(fields).toEqual({
+      source: "Deep Magic",
+      circle: "1st-Circle",
+      school: "Evocation",
+      tradition: ["[[Arcane]]"],
+    });
+    expect(facetValue(fields, "fm.source")).toBe("Deep Magic");
+    expect(facetValue(fields, "block.source")).toBe("Arcane");
+    expect(facetValue(fields, "tradition")).toBe("Arcane");
+  });
 });
 
 describe("pager words", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { splitStacked, toBlocks, unfoldSideBySide } from "./blocks";
+import { isLookup, isRollPlausibleHeader, rollRange, splitStacked, toBlocks, unfoldSideBySide } from "./blocks";
 import { dieOf, emitBook, familyName, mender, spansToMd, wordsOf, yamlScalar, type EmitContext } from "./emit";
 import { itemsFromTable } from "./entities";
 import { placer } from "./organise";
@@ -1477,6 +1477,21 @@ describe("tables stacked in one box", () => {
     ];
     expect(splitStacked(rows)).toEqual([{ rows }]);
   });
+
+  it("splits a stacked sub-table whose die and column label were read into one cell", () => {
+    const parts = splitStacked([
+      ["d6", "Weather"],
+      ["1-3", "Clear"],
+      ["4-6", "Rain"],
+      ["ROAD ENCOUNTERS", ""],
+      ["d10 Encounter", ""],
+      ["1-5", "Bandits"],
+      ["6-10", "Pilgrims"],
+    ]);
+    expect(parts).toHaveLength(2);
+    expect(parts[1].caption).toBe("Road Encounters");
+    expect(parts[1].rows[0]).toEqual(["d10", "Encounter"]);
+  });
 });
 
 describe("tables set side by side", () => {
@@ -1525,6 +1540,58 @@ describe("tables set side by side", () => {
       ["1", "A", "B", "C"],
     ];
     expect(unfoldSideBySide(rows)).toBe(rows);
+  });
+
+  it("leaves repeated-header columns alone when each column independently restarts at 1", () => {
+    const rows = [
+      ["d6", "Name", "d6", "Name"],
+      ["1-3", "Oak", "1-3", "Ash"],
+      ["4-6", "Birch", "4-6", "Yew"],
+    ];
+    expect(unfoldSideBySide(rows)).toBe(rows);
+  });
+
+  it("maps standalone 0 to [0, 0] while keeping 00 -> 100 and 000 -> 1000", () => {
+    expect(rollRange("0")).toEqual([0, 0]);
+    expect(rollRange("00")).toEqual([100, 100]);
+    expect(rollRange("76-00")).toEqual([76, 100]);
+    expect(rollRange("000")).toEqual([1000, 1000]);
+  });
+
+  it("recognises domain CR headers and signed/descending score tables as lookups", () => {
+    expect(
+      isLookup([
+        ["Total CR", "Monsters"],
+        ["1", "2 Bandits"],
+        ["2", "1 Ogre"],
+      ])
+    ).toBe(true);
+    expect(
+      isLookup([
+        ["Score", "Standing"],
+        ["5", "Exalted"],
+        ["0", "Neutral"],
+        ["–5", "Hunted"],
+      ])
+    ).toBe(true);
+    expect(
+      isRollPlausibleHeader([
+        ["Total CR", "Monsters"],
+        ["1", "Orc"],
+      ])
+    ).toBe(false);
+    expect(
+      isRollPlausibleHeader([
+        ["Tribulation", "Effect"],
+        ["1", "Cursed"],
+      ])
+    ).toBe(false);
+    expect(
+      isRollPlausibleHeader([
+        ["d8", "Effect"],
+        ["1", "Blessed"],
+      ])
+    ).toBe(true);
   });
 });
 
@@ -1687,5 +1754,134 @@ describe("runes, 5e class-list spells, subclasses, small-caps and shaded stat bl
     ];
     const segs = buildSegs(runs);
     expect(segs.map(segText)).toEqual(["Aldricor Might"]);
+  });
+
+  it("preserves spaces in small-caps 'Can I find' and joins kerned intra-word apostrophes and hyphens", () => {
+    const scRuns: TextRun[] = [
+      { str: "C", x: 10, y: 100, w: 9, size: 12, font: "Aviano-Bla-SC800", bold: false, italic: false },
+      { str: "an", x: 19, y: 100, w: 12, size: 9.6, font: "Aviano-Bla-SC800", bold: false, italic: false },
+      { str: "I", x: 34, y: 100, w: 3.5, size: 12, font: "Aviano-Bla-SC800", bold: false, italic: false },
+      { str: "find", x: 40.2, y: 100, w: 22, size: 9.6, font: "Aviano-Bla-SC800", bold: false, italic: false },
+    ];
+    expect(buildSegs(scRuns).map(segText)).toEqual(["Can I find"]);
+
+    const punctRuns: TextRun[] = [
+      { str: "Hunter", x: 10, y: 120, w: 30, size: 10, font: BODY, bold: false, italic: false },
+      { str: "’", x: 42.2, y: 120, w: 2.5, size: 10, font: BODY, bold: false, italic: false },
+      { str: "s", x: 46.9, y: 120, w: 4, size: 10, font: BODY, bold: false, italic: false },
+      { str: " ", x: 51, y: 120, w: 3, size: 10, font: BODY, bold: false, italic: false },
+      { str: "Blood-", x: 54, y: 120, w: 28, size: 10, font: BODY, bold: false, italic: false },
+      { str: "stained", x: 84.3, y: 120, w: 32, size: 10, font: BODY, bold: false, italic: false },
+    ];
+    expect(buildSegs(punctRuns).map(segText)).toEqual(["Hunter’s Blood-stained"]);
+  });
+
+  it("scopes listPlaced to the imported book by default, uses prefix basename, compacts <= 14 items, and supports scope: vault", () => {
+    const makeSpell = (name: string) =>
+      section(name, 2, [
+        para(span("1st-Circle Arcane (Evocation)", false, true)),
+        para(span("Casting Time:", true), span(" 1 action")),
+        para(span("Range:", true), span(" 60 feet")),
+        para(span("Components:", true), span(" V, S")),
+        para(span("Duration:", true), span(" Instantaneous")),
+        para(span("Summary line.", false, true)),
+        ...Array.from({ length: 12 }, (_, idx) => para(span(`Paragraph ${idx} describing ${name}.`))),
+      ]);
+
+    const smallSet = Array.from({ length: 9 }, (_, idx) => makeSpell(`${String.fromCharCode(65 + idx)} Spell`));
+    const place = placer("tov", "Chronicle", "º");
+    const existing = new Set(["tov/worldbuilding/spells/1st-circle/zephyr"]);
+    const smallRes = write(section("Spells", 0, [], smallSet), {
+      place,
+      existing,
+      options: { ...DEFAULT_OPTIONS, title: "Chronicle", entities: true, maxLines: 100, views: ["spell"] },
+    });
+    const smallHub = smallRes.files.find((f) => f.path === "01. Spells.md")?.text ?? "";
+    expect(smallHub).toContain(
+      '`@[[tov/worldbuilding/spells/1st-circle/]].shallow().filter(source contains "Chronicle").spell()`'
+    );
+    expect(smallHub).not.toContain("## A");
+    expect(smallHub).not.toContain("## Z");
+
+    const largeSet = Array.from({ length: 16 }, (_, idx) => makeSpell(`${String.fromCharCode(65 + idx)} Spell`));
+    const largeRes = write(section("Spells", 0, [], largeSet), {
+      place,
+      existing,
+      options: { ...DEFAULT_OPTIONS, title: "Chronicle", entities: true, maxLines: 100, views: ["spell"] },
+    });
+    const largeHub = largeRes.files.find((f) => f.path === "01. Spells.md")?.text ?? "";
+    expect(largeHub).toContain("## A");
+    expect(largeHub).toContain(
+      '`@[[tov/worldbuilding/spells/1st-circle/]].shallow().filter(source contains "Chronicle").filter(A prefix basename).spell()`'
+    );
+    expect(largeHub).not.toContain("## Z");
+
+    const vaultRes = write(section("Spells", 0, [], largeSet), {
+      place,
+      existing,
+      options: {
+        ...DEFAULT_OPTIONS,
+        title: "Chronicle",
+        entities: true,
+        maxLines: 100,
+        views: ["spell"],
+        scope: "vault",
+      },
+    });
+    const vaultHub = vaultRes.files.find((f) => f.path === "01. Spells.md")?.text ?? "";
+    expect(vaultHub).toContain("## Z");
+    expect(vaultHub).toContain(
+      "`@[[tov/worldbuilding/spells/1st-circle/]].shallow().filter(Z prefix basename).spell()`"
+    );
+  });
+
+  it("keeps mid-sentence wrapped numbers in paragraphs instead of turning them into 1. ordered lists, and keeps distinct 1..N tables apart", () => {
+    const runs = [
+      run("Traps in the Woods", 72, 80, 22, "Modesto-Light"),
+      run("Each creature in the clearing must succeed on a (DC", 72, 108),
+      run("13) Wisdom saving throw or become frightened of (**Area**", 72, 120),
+      run("10) until the end of its next turn.", 72, 132),
+      run("Follow these steps:", 72, 156),
+      run("1. Roll initiative and check surprise across the", 72, 168),
+      run("entire clearing before anyone moves.", 72, 180),
+      run("2. Resolve lair actions on count 20.", 72, 192),
+    ];
+    const { elements } = layoutPage(page(runs));
+    const blocks = toBlocks(elements, { styles: readStyles(elements) });
+    const paras = blocks.filter((b) => b.type === "para") as Array<Extract<Block, { type: "para" }>>;
+    expect(paras[0].spans.map((s) => s.text).join("")).toContain(
+      "(DC 13) Wisdom saving throw or become frightened of (**Area** 10)"
+    );
+    const lists = blocks.filter((b) => b.type === "list") as Array<Extract<Block, { type: "list" }>>;
+    expect(lists).toHaveLength(1);
+    expect(lists[0].ordered).toBe(true);
+    expect(lists[0].items.map((it) => it.map((s) => s.text).join(""))).toEqual([
+      "Roll initiative and check surprise across the entire clearing before anyone moves.",
+      "Resolve lair actions on count 20.",
+    ]);
+
+    // Two adjacent shaded tables with the same d4 header that both start at 1 remain separate tables.
+    const rects: FillRect[] = [
+      { x: 72, y: 220, w: 200, h: 42, dark: false },
+      { x: 72, y: 290, w: 200, h: 42, dark: false },
+    ];
+    const tableRuns = [
+      ...runs,
+      run("d4", 76, 214),
+      run("Omen", 140, 214),
+      run("1-2", 76, 232),
+      run("Ravens", 140, 232),
+      run("3-4", 76, 246),
+      run("Frost", 140, 246),
+      run("d4", 76, 284),
+      run("Omen", 140, 284),
+      run("1-2", 76, 302),
+      run("Thunder", 140, 302),
+      run("3-4", 76, 316),
+      run("Ash", 140, 316),
+    ];
+    const { elements: el2 } = layoutPage(page(tableRuns, rects));
+    const tables = toBlocks(el2, { styles: readStyles(el2) }).filter((b) => b.type === "table");
+    expect(tables).toHaveLength(2);
   });
 });

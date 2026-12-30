@@ -176,4 +176,52 @@ describe("review", () => {
     ];
     expect(tableReviews(lost, 3).some((r) => r.kind === "table-numbers")).toBe(true);
   });
+
+  it("skips roll-number warnings on domain headers and signed scores, fixes Column 7 wording, and collapses multi-column sparse warnings", () => {
+    expect(
+      tableReviews(
+        [
+          ["Total CR", "Monsters"],
+          ["1", "Orc"],
+          ["3", "Ogre"],
+          ["5", "Troll"],
+        ],
+        4
+      )
+    ).toEqual([]);
+    expect(
+      tableReviews(
+        [
+          ["Score", "Standing"],
+          ["5", "Revered"],
+          ["0", "Neutral"],
+          ["–5", "Hunted"],
+        ],
+        5
+      )
+    ).toEqual([]);
+
+    // Single sparse 7th column: "Column 7", never "Column 7 column".
+    const col7 = [
+      ["Name", "A", "B", "C", "D", "E", "Extra"],
+      ["r1", "1", "1", "1", "1", "1", "stray"],
+      ...Array.from({ length: 12 }, (_, i) => [`r${i + 2}`, "1", "1", "1", "1", "1", ""]),
+    ];
+    const single = tableReviews(col7, 9).filter((r) => r.kind === "table-column");
+    expect(single).toHaveLength(1);
+    expect(single[0].message).toContain("Column 7 (“Extra”)");
+    expect(single[0].message).not.toContain("Column 7 column");
+
+    // Multiple sparse columns collapse into one summary review line per table.
+    const grid = [
+      ["Name", "A", "S1", "S2", "S3"],
+      ["r1", "1", "x", "", ""],
+      ["r2", "1", "", "y", ""],
+      ["r3", "1", "", "", "z"],
+      ...Array.from({ length: 12 }, (_, i) => [`r${i + 4}`, "1", "", "", ""]),
+    ];
+    const multi = tableReviews(grid, 10).filter((r) => r.kind === "table-column");
+    expect(multi).toHaveLength(1);
+    expect(multi[0].message).toContain("Columns 3–5 are nearly empty");
+  });
 });

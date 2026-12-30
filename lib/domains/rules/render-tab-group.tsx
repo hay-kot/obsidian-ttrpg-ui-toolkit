@@ -3,8 +3,10 @@ import * as React from "react";
 import * as ReactDOM from "react-dom/client";
 import { CompactTabNav, NextTabLink } from "lib/components/compact-tab-nav";
 import { Markdown } from "lib/components/markdown";
+import { findAllFences } from "lib/domains/lists/resolve-entries";
+import { mergeFileData } from "lib/domains/references/file-data";
+import { evaluateFilter, parseFilterExpr } from "lib/domains/references/filter-expr";
 import { matchAllCalls, type ChainSegment } from "lib/domains/references/parse-call";
-import { parseFilterExpr, evaluateFilter } from "lib/domains/references/filter-expr";
 import { findRuleContentBlock } from "lib/domains/rules/resolve-tab";
 import { extractNestedTabs } from "./extract-nested-tabs";
 import type { RuleTabBlock } from "./types";
@@ -582,7 +584,7 @@ async function expandFolderHeading(
 
     if (chain.length > 0) {
       const fileFm = (app.metadataCache.getCache(f.path)?.frontmatter as Record<string, unknown> | undefined) ?? {};
-      if (!applyChainFilter(chain, fileFm, f.basename)) continue;
+      if (!applyChainFilter(chain, body, fileFm, f.basename)) continue;
     }
 
     if (blockId) {
@@ -598,13 +600,37 @@ async function expandFolderHeading(
   return parts.join("\n\n");
 }
 
-function applyChainFilter(chain: ChainSegment[], fileFm: Record<string, unknown>, basename: string): boolean {
-  const data: Record<string, unknown> = { name: basename, ...fileFm };
+function selectTabFenceHead(body: string, blockSpec?: string): Record<string, unknown> | null {
+  const fences = findAllFences(body);
+  if (fences.length === 0) return null;
+  if (blockSpec) {
+    const idx = Number(blockSpec);
+    if (Number.isFinite(idx) && idx >= 0 && idx < fences.length) return fences[idx].head;
+    const match = fences.find((fn) => {
+      const full = fn.block ? `${fn.entity}.${fn.block}` : fn.entity;
+      return full === blockSpec || fn.entity === blockSpec || fn.head.id === blockSpec || fn.head.name === blockSpec;
+    });
+    if (match) return match.head;
+  }
+  const own = fences.find((fn) => fn.entity !== "rule") ?? fences[0];
+  return own?.head ?? null;
+}
+
+function applyChainFilter(
+  chain: ChainSegment[],
+  body: string,
+  fileFm: Record<string, unknown>,
+  basename: string
+): boolean {
+  const blockSeg = chain.find((s) => s.fn === "block");
+  const blockSpec = blockSeg && blockSeg.args.length > 0 ? String(blockSeg.args[0] ?? "") : undefined;
+  const blockFm = selectTabFenceHead(body, blockSpec);
+  const data = mergeFileData(fileFm, blockFm, { basename });
   for (const seg of chain) {
     if (seg.fn === "filter") {
       const exprStr = seg.args.map(String).join(", ");
       const expr = parseFilterExpr(exprStr);
-      if (expr && !evaluateFilter(expr, data)) return false;
+      if (!expr || !evaluateFilter(expr, data)) return false;
     }
   }
   return true;

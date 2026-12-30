@@ -10,6 +10,7 @@
  */
 
 import type { FenceMatch } from "./fence-scan";
+import { mergeFileData } from "./file-data";
 import type { ChainSegment } from "./parse-call";
 
 export const DEFAULT_PAGE_SIZE = 12;
@@ -188,5 +189,5 @@ export function pagerFields(
 ): Record<string, unknown> {
   const top = fences.filter((f) => !fences.some((g) => g !== f && g.start < f.start && g.end > f.end));
   const own = top.find((f) => f.entity !== "rule" && f.body);
-  return { ...frontmatter, ...(own?.body ?? fallback) };
+  return mergeFileData(frontmatter, own?.body ?? fallback);
 }

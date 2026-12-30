@@ -6426,13 +6426,14 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
 
   // vault:tales-of-the-valiant/config/entities/item.tsx
   var item = (0, import_rpg_ui_toolkit17.CreateEntity)(async ({ wiki }) => {
-    var _a, _b, _c, _d, _e, _f;
+    var _a, _b, _c, _d, _e, _f, _g;
     const compendium = (_a = await wiki.folder("worldbuilding/items")) != null ? _a : [];
     const magicCompendium = (_b = await wiki.folder("worldbuilding/magic-items")) != null ? _b : [];
     const containersCompendium = (_c = await wiki.folder("worldbuilding/containers")) != null ? _c : [];
     const adventurers = (_d = await wiki.folder("adventurers")) != null ? _d : [];
     const enchantments = (_e = await wiki.folder("worldbuilding/enchantments")) != null ? _e : [];
-    const collected = (_f = await wiki.folder("adventuring/collected")) != null ? _f : [];
+    const fabled = (_f = await wiki.folder("worldbuilding/fabled")) != null ? _f : [];
+    const collected = (_g = await wiki.folder("adventuring/collected")) != null ? _g : [];
     const items = {};
     const magic2 = {};
     const personal2 = {};
@@ -6465,6 +6466,7 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
     index(containersCompendium);
     index(adventurers);
     index(enchantments);
+    index(fabled);
     index(collected);
     return {
       lookup: {
@@ -7301,7 +7303,35 @@ ${(_b = more == null ? void 0 : more.$contents) != null ? _b : ""}`;
   function extractDangerBlock(content) {
     const fenceRe = /```+\s*rpg\s+feature\.danger\s*\n([\s\S]*?)```+/;
     const m = fenceRe.exec(content);
-    if (!m) return null;
+    if (!m) {
+      const trigMatch = /\n\*\*Trigger:\*\*\s*/.exec(content);
+      if (!trigMatch) return null;
+      const headChunk = content.slice(0, trigMatch.index).replace(/^---[\s\S]*?\n---\n+/, "").trim();
+      const tail = content.slice(trigMatch.index + trigMatch[0].length);
+      const effMatch = /\n\*\*Effects?:\*\*\s*/.exec(tail);
+      const resMatch = effMatch ? /\n\*\*Resolution:\*\*\s*/.exec(tail.slice(effMatch.index + effMatch[0].length)) : null;
+      const lines = headChunk.split("\n").map((l) => l.trim()).filter(Boolean);
+      const titleLine = lines.find((l) => /^#+\s+/.test(l));
+      const typeLine = lines.find((l) => /^\*[^*]+\*$/.test(l) || /^_[^_]+_$/.test(l));
+      const introLines = lines.filter((l) => l !== titleLine && l !== typeLine);
+      const out = {};
+      if (titleLine) out.name = titleLine.replace(/^#+\s+/, "").trim();
+      if (typeLine) out.type = typeLine.slice(1, -1).trim();
+      if (introLines.length > 0) out.text = introLines.join("\n\n");
+      if (effMatch) {
+        out.trigger = tail.slice(0, effMatch.index).trim();
+        const afterEff = tail.slice(effMatch.index + effMatch[0].length);
+        if (resMatch) {
+          out.effects = afterEff.slice(0, resMatch.index).trim();
+          out.resolution = afterEff.slice(resMatch.index + resMatch[0].length).trim();
+        } else {
+          out.effects = afterEff.trim();
+        }
+      } else {
+        out.trigger = tail.trim();
+      }
+      return out;
+    }
     const raw = m[1];
     const sepIdx = raw.indexOf("\n---\n");
     const sepEnd = raw.indexOf("\n---");

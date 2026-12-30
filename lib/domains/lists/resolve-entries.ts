@@ -23,6 +23,7 @@
  */
 
 import { parse as parseYAML } from "yaml";
+import { attachFileNamespaces, mergeFileData, pickStringSource } from "lib/domains/references/file-data";
 import { evaluateFilter, parseFilterExpr } from "lib/domains/references/filter-expr";
 import { parseCall, type ChainSegment, type ParsedCall } from "lib/domains/references/parse-call";
 import { mapMonster } from "lib/domains/statblocks/monster-fields";
@@ -149,25 +150,40 @@ function selectFenceFields(content: string, call: ParsedCall): Record<string, un
   return selectFenceFieldsFromList(findAllFences(content), call);
 }
 
-async function harvestFileFields(
-  file: ListFile,
-  call: ParsedCall,
-  source: ListSource
-): Promise<Record<string, unknown>> {
+interface HarvestedFileFields {
+  fields: Record<string, unknown>;
+  blockFm: Record<string, unknown> | null;
+}
+
+async function harvestFileFields(file: ListFile, call: ParsedCall, source: ListSource): Promise<HarvestedFileFields> {
   const fileFm = source.frontmatter(file.path);
   if (
     call.fn === "file" ||
     (call.fn === "block" && (call.args[0] === undefined || call.args[0] === null || call.args[0] === ""))
   ) {
-    return fileFm ?? {};
+    return {
+      fields: mergeFileData(fileFm, null, { basename: file.basename }),
+      blockFm: null,
+    };
   }
+  let picked: Record<string, unknown> | null = null;
   if (source.fences) {
     const fences = await source.fences(file.path);
-    const picked = fences ? selectFenceFieldsFromList(fences, call) : null;
-    return picked ?? fileFm ?? {};
+    picked = fences ? selectFenceFieldsFromList(fences, call) : null;
+  } else {
+    const content = await source.read(file.path);
+    picked = content ? selectFenceFields(content, call) : null;
   }
-  const content = await source.read(file.path);
-  return (content ? selectFenceFields(content, call) : null) ?? fileFm ?? {};
+  if (!picked) {
+    return {
+      fields: mergeFileData(fileFm, null, { basename: file.basename }),
+      blockFm: null,
+    };
+  }
+  return {
+    fields: mergeFileData(fileFm, picked, { preferBlockSource: true }),
+    blockFm: picked,
+  };
 }
 
 /** Evaluate any `.filter(expr)` chain segments against a record's fields. */
@@ -176,7 +192,7 @@ function passesFilters(chain: ChainSegment[], data: Record<string, unknown>): bo
     if (seg.fn !== "filter") continue;
     const exprStr = seg.args.map(String).join(", ");
     const expr = parseFilterExpr(exprStr);
-    if (expr && !evaluateFilter(expr, data)) return false;
+    if (!expr || !evaluateFilter(expr, data)) return false;
   }
   return true;
 }
@@ -236,7 +252,13 @@ function variantSuffix(v: Record<string, unknown>): string | undefined {
 /** Build one or more candidate records from a file's harvested fields, expanding
  *  per-rarity entries (`rarities:` or `variants:` on `Rarity Varies` items) so
  *  each rarity variant can match `.filter(rarity == ...)` independently. */
-function buildRecords(fields: Record<string, unknown>, file: ListFile, homebrew: boolean): ResolvedRecord[] {
+function buildRecords(
+  fields: Record<string, unknown>,
+  file: ListFile,
+  homebrew: boolean,
+  fileFm?: Record<string, unknown>,
+  blockFm?: Record<string, unknown> | null
+): ResolvedRecord[] {
   const baseName = typeof fields.name === "string" && fields.name ? fields.name : file.basename;
   const baseLink = file.basename === baseName ? `[[${file.basename}]]` : `[[${file.basename}|${baseName}]]`;
   const resolvedType =
@@ -253,23 +275,27 @@ function buildRecords(fields: Record<string, unknown>, file: ListFile, homebrew:
       const rarity = v.rarity ?? fields.rarity;
       const themes = v.themes ?? fields.themes;
       return {
-        fields: {
-          ...fields,
-          ...v,
-          ...(resolvedType ? { type: resolvedType } : {}),
-          rarity,
-          tier,
-          tier_label: formatTierLabel(tier),
-          themes,
-          cost,
-          variant: suffix ?? "",
-          name: baseName,
-          label,
-          link,
-          basename: file.basename,
-          path: file.path,
-          homebrew,
-        },
+        fields: attachFileNamespaces(
+          {
+            ...fields,
+            ...v,
+            ...(resolvedType ? { type: resolvedType } : {}),
+            rarity,
+            tier,
+            tier_label: formatTierLabel(tier),
+            themes,
+            cost,
+            variant: suffix ?? "",
+            name: baseName,
+            label,
+            link,
+            basename: file.basename,
+            path: file.path,
+            homebrew,
+          },
+          fileFm,
+          blockFm
+        ),
         name: label,
         file: file.path,
       };
@@ -280,18 +306,22 @@ function buildRecords(fields: Record<string, unknown>, file: ListFile, homebrew:
   const cost = fields.cost ?? fields.price ?? "—";
   return [
     {
-      fields: {
-        ...fields,
-        ...(resolvedType ? { type: resolvedType } : {}),
-        cost,
-        tier_label: formatTierLabel(tier),
-        name: baseName,
-        label: baseName,
-        link: baseLink,
-        basename: file.basename,
-        path: file.path,
-        homebrew,
-      },
+      fields: attachFileNamespaces(
+        {
+          ...fields,
+          ...(resolvedType ? { type: resolvedType } : {}),
+          cost,
+          tier_label: formatTierLabel(tier),
+          name: baseName,
+          label: baseName,
+          link: baseLink,
+          basename: file.basename,
+          path: file.path,
+          homebrew,
+        },
+        fileFm,
+        blockFm
+      ),
       name: baseName,
       file: file.path,
     },
@@ -479,8 +509,8 @@ export async function resolveRecords(
     const perFile = await Promise.all(
       files.map(async (file) => {
         const fileFm = source.frontmatter(file.path);
-        const raw = await harvestFileFields(file, call, source);
-        const expanded = await expandFileRecords(raw, file, fileFm, source, officialSources, catCache);
+        const harvested = await harvestFileFields(file, call, source);
+        const expanded = await expandFileRecords(harvested, file, fileFm, source, officialSources, catCache);
         return expanded.filter((r) => passesFilters(call.chain, r.fields));
       })
     );
@@ -499,19 +529,20 @@ export async function resolveRecords(
   const file = source.resolveFile(call.target, sourcePath);
   if (!file) return [];
   const fileFm = source.frontmatter(file.path);
-  const raw = await harvestFileFields(file, call, source);
-  const expanded = await expandFileRecords(raw, file, fileFm, source, officialSources);
+  const harvested = await harvestFileFields(file, call, source);
+  const expanded = await expandFileRecords(harvested, file, fileFm, source, officialSources);
   return expanded.filter((r) => passesFilters(call.chain, r.fields));
 }
 
 async function expandFileRecords(
-  raw: Record<string, unknown>,
+  harvested: HarvestedFileFields,
   file: ListFile,
   fileFm: Record<string, unknown> | undefined,
   source: ListSource,
   officialSources: string[],
   catCache?: Map<string, Record<string, unknown> | null>
 ): Promise<ResolvedRecord[]> {
+  const { fields: raw, blockFm } = harvested;
   const hasMonsterVariants =
     Boolean(raw.ranks && typeof raw.ranks === "object" && !Array.isArray(raw.ranks)) ||
     Boolean(raw.themes && typeof raw.themes === "object" && !Array.isArray(raw.themes));
@@ -526,7 +557,7 @@ async function expandFileRecords(
           ...(v.theme ? { _theme: v.theme } : {}),
           _cr: v.cr,
         });
-        const variantSource = mapped.source ?? fileFm?.source;
+        const variantSource = pickStringSource(mapped.source, raw.source, fileFm?.source);
         const homebrew = isHomebrewSource(variantSource, officialSources);
         const variantRaw: Record<string, unknown> = {
           ...raw,
@@ -546,17 +577,21 @@ async function expandFileRecords(
         const link = file.basename === v.name ? `[[${file.basename}]]` : `[[${file.basename}|${v.name}]]`;
         const cost = inherited.cost ?? inherited.price ?? "—";
         out.push({
-          fields: {
-            ...inherited,
-            cost,
-            tier_label: formatTierLabel(inherited.tier),
-            name: v.name,
-            label: v.name,
-            link,
-            basename: file.basename,
-            path: file.path,
-            homebrew,
-          },
+          fields: attachFileNamespaces(
+            {
+              ...inherited,
+              cost,
+              tier_label: formatTierLabel(inherited.tier),
+              name: v.name,
+              label: v.name,
+              link,
+              basename: file.basename,
+              path: file.path,
+              homebrew,
+            },
+            fileFm,
+            blockFm
+          ),
           name: v.name,
           file: file.path,
         });
@@ -564,9 +599,9 @@ async function expandFileRecords(
       return out;
     }
   }
-  const homebrew = isHomebrewSource(raw.source ?? fileFm?.source, officialSources);
+  const homebrew = isHomebrewSource(pickStringSource(raw.source, fileFm?.source), officialSources);
   const fields = await applyCategoryInheritance(raw, source, file.path, catCache);
-  return buildRecords(fields, file, homebrew);
+  return buildRecords(fields, file, homebrew, fileFm, blockFm);
 }
 
 /**

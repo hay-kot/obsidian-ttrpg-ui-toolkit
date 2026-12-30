@@ -7,7 +7,7 @@
  * itself skips is covered by the row before it, so that every roll lands on a row.
  */
 
-import { openEnd, rollRange, unfoldSideBySide } from "./blocks";
+import { isLookup, isRollPlausibleHeader, openEnd, rollRange, unfoldSideBySide } from "./blocks";
 import { captionParts } from "./structure";
 import type { Block, Span } from "./types";
 
@@ -225,11 +225,14 @@ function texts(block: Block): string[] | null {
   return null;
 }
 
+const CONTINUED_CAPTION = /[\s,(]*\b(?:cont(?:inued|['’]?d|\.)?|contined|continnued|contnued)\)?\s*$/i;
+
 /** A table's rest, found further on in the chapter: tables, and text, whose numbers carry its count on. */
 function joinOnwards(blocks: Block[], at: number): number {
   const table = blocks[at] as TableBlock;
   let joined = 0;
   let page = table.page;
+  let textAdjacent = true;
   const die = dieFor(table);
   for (let k = at + 1; k < blocks.length && k <= at + REACH_BLOCKS; k++) {
     const next = lastNumber(table) + 1;
@@ -240,34 +243,56 @@ function joinOnwards(blocks: Block[], at: number): number {
       if (!mayJoin(table, b)) {
         // Another numbered table of its own stands in the way only once it is past this one's rest.
         if (isTableCaption(b.caption) && numbered(b)) break;
+        textAdjacent = false;
         continue;
       }
       const body = bodyOf(b);
       const first = rollRange(body[0]?.[0]);
-      if (!first || first[0] !== next) continue;
+      if (!first || first[0] !== next) {
+        textAdjacent = false;
+        continue;
+      }
       table.rows.push(...body);
       blocks.splice(k, 1);
       k--;
       page = b.page;
+      textAdjacent = true;
       joined++;
+      continue;
+    }
+    if (!textAdjacent) continue;
+    // A `Table X: ... continued` line sits directly above the table's rest without breaking adjacency.
+    if (
+      (b.type === "para" && CONTINUED_CAPTION.test(plain(b.spans).trim()) && plain(b.spans).length <= 120) ||
+      (b.type === "heading" && CONTINUED_CAPTION.test(b.text.trim()) && b.text.length <= 120)
+    ) {
       continue;
     }
     // Rows read as text: only straight after the table, or after a piece of it just put back.
     const lines = texts(b);
-    if (!lines || table.rows[0].length !== 2) continue;
+    if (!lines || table.rows[0].length !== 2) {
+      textAdjacent = false;
+      continue;
+    }
     const rows: string[][] = [];
     let expect = next;
     for (const line of lines) {
+      // Unshaded paragraphs must open with their row number; shaded stripes (`side`) may centre it.
+      if (b.type === "para" && !/^\s*\**\d{1,4}(?:\s*[-–]\s*\d{1,4})?\**(?=\s|$)/.test(line)) break;
       const got = rowsFromText(line, expect);
       if (!got) break;
       rows.push(...got);
       expect = (rollRange(got[got.length - 1][0]) as [number, number])[1] + 1;
     }
-    if (!rows.length || rows.length < lines.length) continue;
+    if (!rows.length || rows.length < lines.length) {
+      textAdjacent = false;
+      continue;
+    }
     table.rows.push(...rows);
     blocks.splice(k, 1);
     k--;
     page = b.page;
+    textAdjacent = true;
     joined++;
   }
   return joined;
@@ -368,7 +393,14 @@ function joinBackwards(blocks: Block[], at: number): { joined: number; before: n
  * over it, so the table can still be rolled. Only for a table whose count runs from 1 to its die's top.
  */
 function widenGaps(table: TableBlock, strays: Set<number>, changes: RepairChange[]): number {
-  if (!numbered(table) || firstNumber(table) !== 1 || lastNumber(table) !== dieFor(table)) return 0;
+  if (
+    !numbered(table) ||
+    isLookup(table.rows) ||
+    !isRollPlausibleHeader(table.rows) ||
+    firstNumber(table) !== 1 ||
+    lastNumber(table) !== dieFor(table)
+  )
+    return 0;
   let widened = 0;
   let prev: { row: string[]; range: [number, number] } | null = null;
   for (const row of table.rows.slice(1)) {
@@ -464,7 +496,7 @@ export function repairTables(blocks: Block[]): RepairReport {
     }
   for (let i = 0; i < blocks.length; i++) {
     const b = blocks[i];
-    if (b.type !== "table" || !numbered(b)) continue;
+    if (b.type !== "table" || !numbered(b) || isLookup(b.rows) || !isRollPlausibleHeader(b.rows)) continue;
     const before = b.rows.length;
     const pieces = report.joined;
     const head = recoverHead(blocks, i);
@@ -496,7 +528,8 @@ export function repairTables(blocks: Block[]): RepairReport {
   // Pieces left apart by a few lost numbers, once nothing else would join them.
   for (let i = 0; i < blocks.length; i++) {
     const b = blocks[i];
-    if (b.type === "table" && numbered(b)) report.joined += chainPieces(blocks, i, report.changes);
+    if (b.type === "table" && numbered(b) && !isLookup(b.rows) && isRollPlausibleHeader(b.rows))
+      report.joined += chainPieces(blocks, i, report.changes);
   }
   blocks.forEach((b, i) => {
     if (b.type !== "table") return;

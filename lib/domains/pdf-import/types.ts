@@ -220,6 +220,11 @@ export interface ImportOptions {
   portraitFolders?: Record<string, string>;
   /** Rule views the system has (`spell`, …): used to list entities the way the system shows them. */
   views?: string[];
+  /**
+   * Scope of generated entity-index calls (`listPlaced`): `"book"` (the default) filters placed
+   * folders to this book (`source contains "<title>"`); `"vault"` lists every note in those folders.
+   */
+  scope?: "book" | "vault";
   /** First and last page to read (1-based, inclusive); the whole file when absent. */
   from?: number;
   to?: number;

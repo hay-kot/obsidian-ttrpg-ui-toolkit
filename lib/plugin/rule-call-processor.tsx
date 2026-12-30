@@ -46,7 +46,8 @@ import * as ReactDOM from "react-dom/client";
 import { matchAllCalls, type ParsedCall, type ChainSegment, ARGS_INNER } from "lib/domains/references/parse-call";
 import { interpolateParams } from "lib/domains/references/interpolate-params";
 import { extractAllRpgFences } from "lib/domains/references/fence-scan";
-import { parseFilterExpr, evaluateFilter } from "lib/domains/references/filter-expr";
+import { attachFileNamespaces, mergeFileData, pickStringSource } from "lib/domains/references/file-data";
+import { evaluateFilter, filterExprError, parseFilterExpr } from "lib/domains/references/filter-expr";
 import { pagerFields, pagerOptions } from "lib/domains/references/folder-pager";
 import { FolderPager } from "lib/components/folder-pager";
 import { homebrewBySetting } from "lib/domains/lists/official-sources";
@@ -317,6 +318,13 @@ function resolveCall(
   isUnloaded: () => boolean,
   onResolved?: () => void
 ): void {
+  const filterErr = chainFilterError(call.chain);
+  if (filterErr) {
+    renderError(span, filterErr);
+    onResolved?.();
+    return;
+  }
+
   // ── Folder target: trailing `/` iterates every .md in the folder ───
   if (call.target.endsWith("/")) {
     resolveFolderCall(span, call, deps, ctx, child, isUnloaded, onResolved);
@@ -1238,6 +1246,16 @@ interface ChainResult {
   headingLevel?: number;
 }
 
+function chainFilterError(chain: ChainSegment[]): string | null {
+  for (const seg of chain) {
+    if (seg.fn !== "filter") continue;
+    const exprStr = seg.args.map(String).join(", ");
+    const err = filterExprError(exprStr);
+    if (err) return err;
+  }
+  return null;
+}
+
 function applyChain(chain: ChainSegment[], fileData: Record<string, unknown>): ChainResult {
   let pass = true;
   let blockSpec: string | undefined;
@@ -1254,7 +1272,7 @@ function applyChain(chain: ChainSegment[], fileData: Record<string, unknown>): C
     } else if (seg.fn === "filter") {
       const exprStr = seg.args.map(String).join(", ");
       const expr = parseFilterExpr(exprStr);
-      if (expr && !evaluateFilter(expr, fileData)) {
+      if (!expr || !evaluateFilter(expr, fileData)) {
         pass = false;
         break;
       }
@@ -1333,47 +1351,41 @@ function extractFileData(
   preparsed?: {
     fences: ReturnType<typeof extractAllRpgFences>;
     dotless: ReturnType<typeof findAllFences>;
-  }
+  },
+  extra?: Record<string, unknown>
 ): Record<string, unknown> {
-  // Inject the file basename as `name`/`basename` defaults so filters can
-  // match on the filename (e.g. `filter(A prefix name)` for compendium
-  // files whose spell/feature name IS the filename). Real `name` fields in
-  // frontmatter or the fence head still win (spread last). Mirrors the
-  // `rpg list.*` resolver's `buildRecord`.
-  const inject = (data: Record<string, unknown>): Record<string, unknown> =>
-    basename ? { name: basename, basename, ...data } : data;
-
   const fences = preparsed ? preparsed.fences : extractAllRpgFences(cleaned);
 
   if (blockSpec) {
     // Numeric index
     const idx = Number(blockSpec);
     if (Number.isFinite(idx) && idx >= 0 && idx < fences.length) {
-      return inject({ ...fileFm, ...(fences[idx].body ?? {}) });
+      return mergeFileData(fileFm, fences[idx].body ?? {}, { basename, extra });
     }
     // entity.block type match
     if (blockSpec.includes(".")) {
       const [entity, block] = blockSpec.split(".", 2);
       const match = fences.find((f) => f.entity === entity && f.block === block);
-      if (match?.body) return inject({ ...fileFm, ...match.body });
+      if (match?.body) return mergeFileData(fileFm, match.body, { basename, extra });
     }
     // id/name match
     const byId = fences.find((f) => f.body?.id === blockSpec || f.body?.name === blockSpec);
-    if (byId?.body) return inject({ ...fileFm, ...byId.body });
+    if (byId?.body) return mergeFileData(fileFm, byId.body, { basename, extra });
   }
 
   // Default: merge first fence body into frontmatter
   if (fences.length > 0 && fences[0].body) {
-    return inject({ ...fileFm, ...fences[0].body });
+    return mergeFileData(fileFm, fences[0].body, { basename, extra });
   }
   // Dotless `rpg <entity>` fences (e.g. `rpg spell`) aren't caught by the
   // dotted scanner above — fall back to the dotless-tolerant scan so filters
-  // can read their head fields (school, circle, …).
+  // can read their head fields (school, circle, …) without letting spell
+  // tradition arrays clobber string book `source`.
   const dotless = preparsed ? preparsed.dotless : findAllFences(cleaned);
   if (dotless.length > 0 && dotless[0].head) {
-    return inject({ ...fileFm, ...dotless[0].head });
+    return mergeFileData(fileFm, dotless[0].head, { basename, extra });
   }
-  return inject(fileFm);
+  return mergeFileData(fileFm, null, { basename, extra });
 }
 
 function renderByMode(
@@ -1696,14 +1708,14 @@ function resolveFolderCall(
             const chainFm =
               (deps.app.metadataCache.getCache(f.path)?.frontmatter as Record<string, unknown> | undefined) ?? {};
             const blockSpec = call.chain.find((s) => s.fn === "block");
-            const baseFileData = extractFileData(
+            const fileData = extractFileData(
               cleaned,
               chainFm,
               blockSpec ? String(blockSpec.args[0] ?? "") : undefined,
               virtualName ?? f.basename,
-              hasOmit ? undefined : { fences, dotless }
+              hasOmit ? undefined : { fences, dotless },
+              virtualData
             );
-            const fileData = virtualData ? { ...baseFileData, ...virtualData } : baseFileData;
             const { pass } = applyChain(call.chain, fileData);
             if (!pass) continue;
           }
@@ -1744,8 +1756,8 @@ function resolveFolderCall(
           if (highlight.active) {
             const entryFm =
               (deps.app.metadataCache.getCache(f.path)?.frontmatter as Record<string, unknown> | undefined) ?? {};
-            const effectiveRawSource = virtualData?.source ?? entryFm.source;
-            const entrySource = normalizeSource(effectiveRawSource ? String(effectiveRawSource) : "");
+            const effectiveRawSource = pickStringSource(virtualData?.source, entryFm.source);
+            const entrySource = normalizeSource(typeof effectiveRawSource === "string" ? effectiveRawSource : "");
             if (isImportHomebrew(effectiveRawSource, f.path, callerSource)) {
               applyHighlight(section, highlight, entrySource);
             }
@@ -1906,14 +1918,14 @@ function resolveFolderCall(
           const chainFm =
             (deps.app.metadataCache.getCache(f.path)?.frontmatter as Record<string, unknown> | undefined) ?? {};
           const blockSpec = call.chain.find((s) => s.fn === "block");
-          const baseFileData = extractFileData(
+          const fileData = extractFileData(
             cleaned,
             chainFm,
             blockSpec ? String(blockSpec.args[0] ?? "") : undefined,
             virtualName ?? f.basename,
-            hasOmit ? undefined : { fences, dotless }
+            hasOmit ? undefined : { fences, dotless },
+            virtualData
           );
-          const fileData = virtualData ? { ...baseFileData, ...virtualData } : baseFileData;
           const { pass, headingLevel } = applyChain(call.chain, fileData);
           if (!pass) continue;
           chainHeadingLevel = headingLevel;
@@ -1948,13 +1960,15 @@ function resolveFolderCall(
             }
             const fileFm =
               (deps.app.metadataCache.getCache(f.path)?.frontmatter as Record<string, unknown> | undefined) ?? {};
-            const mergedFm: Record<string, unknown> = {
-              ...fileFm,
-              ...fenceFm,
-              ...(virtualData ? { ...virtualData } : {}),
-              ...(virtualTheme ? { _theme: virtualTheme } : {}),
-              ...(virtualCr ? { _cr: virtualCr } : {}),
-            };
+            const extraOverrides: Record<string, unknown> | undefined =
+              virtualData || virtualTheme || virtualCr
+                ? {
+                    ...(virtualData ? virtualData : {}),
+                    ...(virtualTheme ? { _theme: virtualTheme } : {}),
+                    ...(virtualCr ? { _cr: virtualCr } : {}),
+                  }
+                : undefined;
+            const mergedFm = mergeFileData(fileFm, fenceFm, { extra: extraOverrides });
             const fileName = virtualName ?? f.basename;
             itemData.set(entryKey, { name: fileName, data: mergedFm });
             if (view.wrapper === "table") {
@@ -2037,9 +2051,10 @@ function resolveFolderCall(
                     params: hasParams ? interpolateParams(call.params, mergedFm) : undefined,
                   };
                   const terminalNode = view.render(viewCtx, call.args);
-                  const entrySource = normalizeSource(mergedFm.source ? String(mergedFm.source) : "");
+                  const resolvedSource = pickStringSource(mergedFm.source, fileFm.source);
+                  const entrySource = normalizeSource(typeof resolvedSource === "string" ? resolvedSource : "");
                   const shouldHighlight =
-                    folderHighlight.active && isImportHomebrew(mergedFm.source, f.path, folderCallerSource);
+                    folderHighlight.active && isImportHomebrew(resolvedSource, f.path, folderCallerSource);
                   if (hLevel && call.fn !== `h${hLevel}`) {
                     const headingEl = React.createElement(
                       `h${hLevel}` as keyof React.JSX.IntrinsicElements,
@@ -2238,7 +2253,9 @@ function resolveFolderCall(
               }
               const fileFm =
                 (deps.app.metadataCache.getCache(f.path)?.frontmatter as Record<string, unknown> | undefined) ?? {};
-              matching = [{ body: "", frontmatter: { ...fileFm, ...fenceFm } }];
+              matching = [
+                { body: "", frontmatter: attachFileNamespaces(mergeFileData(fileFm, fenceFm), fileFm, fenceFm) },
+              ];
             } else {
               matching = fenced;
               const firstArg = call.args[0];
